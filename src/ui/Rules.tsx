@@ -22,7 +22,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn.</p>
           <p>Standing movement cards: <strong>Step</strong> (any adjacent hex), <strong>Circle</strong> (an adjacent hex at the same distance from the opponent), <strong>Lunge</strong> (two hexes in a straight line). You can't move onto the opponent's hex or off the board; the outer ring is the cage.</p>
 
-          <p>Hover a card (or tap its <strong>i</strong>) to see every number on it.</p>
+          <p>Hover a card (on a phone, press and hold it, or tap its <strong>i</strong>) to see every number on it.</p>
 
           <h3>Range and arcs</h3>
           <p>Attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>

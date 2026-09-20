@@ -1,5 +1,5 @@
 import { GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Card, CardKind, FighterState } from "../engine";
 
 interface Props {
@@ -35,6 +35,8 @@ function describe(c: Card): string {
       return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing", pass: "bottom only · reverse to top" }[c.move];
   }
 }
+
+const LONG_PRESS_MS = 450;
 
 function canHover(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
@@ -82,6 +84,21 @@ export function cardDetails(c: Card): string[] {
 
 export function Hand({ fighter, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
   const [info, setInfo] = useState<string | null>(null);
+  // Touch: a long press shows a card's details; a tap just selects it.
+  const pressTimer = useRef<number | null>(null);
+  const longPressed = useRef(false);
+  const startPress = (key: string) => {
+    if (canHover()) return;
+    longPressed.current = false;
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true;
+      setInfo(key);
+    }, LONG_PRESS_MS);
+  };
+  const endPress = () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
 
   // Tapping / clicking anywhere outside an open popover (or pressing Escape) closes it.
   useEffect(() => {
@@ -120,10 +137,18 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
                     className={`card ${kind} ${isSel ? "selected" : ""}`}
                     disabled={isDis}
                     onClick={() => {
+                      // A long press only shows details; it must not also select the card.
+                      if (longPressed.current) {
+                        longPressed.current = false;
+                        return;
+                      }
                       onClick(kind, i);
-                      // No hover on touch screens: tapping a card also shows its full details (tap elsewhere to dismiss).
-                      if (!canHover()) setInfo(isSel ? null : key);
                     }}
+                    onPointerDown={() => startPress(key)}
+                    onPointerUp={endPress}
+                    onPointerLeave={endPress}
+                    onPointerCancel={endPress}
+                    onContextMenu={(e) => e.preventDefault()}
                   >
                     <div className="card-head">
                       <span className="card-name">{c.name}</span>
