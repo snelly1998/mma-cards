@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { GUARD_LABELS, cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
 import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
 import { heuristicBot, randomBot } from "../ai";
@@ -18,6 +18,12 @@ const PLAYER = 0 as const;
 const CPU = 1 as const;
 const CONTACT_EMAIL = "dev@bigreddev.info";
 
+const DIFFICULTIES: { key: string; label: string; botHealth: number; blurb: string }[] = [
+  { key: "glass", label: "Glass Joe", botHealth: 20, blurb: "Bot has 20 HP" },
+  { key: "standard", label: "Standard", botHealth: 30, blurb: "Even fight, 30 HP each" },
+  { key: "underdog", label: "Underdog", botHealth: 40, blurb: "Bot has 40 HP" },
+];
+
 const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
   { bot: heuristicBot, label: "Heuristic Bot", blurb: "Does it actually work? Who knows." },
   { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like." },
@@ -26,8 +32,10 @@ const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
 export function App() {
   // `?vs=<index>` skips the opponent picker (handy for sharing links / testing).
   const [showRules, setShowRules] = useState(false);
+  const params = new URLSearchParams(window.location.search);
+  const [difficulty, setDifficulty] = useState(() => DIFFICULTIES.find((d) => d.key === params.get("difficulty")) ?? DIFFICULTIES[1]);
   const [opponent, setOpponent] = useState<(typeof OPPONENTS)[number] | null>(() => {
-    const vs = new URLSearchParams(window.location.search).get("vs");
+    const vs = params.get("vs");
     return vs !== null ? OPPONENTS[Number(vs)] ?? null : null;
   });
   if (!opponent) {
@@ -39,6 +47,15 @@ export function App() {
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         <div className="welcome">
+          <h2>Difficulty</h2>
+          <div className="difficulties">
+            {DIFFICULTIES.map((d) => (
+              <button key={d.key} className={`difficulty ${difficulty.key === d.key ? "selected" : ""}`} onClick={() => setDifficulty(d)}>
+                <strong>{d.label}</strong>
+                <span className="muted">{d.blurb}</span>
+              </button>
+            ))}
+          </div>
           <h2>Who do you want to fight?</h2>
           <div className="opponents">
             {OPPONENTS.map((o) => (
@@ -53,7 +70,7 @@ export function App() {
       </div>
     );
   }
-  return <Fight key={opponent.label} opponent={opponent} onQuit={() => setOpponent(null)} />;
+  return <Fight key={`${opponent.label}-${difficulty.key}`} opponent={opponent} difficulty={difficulty} onQuit={() => setOpponent(null)} />;
 }
 
 function Footer() {
@@ -64,9 +81,9 @@ function Footer() {
   );
 }
 
-function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQuit: () => void }) {
+function Fight({ opponent, difficulty, onQuit }: { opponent: (typeof OPPONENTS)[number]; difficulty: (typeof DIFFICULTIES)[number]; onQuit: () => void }) {
   const bot = opponent.bot;
-  const newGame = () => createGame({ names: ["You", opponent.label] });
+  const newGame = () => createGame({ names: ["You", opponent.label], health: [DEFAULT_CONFIG.maxHealth, difficulty.botHealth] });
   const [state, setState] = useState<GameState>(newGame);
   const [builder, setBuilder] = useState<BuilderState>(EMPTY_BUILDER);
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
@@ -128,6 +145,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
           <h1>MMA Cards</h1>
           <span className="muted turn">T{state.turn + 1}/{state.config.maxTurns}</span>
           <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
+          <span className="muted turn">{difficulty.label}</span>
           <span className="spacer" />
           <button className="small" onClick={() => setShowRules(true)}>Rules</button>
           <button className="small" onClick={onNewGame}>New fight</button>
@@ -144,7 +162,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
                   {state.phase === "ground" && ` · ${state.top === f.id ? "top" : "bottom"}`}
                 </span>
               </div>
-              <Bar label="HP" value={f.health} max={state.config.maxHealth} cls="hp" />
+              <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
               <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
             </div>
           ))}

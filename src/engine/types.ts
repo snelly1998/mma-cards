@@ -71,6 +71,8 @@ export interface FighterState {
   name: string;
   hex: Hex;
   health: number;
+  /** This fighter's starting health (may differ per fighter, e.g. difficulty handicaps). */
+  maxHealth: number;
   stamina: number;
   guard: GuardKind | null;
   hand: Record<CardKind, string[]>;

@@ -28,7 +28,7 @@ function opponentDistribution(state: GameState, oppId: FighterId): Dist {
 function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: Dist): number {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)];
-  const hpRatio = me.health / state.config.maxHealth;
+  const hpRatio = me.health / me.maxHealth;
   const staminaNeed = (state.config.maxStamina - me.stamina) / state.config.maxStamina;
 
   const endHex = (plays: MovePlay[]): Hex => {
@@ -40,7 +40,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
     if (isRest(p)) return staminaNeed * 1.6;
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
     const onBottom = state.top !== null && state.top !== id;
-    if (card.move === "getup") return onBottom ? 1.3 : hpRatio < opp.health / state.config.maxHealth ? 0.8 : 0.2;
+    if (card.move === "getup") return onBottom ? 1.3 : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2;
     if (card.move === "pass") return 1.6;
     return 0;
   };
@@ -58,7 +58,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const value = card.damage + subValue + (card.target === "takedown" ? 3 : 0);
       const ev = pHit * value * guardFactor * 1.4 - (1 - pHit) * card.whiffStamina * 0.5;
       // Push harder when ahead on health; hang back when badly behind.
-      return ev + (hpRatio - opp.health / state.config.maxHealth) * 1.5;
+      return ev + (hpRatio - opp.health / opp.maxHealth) * 1.5;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;

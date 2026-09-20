@@ -21,6 +21,8 @@ export interface NewGameOptions {
   config?: Partial<GameConfig>;
   names?: [string, string];
   decks?: [DeckList, DeckList];
+  /** Per-fighter starting health; defaults to config.maxHealth for both. */
+  health?: [number, number];
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
@@ -50,7 +52,8 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       id,
       name: names[id],
       hex: startHexes[id],
-      health: config.maxHealth,
+      health: opts.health?.[id] ?? config.maxHealth,
+      maxHealth: opts.health?.[id] ?? config.maxHealth,
       stamina: config.maxStamina,
       guard: null,
       hand,

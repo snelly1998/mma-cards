@@ -71,7 +71,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns landing, both Subs landing clean, or a getup against a pass.</p>
 
           <h3>Winning</h3>
-          <p>Knock the opponent's health to 0, submit them, or have more health after {cfg.maxTurns} turns. Both fighters start with {cfg.maxHealth} health and {cfg.maxStamina} stamina.</p>
+          <p>Knock the opponent's health to 0, submit them, or have more health after {cfg.maxTurns} turns. You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked (Glass Joe 20, Standard 30, Underdog 40).</p>
         </div>
       </div>
     </div>

@@ -31,6 +31,10 @@ footer a:hover { text-decoration: underline; }
 .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 40px 0; }
 .welcome h2 { margin: 0; font-size: 24px; }
 .opponents { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.difficulties { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.difficulty { display: flex; flex-direction: column; gap: 2px; width: 150px; padding: 10px 12px; text-align: left; border-width: 2px; }
+.difficulty.selected { border-color: var(--p0); background: #2a2e37; }
+.welcome h2 + .difficulties { margin-bottom: 12px; }
 .opponent { display: flex; flex-direction: column; gap: 6px; width: 240px; padding: 18px; text-align: left; border-width: 2px; }
 .opponent strong { font-size: 18px; }
 .opponent:hover { border-color: var(--p0); background: #2a2e37; }
