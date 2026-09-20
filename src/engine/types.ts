@@ -88,8 +88,7 @@ export function isRest(m: MovePlay): m is { rest: true } {
 }
 
 export type Commit =
-  /** One attack, optionally with one movement slot (resolved first; aim relative to the destination) OR one defense card. */
-  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep; move?: MovePlay; defenseIndex?: number }
+  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep }
   | { type: "moveDefend"; move: MovePlay; defenseIndex: number }
   | { type: "doubleMove"; moves: [MovePlay, MovePlay] };
 

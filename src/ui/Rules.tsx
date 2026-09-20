@@ -15,11 +15,10 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>The turn</h3>
           <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
           <ul>
-            <li><strong>Attack</strong> — one attack card, optionally paired with <em>either</em> one movement slot <em>or</em> one guard (never two attacks). Attacking drops the guard you had up; a guard played alongside the attack goes up as normal.</li>
+            <li><strong>Attack</strong> — one attack card. You don't move, and your guard drops.</li>
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>
-          <p>When you pair an attack with a movement, the movement happens first and you strike from where you land — so you aim the attack relative to your destination. If a collision stops your move, the strike still goes the same direction from where you actually are.</p>
           <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn.</p>
 
           <p>Hover a card (or tap its <strong>i</strong>) to see every number on it.</p>

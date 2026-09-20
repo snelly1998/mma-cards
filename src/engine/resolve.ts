@@ -2,9 +2,9 @@
 
 import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { directionTo, hexAdd, hexEquals, hexSub, neighbour } from "./hex";
+import { hexAdd, hexEquals, hexSub } from "./hex";
 import type { Hex } from "./hex";
-import { GUARD_FOR_TARGET, attackArc, attackOrigin, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
+import { GUARD_FOR_TARGET, attackArc, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
 import { isRest } from "./types";
 import type {
   AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, GuardKind, MovementCard, MovePlay, Phase, Sweep,
@@ -13,10 +13,8 @@ import type {
 interface PendingAttack {
   fighter: FighterId;
   card: AttackCard;
-  /** Direction index of the aimed hex from the strike origin; the arc is rebuilt after movement. */
-  dir: number;
-  sweep: Sweep;
   arc: Hex[];
+  sweep: Sweep;
   cancelled: boolean;
 }
 
@@ -97,24 +95,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
-        const origin = attackOrigin(state, id, commit.move);
-        const dir = state.phase === "ground" ? 0 : directionTo(origin, commit.anchor);
-        attacks.push({ fighter: id, card, dir, sweep: commit.sweep, arc: [], cancelled: false });
-        const cardIdx = [commit.cardIndex];
-        if (commit.move) {
-          queueMove(commit.move, me.hex);
-          discard(me, "movement", cardIndices([commit.move]));
-        }
-        if (commit.defenseIndex !== undefined) {
-          // Throw and cover: the guard played this turn goes up (and can parry) even though attacking dropped the old one.
-          const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
-          me.stamina -= def.stamina;
-          me.guard = def.guard;
-          guardPlayedThisTurn[id] = def.guard;
-          events.push({ type: "guardSet", fighter: id, guard: def.guard });
-          discard(me, "defense", [commit.defenseIndex]);
-        }
-        discard(me, "attack", cardIdx);
+        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range), sweep: commit.sweep, cancelled: false });
+        discard(me, "attack", [commit.cardIndex]);
         break;
       }
       case "moveDefend": {
@@ -178,12 +160,6 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
-  // Arcs are built now, from wherever the attacker actually ended up (on the ground: the opponent's hex).
-  for (const atk of attacks) {
-    const me = f[atk.fighter];
-    const anchor = state.phase === "ground" ? f[opponentOf(atk.fighter)].hex : neighbour(me.hex, atk.dir);
-    atk.arc = attackArc(me.hex, anchor, atk.card.width, atk.sweep, atk.card.range);
-  }
   attacks.sort((a, b) => b.card.speed - a.card.speed);
   const takedownBy: FighterId[] = [];
   const cleanSubs: { by: FighterId; drain: number }[] = [];

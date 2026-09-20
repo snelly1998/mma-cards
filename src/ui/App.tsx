@@ -10,7 +10,7 @@ import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
-  describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
+  describeBuilder, selectedAttackCard, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
@@ -98,7 +98,6 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
       const c = getCard(me.hand.attack[i]);
       return gameOver || !cardUsable(state, PLAYER, c) || me.stamina < c.stamina;
     }),
-    // (Exact affordability with a paired move/guard is enforced by validateCommit; the Commit button reports it.)
     defense: me.hand.defense.map((_, i) => i).filter((i) => gameOver || !affordable.includes(i)),
     movement: me.hand.movement.map((_, i) => i).filter((i) => gameOver || !cardUsable(state, PLAYER, getCard(me.hand.movement[i]))),
   };
@@ -159,7 +158,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
-            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
+            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
             plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
           />
