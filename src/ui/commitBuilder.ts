@@ -1,6 +1,6 @@
 // Interactive commit construction. UI-only state; the engine only sees the finished Commit.
 
-import { getCard, hexEquals, isRest, legalAttacks, legalDefenses, legalMoves, moveCost } from "../engine";
+import { getCard, hexEquals, isRest, legalAttacks, legalDefenses, legalMoves, moveCost, naturalSweeps, opponentOf } from "../engine";
 import type { AttackCard, Commit, FighterId, GameState, Hex, MovePlay, Sweep } from "../engine";
 
 export interface BuilderState {
@@ -50,6 +50,12 @@ export function toggleSweep(b: BuilderState): BuilderState {
   return { ...b, attack: { ...b.attack, sweep: b.attack.sweep === "cw" ? "ccw" : "cw" } };
 }
 
+/** Sweep directions the chosen anchor allows; more than one means the player gets a toggle. */
+export function sweepChoices(state: GameState, id: FighterId, b: BuilderState): Sweep[] {
+  if (!b.attack?.anchor) return [];
+  return naturalSweeps(state.fighters[id].hex, state.fighters[opponentOf(id)].hex, b.attack.anchor);
+}
+
 /** Hexes the player may currently click, and what clicking means. */
 export function clickableHexes(state: GameState, id: FighterId, b: BuilderState): { hexes: Hex[]; role: "anchor" | "dest" | null } {
   if (b.attack) {
@@ -78,7 +84,10 @@ export function autoCompleteMove(state: GameState, id: FighterId, b: BuilderStat
 export function clickHex(state: GameState, id: FighterId, b: BuilderState, hex: Hex): BuilderState {
   const { hexes, role } = clickableHexes(state, id, b);
   if (!hexes.some((h) => hexEquals(h, hex))) return b;
-  if (role === "anchor" && b.attack) return { ...b, attack: { ...b.attack, anchor: hex } };
+  if (role === "anchor" && b.attack) {
+    const sweep = naturalSweeps(state.fighters[id].hex, state.fighters[opponentOf(id)].hex, hex)[0];
+    return { ...b, attack: { ...b.attack, anchor: hex, sweep } };
+  }
   if (role === "dest" && b.pendingMoveCard !== null) {
     return { ...b, moves: [...b.moves, { cardIndex: b.pendingMoveCard, dest: hex }], pendingMoveCard: null };
   }

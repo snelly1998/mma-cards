@@ -10,7 +10,7 @@ import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
-  describeBuilder, selectedAttackCard, toggleSweep,
+  describeBuilder, selectedAttackCard, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
@@ -183,7 +183,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
             {handOpen ? "Cards ▾" : "Cards ▴"}
           </button>
           <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
-          {attackCard && attackCard.width > 1 && (
+          {attackCard && attackCard.width > 1 && sweepChoices(state, PLAYER, builder).length > 1 && (
             <button className="small" onClick={() => setBuilder(toggleSweep)}>
               {builder.attack?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
             </button>

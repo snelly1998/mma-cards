@@ -44,6 +44,19 @@ export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: S
   return out;
 }
 
+/**
+ * Which way a sweeping strike travels, given where it's thrown from relative to the fighter's facing
+ * (facing = toward the opponent). A hook from the right swings counter-clockwise across the front,
+ * one from the left swings clockwise. Aimed straight ahead (or behind) it's the thrower's choice.
+ */
+export function naturalSweeps(me: Hex, opp: Hex, anchor: Hex): Sweep[] {
+  const f = hexToPixel(hexSub(opp, me), 1);
+  const a = hexToPixel(hexSub(anchor, me), 1);
+  const cross = f.x * a.y - f.y * a.x; // >0: anchor is clockwise of facing (the right side on screen)
+  if (Math.abs(cross) < 1e-9) return ["cw", "ccw"];
+  return cross > 0 ? ["ccw"] : ["cw"];
+}
+
 export function sweepRotation(sweep: Sweep): 1 | -1 {
   return sweep === "cw" ? 1 : -1;
 }
@@ -123,8 +136,8 @@ export function legalAttacks(state: GameState, id: FighterId): AttackOption[] {
     if (!cardUsable(state, id, card) || me.stamina < card.stamina) return;
     // On the ground the fighters are locked together: the only anchor is the opponent's hex.
     const anchors = state.phase === "ground" ? [opp.hex] : neighbours(me.hex).filter((h) => onBoard(h, state.config.boardRadius));
-    const sweeps: Sweep[] = card.width > 1 ? ["cw", "ccw"] : ["cw"];
     for (const anchor of anchors) {
+      const sweeps: Sweep[] = card.width > 1 ? naturalSweeps(me.hex, opp.hex, anchor) : ["cw"];
       for (const sweep of sweeps) {
         out.push({ cardIndex, card, anchor, sweep, arc: attackArc(me.hex, anchor, card.width, sweep, card.range) });
       }

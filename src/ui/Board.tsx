@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
+import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
 import type { Hex, GameState, FighterId, GuardKind } from "../engine";
 
 const SIZE = 34;
@@ -84,7 +84,11 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   let arc: Hex[] = [];
   if (attackPreview) {
     const anchor = attackPreview.anchor ?? (hover && clickableRole === "anchor" && clickable.some((h) => hexEquals(h, hover)) ? hover : null);
-    if (anchor) arc = attackArc(me.hex, anchor, attackPreview.width, attackPreview.sweep, attackPreview.range).filter((h) => onBoard(h, radius));
+    if (anchor) {
+      // A committed anchor carries its sweep; a hovered one previews the natural direction for that side.
+      const sweep = attackPreview.anchor ? attackPreview.sweep : naturalSweeps(me.hex, state.fighters[opponentOf(playerId)].hex, anchor)[0];
+      arc = attackArc(me.hex, anchor, attackPreview.width, sweep, attackPreview.range).filter((h) => onBoard(h, radius));
+    }
   }
 
   return (

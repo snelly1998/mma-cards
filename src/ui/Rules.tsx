@@ -25,10 +25,10 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>Attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>
           <ul>
             <li><strong>Straight</strong> — the one hex you picked.</li>
-            <li><strong>Hook</strong> — starts at that hex and sweeps one more hex clockwise or counter-clockwise (you choose).</li>
-            <li><strong>Sweep</strong> — starts at that hex and sweeps two more hexes in the chosen direction.</li>
+            <li><strong>Hook</strong> — starts at that hex and sweeps one more hex across your front.</li>
+            <li><strong>Sweep</strong> — starts at that hex and sweeps two more hexes across your front.</li>
           </ul>
-          <p>The board draws an <strong>arrow</strong> showing where the strike travels. That direction matters:</p>
+          <p>Which way a hook or sweep travels depends on where you throw it from: aimed to your <strong>right</strong> (facing the opponent) it swings counter-clockwise; from your <strong>left</strong>, clockwise. Aimed straight at them, you pick. The board draws an <strong>arrow</strong> showing where the strike travels, and that direction matters:</p>
           <ul>
             <li><strong>Caught in the sweep</strong> — if you move <em>against</em> the arrow through any hex of the arc, the strike hits you even if you end up outside it. Moving <em>with</em> the arrow and out of the arc escapes.</li>
             <li><strong>Crit (+{Math.round((cfg.critMultiplier - 1) * 100)}%)</strong> — a clean hit on someone who moved <em>into</em> the strike does extra damage: stepping toward a straight, jab or uppercut, or moving against a sweep's arrow. Blocks and parries never crit.</li>
