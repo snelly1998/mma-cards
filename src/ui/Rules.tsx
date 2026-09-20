@@ -15,7 +15,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>The turn</h3>
           <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
           <ul>
-            <li><strong>Attack</strong> — one attack card, and your guard drops. A <strong>straight</strong> (Jab, Cross, Uppercut, Straight to Body, Takedown, and ground attacks) may add one movement slot of any kind; a <strong>hook or sweep</strong> may only be paired with a <strong>Circle</strong> — you swing as you come around. Either way the move happens first and you throw from where you land, so you aim from your destination.</li>
+            <li><strong>Attack</strong> — one attack card, and your guard drops. A <strong>straight</strong> (Jab, Cross, Uppercut, Straight to Body, Takedown, and ground attacks) may add one movement slot of any kind; a <strong>hook or sweep</strong> may only be paired with a <strong>Circle</strong> — you swing as you come around. Either way the move happens first and you throw from where you land, so you aim from your destination. On the ground, attacks are always thrown on their own.</li>
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>

@@ -128,10 +128,11 @@ export interface AttackOption {
 }
 
 /**
- * Which movement an attack can be thrown with: straights go with any movement slot (including Rest);
- * hooks and sweeps only with a Circle — you swing as you come around.
+ * Which movement an attack can be thrown with. Standing: straights go with any movement slot (including Rest);
+ * hooks and sweeps only with a Circle — you swing as you come around. On the ground attacks are always solo.
  */
 export function canMoveWith(card: AttackCard, move: MovementCard | "rest" | null): boolean {
+  if (card.phase === "ground") return false;
   if (card.width === 1) return true;
   return move !== null && move !== "rest" && move.move === "circle";
 }
@@ -216,7 +217,9 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
         if (err) return err;
         left -= moveCost(state, id, commit.move);
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard | undefined;
-        if (card && !canMoveWith(card, movePlayCard(state, id, commit.move))) return "Hooks and sweeps can only be thrown while circling";
+        if (card && !canMoveWith(card, movePlayCard(state, id, commit.move))) {
+          return card.phase === "ground" ? "Ground attacks can't be paired with a movement" : "Hooks and sweeps can only be thrown while circling";
+        }
       }
       const ok = legalAttacks(state, id, attackOrigin(state, id, commit.move), left, commit.move ? movePlayCard(state, id, commit.move) : null).some(
         (a) => a.cardIndex === commit.cardIndex && hexEquals(a.anchor, commit.anchor) && a.sweep === commit.sweep,

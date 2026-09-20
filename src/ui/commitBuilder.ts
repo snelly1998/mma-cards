@@ -162,7 +162,7 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     for (const m of b.moves) parts.push(isRest(m) ? "Rest" : getCard(me.hand.movement[m.cardIndex]).name);
     if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
     else parts.push(b.attack.anchor ? c.name : `${c.name} — pick the hex to aim at${b.moves.length && !isRest(b.moves[0]) ? " (from where you'll land)" : ""}`);
-    if (!b.moves.length && b.pendingMoveCard === null) parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
+    if (!b.moves.length && b.pendingMoveCard === null && c.phase !== "ground") parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
     return parts.join("  ·  ");
   }
   for (const m of b.moves) parts.push(isRest(m) ? "Rest (+1 stamina)" : getCard(me.hand.movement[m.cardIndex]).name);
