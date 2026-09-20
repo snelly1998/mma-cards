@@ -53,6 +53,8 @@ export function toggleSweep(b: BuilderState): BuilderState {
 /** Sweep directions the chosen anchor allows; more than one means the player gets a toggle. */
 export function sweepChoices(state: GameState, id: FighterId, b: BuilderState): Sweep[] {
   if (!b.attack?.anchor) return [];
+  const card = getCard(state.fighters[id].hand.attack[b.attack.cardIndex]) as AttackCard;
+  if (card.width === 1) return ["cw"];
   return naturalSweeps(state.fighters[id].hex, state.fighters[opponentOf(id)].hex, b.attack.anchor);
 }
 
@@ -85,7 +87,9 @@ export function clickHex(state: GameState, id: FighterId, b: BuilderState, hex: 
   const { hexes, role } = clickableHexes(state, id, b);
   if (!hexes.some((h) => hexEquals(h, hex))) return b;
   if (role === "anchor" && b.attack) {
-    const sweep = naturalSweeps(state.fighters[id].hex, state.fighters[opponentOf(id)].hex, hex)[0];
+    // Straights have no sweep; the engine expects the "cw" placeholder for them.
+    const card = getCard(state.fighters[id].hand.attack[b.attack.cardIndex]) as AttackCard;
+    const sweep = card.width > 1 ? naturalSweeps(state.fighters[id].hex, state.fighters[opponentOf(id)].hex, hex)[0] : "cw";
     return { ...b, attack: { ...b.attack, anchor: hex, sweep } };
   }
   if (role === "dest" && b.pendingMoveCard !== null) {
