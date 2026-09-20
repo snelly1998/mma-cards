@@ -1,0 +1,128 @@
+import { useMemo, useState } from "react";
+import { createGame, getCard, resolveTurn, validateCommit } from "../engine";
+import type { CardKind, GameEvent, GameState } from "../engine";
+import { heuristicBot } from "../ai";
+import { Board } from "./Board";
+import { Hand } from "./Hand";
+import { EventLog } from "./EventLog";
+import {
+  EMPTY_BUILDER, affordableDefenses, buildCommit, clickCard, clickHex, clickableHexes, describeBuilder,
+  selectedAttackCard, toggleSweep,
+} from "./commitBuilder";
+import type { BuilderState } from "./commitBuilder";
+
+const PLAYER = 0 as const;
+const CPU = 1 as const;
+const bot = heuristicBot;
+
+export function App() {
+  const [state, setState] = useState<GameState>(() => createGame());
+  const [builder, setBuilder] = useState<BuilderState>(EMPTY_BUILDER);
+  const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
+
+  const me = state.fighters[PLAYER];
+  const cpu = state.fighters[CPU];
+  const gameOver = state.winner !== null;
+
+  const { hexes: clickable, role } = useMemo(() => clickableHexes(state, PLAYER, builder), [state, builder]);
+  const attackCard = selectedAttackCard(state, PLAYER, builder);
+  const commit = buildCommit(builder);
+  const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
+
+  const selected: Record<CardKind, number[]> = {
+    attack: builder.attack ? [builder.attack.cardIndex] : [],
+    defense: builder.defenseIndex !== null ? [builder.defenseIndex] : [],
+    movement: [...builder.moves.map((m) => m.cardIndex), ...(builder.pendingMoveCard !== null ? [builder.pendingMoveCard] : [])],
+  };
+  const affordable = affordableDefenses(state, PLAYER, builder);
+  const disabled: Record<CardKind, number[]> = {
+    attack: me.hand.attack.map((_, i) => i).filter((i) => gameOver || me.stamina < getCard(me.hand.attack[i]).stamina),
+    defense: me.hand.defense.map((_, i) => i).filter((i) => gameOver || !affordable.includes(i)),
+    movement: gameOver ? me.hand.movement.map((_, i) => i) : [],
+  };
+
+  function onCommit() {
+    if (!commit || commitError || gameOver) return;
+    const cpuCommit = bot.choose(state, CPU);
+    const before = state.log.length;
+    const next = resolveTurn(state, [commit, cpuCommit]);
+    setLastEvents(next.log.slice(before));
+    setState(next);
+    setBuilder(EMPTY_BUILDER);
+  }
+
+  function onNewGame() {
+    setState(createGame());
+    setBuilder(EMPTY_BUILDER);
+    setLastEvents([]);
+  }
+
+  return (
+    <div className="app">
+      <header>
+        <h1>MMA Cards</h1>
+        <span className="muted">Turn {state.turn + 1} / {state.config.maxTurns}</span>
+        <button onClick={onNewGame}>New fight</button>
+      </header>
+
+      <div className="status">
+        {[me, cpu].map((f) => (
+          <div key={f.id} className={`fighter-card f${f.id}`}>
+            <strong>{f.name}</strong>
+            <Bar label="HP" value={f.health} max={state.config.maxHealth} cls="hp" />
+            <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
+            <div className="muted">Guard: {f.guard ?? "none"}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="main">
+        <div className="board-wrap">
+          <Board
+            state={state}
+            playerId={PLAYER}
+            clickable={clickable}
+            clickableRole={role}
+            attackPreview={attackCard && builder.attack ? { width: attackCard.width, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
+            plannedMoves={builder.moves.map((m) => m.dest)}
+            onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
+          />
+        </div>
+        <div className="side">
+          <EventLog state={state} events={lastEvents} />
+          {gameOver && (
+            <div className="result">
+              {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : "The computer wins."}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="commit-bar">
+        <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
+        {attackCard?.width === 2 && (
+          <button onClick={() => setBuilder(toggleSweep)}>Sweep: {builder.attack?.sweep === "cw" ? "clockwise" : "counter-clockwise"}</button>
+        )}
+        <button onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
+        <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver}>
+          Commit
+        </button>
+        {commitError && <span className="error">{commitError}</span>}
+      </div>
+
+      <Hand fighter={me} selected={selected} disabled={disabled} onClick={(kind, i) => setBuilder((b) => clickCard(b, kind, i))} />
+    </div>
+  );
+}
+
+function Bar({ label, value, max, cls }: { label: string; value: number; max: number; cls: string }) {
+  return (
+    <div className="bar">
+      <span className="bar-label">{label}</span>
+      <div className="bar-track">
+        <div className={`bar-fill ${cls}`} style={{ width: `${(100 * value) / max}%` }} />
+      </div>
+      <span className="bar-num">{value}/{max}</span>
+    </div>
+  );
+}
