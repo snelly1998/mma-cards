@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel } from "../engine";
+import { GUARD_LABELS, attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel } from "../engine";
 import type { Hex, GameState, FighterId } from "../engine";
 
 const SIZE = 34;
@@ -82,7 +82,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             </text>
             {(f.guard || state.phase === "ground") && (
               <text x={x} y={y + SIZE * 0.95} className="guard-label">
-                {[state.phase === "ground" ? (state.top === f.id ? "TOP" : "BOTTOM") : null, f.guard?.toUpperCase()].filter(Boolean).join(" · ")}
+                {[state.phase === "ground" ? (state.top === f.id ? "TOP" : "BOTTOM") : null, f.guard ? GUARD_LABELS[f.guard].toUpperCase() : null].filter(Boolean).join(" · ")}
               </text>
             )}
           </g>

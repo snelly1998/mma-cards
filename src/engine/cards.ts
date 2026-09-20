@@ -1,4 +1,4 @@
-import type { AttackCard, Card, DefenseCard, MovementCard, Phase } from "./types";
+import type { AttackCard, Card, DefenseCard, GuardKind, MovementCard, Phase } from "./types";
 
 // Starter card set. Data only — tweak freely for balance.
 
@@ -23,12 +23,18 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 20, stamina: 3, speed: 4, whiffStamina: 0 },
 ];
 
+/** Player-facing names for what each guard stops. The `guard` keys themselves are engine identifiers — don't rename those. */
+export const GUARD_LABELS: Record<GuardKind, string> = {
+  high: "head", body: "body", check: "leg kicks", sprawl: "takedowns",
+  gnp: "ground & pound", sub: "submissions", getup: "getups", pass: "passes",
+};
+
 export const DEFENSES: DefenseCard[] = [
   // Standing
-  { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "head", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "high", counter: 3, stamina: 1 },
   { kind: "defense", phase: "standing", id: "body_guard", name: "Body Guard", guard: "body", counter: 3, stamina: 1 },
-  { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "leg kicks", counter: 4, stamina: 1 },
-  { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "takedowns", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "check", counter: 4, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 1 },
   // Ground
   { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 1 },
   { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 1 },

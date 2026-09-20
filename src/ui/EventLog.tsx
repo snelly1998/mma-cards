@@ -1,4 +1,4 @@
-import { getCard } from "../engine";
+import { GUARD_LABELS, getCard } from "../engine";
 import type { GameEvent, GameState } from "../engine";
 
 function name(state: GameState, id: 0 | 1) {
@@ -17,7 +17,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "rest":
       return `${name(state, e.fighter)} rests (+${e.stamina} stamina).`;
     case "guardSet":
-      return `${name(state, e.fighter)} sets a ${e.guard} guard.`;
+      return `${name(state, e.fighter)} guards ${GUARD_LABELS[e.guard]}.`;
     case "guardDropped":
       return `${name(state, e.fighter)}'s guard drops (${e.reason}).`;
     case "attackWhiff":

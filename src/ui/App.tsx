@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
+import { useMemo, useState } from "react";
+import { GUARD_LABELS, cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
 import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
 import { heuristicBot, randomBot } from "../ai";
@@ -80,10 +80,6 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
 
   const { hexes: clickable, role } = useMemo(() => clickableHexes(state, PLAYER, builder), [state, builder]);
 
-  // On small screens the card drawer covers the board, so tuck it away whenever a hex click is needed.
-  useEffect(() => {
-    if (role !== null && isMobile()) setHandOpen(false);
-  }, [role]);
   const attackCard = selectedAttackCard(state, PLAYER, builder);
   const commit = buildCommit(builder);
   const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
@@ -144,7 +140,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
               <div className="fighter-name">
                 <strong>{f.name}</strong>
                 <span className="muted">
-                  {f.guard ? `guard: ${f.guard}` : "no guard"}
+                  {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                   {state.phase === "ground" && ` · ${state.top === f.id ? "top" : "bottom"}`}
                 </span>
               </div>

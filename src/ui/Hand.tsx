@@ -1,4 +1,4 @@
-import { getCard } from "../engine";
+import { GUARD_LABELS, getCard } from "../engine";
 import type { Card, CardKind, FighterState } from "../engine";
 
 interface Props {
@@ -25,7 +25,7 @@ function describe(c: Card): string {
       return bits.join(" · ");
     }
     case "defense": {
-      const bits = [`guard ${c.guard}`];
+      const bits = [`guards ${GUARD_LABELS[c.guard]}`];
       if (c.counter) bits.push(`counter ${c.counter}`);
       if (c.counterStamina) bits.push(`drains ${c.counterStamina} sta`);
       return bits.join(" · ");
