@@ -1,4 +1,4 @@
-# MMA Cards
+# King of the Hexagon
 
 Simultaneous-commit hex-grid MMA card game. Play against a bot in the browser, or run bot-vs-bot simulations for balance.
 

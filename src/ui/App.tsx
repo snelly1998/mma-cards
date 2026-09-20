@@ -42,7 +42,7 @@ export function App() {
     return (
       <div className="app">
         <header>
-          <h1>MMA Cards</h1>
+          <h1>King of the Hexagon</h1>
           <button className="small" onClick={() => setShowRules(true)}>How to play</button>
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
@@ -142,7 +142,7 @@ function Fight({ opponent, difficulty, onQuit }: { opponent: (typeof OPPONENTS)[
     <div className="app fight">
       <header>
         <div className="title-row">
-          <h1>MMA Cards</h1>
+          <h1>King of the Hexagon</h1>
           <span className="muted turn">T{state.turn + 1}/{state.config.maxTurns}</span>
           <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
           <span className="muted turn">{difficulty.label}</span>

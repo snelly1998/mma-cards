@@ -70,7 +70,7 @@ footer a:hover { text-decoration: underline; }
 .status > * { min-width: 0; }
 .app.fight header { flex-direction: column; align-items: stretch; gap: 6px; }
 .title-row { display: flex; align-items: center; gap: 10px; }
-.title-row h1 { flex: 0; font-size: 18px; white-space: nowrap; }
+.title-row h1 { flex: 0; font-size: 17px; white-space: nowrap; }
 .turn { font-size: 12px; white-space: nowrap; }
 
 .status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
