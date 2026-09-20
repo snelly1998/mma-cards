@@ -133,11 +133,12 @@ export type GameEvent =
   | { type: "rest"; fighter: FighterId; stamina: number }
   | { type: "guardSet"; fighter: FighterId; guard: GuardKind }
   | { type: "guardDropped"; fighter: FighterId; reason: string }
+  /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[] }
-  | { type: "attackParried"; fighter: FighterId; card: string; counter: number }
-  | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; at: Hex }
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean; at: Hex }
-  | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string }
+  | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex }
+  | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean; arc: Hex[]; at: Hex }
+  | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[] }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
   | { type: "positionChange"; top: FighterId; reason: string }

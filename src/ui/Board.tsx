@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
-import type { Hex, GameState, FighterId, GuardKind } from "../engine";
+import type { Hex, GameState, GameEvent, FighterId, GuardKind } from "../engine";
 
 const SIZE = 34;
 
@@ -13,6 +13,8 @@ interface Props {
   attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null; origin: Hex } | null;
   plannedMoves: Hex[];
   onHexClick: (h: Hex) => void;
+  /** Events of the turn that just resolved, replayed as animations. `key` changes per turn to restart them. */
+  effects?: { key: number; events: GameEvent[] } | null;
 }
 
 function hexPoints(cx: number, cy: number): string {
@@ -72,10 +74,56 @@ const GUARD_SHORT: Record<GuardKind, string> = {
   high: "HIGH", body: "BODY", check: "LEGS", sprawl: "SPRAWL", gnp: "BLOCK", sub: "SUB BLK", getup: "HOLD", pass: "PIN",
 };
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick }: Props) {
+/** Timing of the turn replay: tokens slide first, then attacks play one after another. */
+const MOVE_MS = 380;
+const ATTACK_GAP_MS = 600;
+
+interface AttackFx {
+  fighter: FighterId;
+  arc: Hex[];
+  /** Where the floating label sits: the victim's hex, or the attacker's for whiffs/cancels. */
+  at: Hex;
+  label: string;
+  cls: string;
+  /** Victim shakes on a hit. */
+  hitFighter: FighterId | null;
+  counterLabel?: string;
+  delayMs: number;
+}
+
+function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
+  const out: AttackFx[] = [];
+  for (const e of events) {
+    if (e.type !== "attackLanded" && e.type !== "attackBlocked" && e.type !== "attackParried" && e.type !== "attackWhiff" && e.type !== "attackCancelled") continue;
+    const delayMs = MOVE_MS + out.length * ATTACK_GAP_MS;
+    const attackerHex = state.fighters[e.fighter].hex;
+    const opp: FighterId = e.fighter === 0 ? 1 : 0;
+    switch (e.type) {
+      case "attackLanded":
+        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `${e.crit ? "CRIT " : ""}-${e.damage}`, cls: e.crit ? "crit" : "hit", hitFighter: opp, delayMs });
+        break;
+      case "attackBlocked":
+        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: opp, delayMs });
+        break;
+      case "attackParried":
+        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "PARRY", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
+        break;
+      case "attackWhiff":
+        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: "whiff", cls: "whiff", hitFighter: null, delayMs });
+        break;
+      case "attackCancelled":
+        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
+        break;
+    }
+  }
+  return out;
+}
+
+export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick, effects }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
+  const fx = effects ? attackEffects(state, effects.events) : [];
   const extent = SIZE * Math.sqrt(3) * (radius + 0.6);
   const viewBox = `${-extent} ${-extent} ${extent * 2} ${extent * 2}`;
 
@@ -128,31 +176,69 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
       })}
       {/* Direction of the strike: straights point outward from the attacker, sweeps travel along the arc */}
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
+        </marker>
+      </defs>
       {arc.length > 0 && attackPreview && (
         <>
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
-            </marker>
-          </defs>
           <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(attackPreview.origin, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
         </>
       )}
+      {/* Turn replay: arc flashes with the strike arrow, then floating labels. Remounts per turn via `key`. */}
+      {fx.length > 0 && (
+        <g key={`fx-${effects!.key}`} className="fx" pointerEvents="none">
+          {fx.map((a, i) => (
+            <g key={i} className={`fx-attack f${a.fighter} ${a.cls}`} style={{ animationDelay: `${a.delayMs}ms` }}>
+              {a.arc.filter((h) => onBoard(h, radius)).map((h) => {
+                const { x, y } = hexToPixel(h, SIZE);
+                return <polygon key={hexKey(h)} className="fx-arc" points={hexPoints(x, y)} style={{ animationDelay: `${a.delayMs}ms` }} />;
+              })}
+              <polyline
+                className="fx-arrow"
+                markerEnd="url(#arrow)"
+                style={{ animationDelay: `${a.delayMs}ms` }}
+                points={[state.fighters[a.fighter].hex, ...a.arc.filter((h) => onBoard(h, radius))].map((h) => hexToPixel(h, SIZE)).map((q) => `${q.x},${q.y}`).join(" ")}
+              />
+            </g>
+          ))}
+          {fx.map((a, i) => {
+            const { x, y } = hexToPixel(a.at, SIZE);
+            const atk = hexToPixel(state.fighters[a.fighter].hex, SIZE);
+            return (
+              <g key={`t${i}`}>
+                <text x={x} y={y - SIZE * 0.2} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + 120}ms` }}>
+                  {a.label}
+                </text>
+                {a.counterLabel && (
+                  <text x={atk.x} y={atk.y - SIZE * 0.2} className="fx-text hit" style={{ animationDelay: `${a.delayMs + 320}ms` }}>
+                    {a.counterLabel}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </g>
+      )}
       {state.fighters.map((f) => {
         const { x, y } = hexToPixel(f.hex, SIZE);
+        const shakes = fx.filter((a) => a.hitFighter === f.id);
         return (
-          <g key={f.id} className={`fighter f${f.id}`} pointerEvents="none">
-            <circle cx={x} cy={y} r={SIZE * 0.55} />
-            <text x={x} y={y + 5}>
-              {f.id === playerId ? "P" : f.name.charAt(0).toUpperCase()}
-            </text>
+          <g key={f.id} className={`fighter f${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` }}>
+            <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
+              <circle cx={0} cy={0} r={SIZE * 0.55} />
+              <text x={0} y={5}>
+                {f.id === playerId ? "P" : f.name.charAt(0).toUpperCase()}
+              </text>
+            </g>
             {state.phase === "ground" && (
-              <text x={x} y={y - SIZE * 0.72} className="guard-label">
+              <text x={0} y={-SIZE * 0.72} className="guard-label">
                 {state.top === f.id ? "TOP" : "BOTTOM"}
               </text>
             )}
             {f.guard && (
-              <text x={x} y={y + SIZE * 0.95} className="guard-label">
+              <text x={0} y={SIZE * 0.95} className="guard-label">
                 {GUARD_SHORT[f.guard]}
               </text>
             )}

@@ -184,7 +184,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     const opp = f[oppId];
 
     if (atk.cancelled) {
-      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned" });
+      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned", arc: atk.arc });
       continue;
     }
 
@@ -202,7 +202,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const def = findGuardCard(needed);
       me.stamina -= atk.card.whiffStamina;
       me.health -= def.counter;
-      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: def.counter });
+      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: def.counter, arc: atk.arc, at: opp.hex });
       continue;
     }
 
@@ -210,14 +210,14 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (needed && opp.guard === needed) {
       const dmg = Math.floor(atk.card.damage * state.config.blockMultiplier);
       opp.health -= dmg;
-      events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, at: opp.hex });
+      events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, arc: atk.arc, at: opp.hex });
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
       const crit = mvs.intoStrike;
       const damage = crit ? Math.round(atk.card.damage * state.config.critMultiplier) : atk.card.damage;
       opp.health -= damage;
       landedClean = true;
-      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing, at: opp.hex });
+      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
       if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;

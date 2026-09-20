@@ -314,6 +314,7 @@ function Fight({ match, subtitle, onQuit }: { match: Match; subtitle: string; on
             attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
             plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
+            effects={lastEvents.length ? { key: state.turn, events: lastEvents } : null}
           />
           {disconnected ? (
             <div className="result">
