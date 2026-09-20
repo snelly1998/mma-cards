@@ -1,7 +1,7 @@
 // A simple scoring bot: estimates where the opponent will end up and values commits accordingly.
 
 import {
-  GUARD_FOR_TARGET, attackArc, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isRest, neighbours, onBoard, opponentOf,
+  GUARD_FOR_TARGET, attackArc, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isRest, neighbours, onBoard, opponentOf,
 } from "../engine";
 import type { AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay } from "../engine";
 import { nextRandom } from "../engine/rng";
@@ -48,7 +48,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   switch (commit.type) {
     case "attack": {
       const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
-      const arc = attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range);
+      const origin = attackOrigin(state, id, commit.move);
+      const arc = attackArc(origin, commit.anchor, card.width, commit.sweep, card.range);
       let pHit = 0;
       for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
       const needed = GUARD_FOR_TARGET[card.target];
@@ -57,8 +58,9 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const subValue = card.target === "sub" ? Math.min(opp.stamina, card.staminaDamage ?? 0) * 0.8 + 4 : 0;
       const value = card.damage + subValue + (card.target === "takedown" ? 3 : 0);
       const ev = pHit * value * guardFactor * 1.4 - (1 - pHit) * card.whiffStamina * 0.5;
+      const extra = commit.move ? scoreMove(commit.move) * 0.6 + 0.2 : 0;
       // Push harder when ahead on health; hang back when badly behind.
-      return ev + (hpRatio - opp.health / opp.maxHealth) * 1.5;
+      return ev + extra + (hpRatio - opp.health / opp.maxHealth) * 1.5;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;

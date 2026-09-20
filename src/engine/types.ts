@@ -90,7 +90,8 @@ export function isRest(m: MovePlay): m is { rest: true } {
 }
 
 export type Commit =
-  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep }
+  /** One attack. Straights (width 1) may add one movement slot, resolved first; the anchor is then relative to the destination. */
+  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep; move?: MovePlay }
   | { type: "moveDefend"; move: MovePlay; defenseIndex: number }
   | { type: "doubleMove"; moves: [MovePlay, MovePlay] };
 

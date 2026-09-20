@@ -2,9 +2,9 @@
 
 import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { hexAdd, hexEquals, hexSub } from "./hex";
+import { directionTo, hexAdd, hexEquals, hexSub, neighbour } from "./hex";
 import type { Hex } from "./hex";
-import { GUARD_FOR_TARGET, attackArc, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
+import { GUARD_FOR_TARGET, attackArc, attackOrigin, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
 import { isRest } from "./types";
 import type {
   AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, GuardKind, MovementCard, MovePlay, Phase, Sweep,
@@ -13,8 +13,10 @@ import type {
 interface PendingAttack {
   fighter: FighterId;
   card: AttackCard;
-  arc: Hex[];
+  /** Direction index of the aimed hex from the strike origin; the arc is rebuilt after movement. */
+  dir: number;
   sweep: Sweep;
+  arc: Hex[];
   cancelled: boolean;
 }
 
@@ -95,7 +97,13 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
-        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range), sweep: commit.sweep, cancelled: false });
+        const origin = attackOrigin(state, id, commit.move);
+        const dir = state.phase === "ground" ? 0 : directionTo(origin, commit.anchor);
+        attacks.push({ fighter: id, card, dir, sweep: commit.sweep, arc: [], cancelled: false });
+        if (commit.move) {
+          queueMove(commit.move, me.hex);
+          discard(me, "movement", cardIndices([commit.move]));
+        }
         discard(me, "attack", [commit.cardIndex]);
         break;
       }
@@ -160,6 +168,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
+  // Arcs are built now, from wherever the attacker actually ended up (on the ground: the opponent's hex).
+  for (const atk of attacks) {
+    const me = f[atk.fighter];
+    const anchor = state.phase === "ground" ? f[opponentOf(atk.fighter)].hex : neighbour(me.hex, atk.dir);
+    atk.arc = attackArc(me.hex, anchor, atk.card.width, atk.sweep, atk.card.range);
+  }
   attacks.sort((a, b) => b.card.speed - a.card.speed);
   const takedownBy: FighterId[] = [];
   const cleanSubs: { by: FighterId; drain: number }[] = [];

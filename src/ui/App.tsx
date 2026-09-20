@@ -10,7 +10,7 @@ import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
-  describeBuilder, selectedAttackCard, sweepChoices, toggleSweep,
+  describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
@@ -176,7 +176,7 @@ function Fight({ opponent, difficulty, onQuit }: { opponent: (typeof OPPONENTS)[
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
-            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
+            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
             plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
           />
@@ -218,8 +218,8 @@ function Fight({ opponent, difficulty, onQuit }: { opponent: (typeof OPPONENTS)[
           disabled={disabled}
           restCount={builder.moves.filter(isRest).length}
           restDisabled={gameOver}
-          onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(b, kind, i)))}
-          onRest={() => setBuilder(clickRest)}
+          onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(state, PLAYER, b, kind, i)))}
+          onRest={() => setBuilder((b) => clickRest(state, PLAYER, b))}
         />
       </div>
     </div>

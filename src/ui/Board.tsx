@@ -9,8 +9,8 @@ interface Props {
   playerId: FighterId;
   clickable: Hex[];
   clickableRole: "anchor" | "dest" | null;
-  /** Committed attack preview */
-  attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null } | null;
+  /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
+  attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null; origin: Hex } | null;
   plannedMoves: Hex[];
   onHexClick: (h: Hex) => void;
 }
@@ -76,7 +76,6 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
-  const me = state.fighters[playerId];
   const extent = SIZE * Math.sqrt(3) * (radius + 0.6);
   const viewBox = `${-extent} ${-extent} ${extent * 2} ${extent * 2}`;
 
@@ -86,7 +85,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const anchor = attackPreview.anchor ?? (hover && clickableRole === "anchor" && clickable.some((h) => hexEquals(h, hover)) ? hover : null);
     if (anchor) {
       // A committed anchor carries its sweep; a hovered one previews the natural direction for that side.
-      const o = me.hex;
+      const o = attackPreview.origin;
       const sweep = attackPreview.anchor ? attackPreview.sweep : naturalSweeps(o, state.fighters[opponentOf(playerId)].hex, anchor)[0];
       arc = attackArc(o, anchor, attackPreview.width, sweep, attackPreview.range).filter((h) => onBoard(h, radius));
     }
@@ -136,7 +135,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
             </marker>
           </defs>
-          <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(me.hex, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
+          <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(attackPreview.origin, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
         </>
       )}
       {state.fighters.map((f) => {
