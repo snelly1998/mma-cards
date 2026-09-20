@@ -6,21 +6,21 @@ export const ATTACKS: AttackCard[] = [
   // Standing
   /** Range 2: hits the aimed hex and the one behind it. */
   { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, range: 2, target: "head", damage: 2, stamina: 1, speed: 9, whiffStamina: 0 },
-  { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1 },
+  { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1, stun: true },
   { kind: "attack", phase: "standing", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 3, speed: 5, whiffStamina: 2, stun: true },
-  { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1 },
-  { kind: "attack", phase: "standing", id: "hook", name: "Hook", width: 2, target: "head", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
-  { kind: "attack", phase: "standing", id: "body_hook", name: "Body Hook", width: 2, target: "body", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
+  { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1, stun: true },
+  { kind: "attack", phase: "standing", id: "hook", name: "Hook", width: 2, target: "head", damage: 4, stamina: 2, speed: 6, whiffStamina: 2, stun: true },
+  { kind: "attack", phase: "standing", id: "body_hook", name: "Body Hook", width: 2, target: "body", damage: 4, stamina: 2, speed: 6, whiffStamina: 2, stun: true },
   { kind: "attack", phase: "standing", id: "overhand", name: "Overhand", width: 2, target: "head", damage: 6, stamina: 3, speed: 4, whiffStamina: 3, stun: true },
-  { kind: "attack", phase: "standing", id: "leg_kick", name: "Leg Kick", width: 3, target: "legs", damage: 3, stamina: 2, speed: 5, whiffStamina: 2 },
-  { kind: "attack", phase: "standing", id: "body_kick", name: "Body Kick", width: 3, target: "body", damage: 5, stamina: 3, speed: 4, whiffStamina: 3 },
+  { kind: "attack", phase: "standing", id: "leg_kick", name: "Leg Kick", width: 3, target: "legs", damage: 3, stamina: 2, speed: 5, whiffStamina: 2, stun: true },
+  { kind: "attack", phase: "standing", id: "body_kick", name: "Body Kick", width: 3, target: "body", damage: 5, stamina: 3, speed: 4, whiffStamina: 3, stun: true },
   { kind: "attack", phase: "standing", id: "head_kick", name: "Head Kick", width: 3, target: "head", damage: 8, stamina: 4, speed: 3, whiffStamina: 4, stun: true },
-  /** Fastest attack in the game and it stuns: a landed takedown cancels the opponent's strike and takes the fight to the ground. Sprawl stops it. */
+  /** Fastest attack in the game: a landed takedown cancels the opponent's strike and takes the fight to the ground. Sprawl stops it. */
   { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 3, speed: 10, whiffStamina: 3, stun: true },
   // Ground
-  { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0 },
+  { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0, stun: true },
   /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
-  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 3, stamina: 3, speed: 4, whiffStamina: 0 },
+  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 3, stamina: 3, speed: 4, whiffStamina: 0, stun: true },
 ];
 
 /** Player-facing names for what each guard stops. The `guard` keys themselves are engine identifiers — don't rename those. */

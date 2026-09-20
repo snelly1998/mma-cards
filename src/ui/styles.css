@@ -120,6 +120,18 @@ footer a:hover { text-decoration: underline; }
 .card-cost { color: var(--sta); white-space: nowrap; }
 .card-desc { font-size: 10px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* Full card details: hover on desktop, tap the "i" anywhere */
+.card-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.card-wrap .card { width: 100%; }
+.card-info-btn { position: absolute; bottom: 3px; right: 4px; width: 16px; height: 16px; padding: 0; font-size: 10px; line-height: 14px; border-radius: 50%; opacity: 0.55; z-index: 1; }
+.card-wrap .card { padding-right: 22px; }
+.card-info-btn:hover { opacity: 1; }
+.card-info { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; width: 240px; max-width: 80vw; background: #0f1114; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none; }
+.card-info strong { display: block; margin-bottom: 4px; }
+.card-wrap.info-open .card-info { display: block; }
+@media (hover: hover) { .card-wrap:hover .card-info { display: block; } }
+.card-wrap:last-child .card-info, .card-wrap:nth-last-child(2) .card-info { left: auto; right: 0; }
+
 .phase-badge { font-size: 11px; font-weight: bold; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 4px; background: #2a2e37; white-space: nowrap; }
 .phase-badge.ground { background: #4a331f; color: #fbbf24; }
 
@@ -162,5 +174,6 @@ footer a:hover { text-decoration: underline; }
   .hand-group { padding: 4px 6px; }
   .hand-group h3 { display: none; }
   .cards { overflow-x: auto; padding-bottom: 2px; }
-  .card { flex: 0 0 auto; width: 112px; }
+  .card-wrap { flex: 0 0 auto; width: 112px; }
+  .card-info { position: fixed; left: 8px !important; right: 8px !important; bottom: auto; top: 50%; transform: translateY(-50%); width: auto; max-width: none; pointer-events: auto; }
 }

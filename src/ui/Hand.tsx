@@ -1,4 +1,5 @@
-import { GUARD_LABELS, getCard } from "../engine";
+import { GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
+import { useState } from "react";
 import type { Card, CardKind, FighterState } from "../engine";
 
 interface Props {
@@ -35,7 +36,46 @@ function describe(c: Card): string {
   }
 }
 
+/** Every detail of a card, one line each, for the hover / tap popover. */
+export function cardDetails(c: Card): string[] {
+  const lines: string[] = [`${c.phase === "ground" ? "Ground" : "Standing"} ${c.kind}`, `Costs ${c.stamina} stamina`];
+  if (c.requires) lines.push(`Only from ${c.requires} position`);
+  switch (c.kind) {
+    case "attack": {
+      const shape = c.width === 1 ? "Straight: hits the aimed hex" : c.width === 2 ? "Hook: sweeps the aimed hex + 1 more across your front" : "Sweep: sweeps the aimed hex + 2 more across your front";
+      lines.push(shape);
+      if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
+      lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${GUARD_FOR_TARGET[c.target] ? ` (stopped by ${GUARD_LABELS[GUARD_FOR_TARGET[c.target]!]} guard)` : ""}`);
+      lines.push(`Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}`);
+      lines.push(`Speed ${c.speed} (higher resolves first)`);
+      lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
+      lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
+      if (c.target === "takedown") lines.push("Lands → fight goes to the ground, you on top");
+      if (c.target === "sub") lines.push("Taps an opponent who started the turn at 0 stamina");
+      break;
+    }
+    case "defense":
+      lines.push(`Guards ${GUARD_LABELS[c.guard]}`);
+      lines.push("Already up when hit: half damage, no stun, guard drops");
+      lines.push(`Played the turn they attack: parry — no damage${c.counter ? `, counter for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
+      lines.push("Drops when you attack or the phase changes");
+      break;
+    case "movement":
+      lines.push({
+        step: "Move to any adjacent hex",
+        circle: "Move to an adjacent hex at the same distance from the opponent",
+        retreat: "Move to an adjacent hex further from the opponent",
+        lunge: "Move 2 hexes in a straight line",
+        getup: "Return to standing unless they hold Block Getup",
+        pass: "Reverse position (bottom → top) unless they hold Block Pass",
+      }[c.move]);
+      break;
+  }
+  return lines;
+}
+
 export function Hand({ fighter, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
+  const [info, setInfo] = useState<string | null>(null);
   const groups: { kind: CardKind; title: string }[] = [
     { kind: "attack", title: "Attack" },
     { kind: "defense", title: "Defense" },
@@ -51,14 +91,22 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
               const c = getCard(id);
               const isSel = selected[kind].includes(i);
               const isDis = disabled[kind].includes(i);
+              const key = `${kind}-${i}`;
               return (
-                <button key={`${id}-${i}`} className={`card ${kind} ${isSel ? "selected" : ""}`} disabled={isDis} onClick={() => onClick(kind, i)}>
-                  <div className="card-head">
-                    <span className="card-name">{c.name}</span>
-                    <span className="card-cost">{c.stamina}⚡</span>
+                <div key={key} className={`card-wrap ${info === key ? "info-open" : ""}`}>
+                  <button className={`card ${kind} ${isSel ? "selected" : ""}`} disabled={isDis} onClick={() => onClick(kind, i)}>
+                    <div className="card-head">
+                      <span className="card-name">{c.name}</span>
+                      <span className="card-cost">{c.stamina}⚡</span>
+                    </div>
+                    <div className="card-desc">{describe(c)}</div>
+                  </button>
+                  <button className="card-info-btn" aria-label="Card details" onClick={() => setInfo(info === key ? null : key)}>i</button>
+                  <div className="card-info">
+                    <strong>{c.name}</strong>
+                    {cardDetails(c).map((l, j) => <div key={j}>{l}</div>)}
                   </div>
-                  <div className="card-desc">{describe(c)}</div>
-                </button>
+                </div>
               );
             })}
             {kind === "movement" && (

@@ -36,7 +36,7 @@ export interface AttackCard extends CardBase {
   speed: number;
   /** Extra stamina lost when the arc hits nothing. */
   whiffStamina: number;
-  /** If it lands first in a trade, the slower attack is cancelled. */
+  /** A clean hit cancels the opponent's slower attack this turn (everything but the Jab). */
   stun?: boolean;
 }
 
@@ -88,7 +88,8 @@ export function isRest(m: MovePlay): m is { rest: true } {
 }
 
 export type Commit =
-  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep }
+  /** One attack, optionally with one movement slot (resolved first; aim relative to the destination) OR one defense card. */
+  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep; move?: MovePlay; defenseIndex?: number }
   | { type: "moveDefend"; move: MovePlay; defenseIndex: number }
   | { type: "doubleMove"; moves: [MovePlay, MovePlay] };
 
