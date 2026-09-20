@@ -44,7 +44,7 @@ export function cardDetails(c: Card): string[] {
     case "attack": {
       const shape = c.width === 1 ? "Straight: hits the aimed hex" : c.width === 2 ? "Hook: sweeps the aimed hex + 1 more across your front" : "Sweep: sweeps the aimed hex + 2 more across your front";
       lines.push(shape);
-      lines.push(c.width === 1 ? "Can be thrown with a movement (move first, then strike)" : "Thrown standing still — no movement");
+      lines.push(c.width === 1 ? "Can be thrown with any movement (move first, then strike)" : "Can be thrown while circling (Circle first, then strike)");
       if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
       lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${GUARD_FOR_TARGET[c.target] ? ` (stopped by ${GUARD_LABELS[GUARD_FOR_TARGET[c.target]!]} guard)` : ""}`);
       lines.push(`Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}`);

@@ -1,6 +1,7 @@
 // Interactive commit construction. UI-only state; the engine only sees the finished Commit.
 
-import { canMoveWith, getCard, hexEquals, isRest, legalAttacks, legalDefenses, legalMoves, moveCost, naturalSweeps, opponentOf } from "../engine";
+import { canMoveWith, getCard, hexEquals, isRest, legalAttacks, legalDefenses, legalMoves, moveCost, movePlayCard, naturalSweeps, opponentOf } from "../engine";
+import type { MovementCard } from "../engine";
 import type { AttackCard, Commit, FighterId, GameState, Hex, MovePlay, Sweep } from "../engine";
 
 export interface BuilderState {
@@ -24,8 +25,9 @@ export function clickCard(state: GameState, id: FighterId, b: BuilderState, kind
     case "attack": {
       if (b.attack?.cardIndex === index) return { ...b, attack: null };
       const card = getCard(me.hand.attack[index]) as AttackCard;
-      // A straight keeps one already-chosen movement slot; anything else stands still.
-      const moves = canMoveWith(card) ? b.moves.slice(0, 1) : [];
+      // Keep one already-chosen movement slot if this attack can be thrown with it (straights: any; hooks/sweeps: Circle).
+      const first = b.moves[0];
+      const moves = first && canMoveWith(card, movePlayCard(state, id, first)) ? [first] : [];
       return { ...b, attack: { cardIndex: index, sweep: "cw", anchor: null }, moves, defenseIndex: null, pendingMoveCard: null };
     }
     case "defense":
@@ -38,8 +40,9 @@ export function clickCard(state: GameState, id: FighterId, b: BuilderState, kind
       if (b.pendingMoveCard === index) return { ...b, pendingMoveCard: null };
       if (b.attack) {
         const card = getCard(me.hand.attack[b.attack.cardIndex]) as AttackCard;
-        if (!canMoveWith(card)) return { ...b, attack: null, pendingMoveCard: index };
-        // One slot with a straight: replace any existing move and re-aim from the new destination.
+        const mv = getCard(me.hand.movement[index]) as MovementCard;
+        if (!canMoveWith(card, mv)) return { ...b, attack: null, pendingMoveCard: index };
+        // One slot with the attack: replace any existing move and re-aim from the new destination.
         return { ...b, moves: [], pendingMoveCard: index, attack: { ...b.attack, anchor: null } };
       }
       if (movesFull(b)) return b;
@@ -52,7 +55,7 @@ export function clickCard(state: GameState, id: FighterId, b: BuilderState, kind
 export function clickRest(state: GameState, id: FighterId, b: BuilderState): BuilderState {
   if (b.attack) {
     const card = getCard(state.fighters[id].hand.attack[b.attack.cardIndex]) as AttackCard;
-    if (!canMoveWith(card)) return { ...b, attack: null, pendingMoveCard: null, moves: [{ rest: true }] };
+    if (!canMoveWith(card, "rest")) return { ...b, attack: null, pendingMoveCard: null, moves: [{ rest: true }] };
     return { ...b, moves: [{ rest: true }], pendingMoveCard: null };
   }
   if (movesFull(b)) return b;
@@ -87,7 +90,7 @@ export function clickableHexes(state: GameState, id: FighterId, b: BuilderState)
   }
   if (b.attack) {
     const { from, staminaLeft } = positionAfterMoves(state, id, b);
-    const opts = legalAttacks(state, id, from, staminaLeft, b.moves.length > 0).filter((a) => a.cardIndex === b.attack!.cardIndex);
+    const opts = legalAttacks(state, id, from, staminaLeft, b.moves[0] ? movePlayCard(state, id, b.moves[0]) : null).filter((a) => a.cardIndex === b.attack!.cardIndex);
     return { hexes: opts.map((a) => a.anchor), role: "anchor" };
   }
   return { hexes: [], role: null };
@@ -159,7 +162,7 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     for (const m of b.moves) parts.push(isRest(m) ? "Rest" : getCard(me.hand.movement[m.cardIndex]).name);
     if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
     else parts.push(b.attack.anchor ? c.name : `${c.name} — pick the hex to aim at${b.moves.length && !isRest(b.moves[0]) ? " (from where you'll land)" : ""}`);
-    if (!b.moves.length && b.pendingMoveCard === null && canMoveWith(c)) parts.push("+ optionally a movement (straights only)");
+    if (!b.moves.length && b.pendingMoveCard === null) parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
     return parts.join("  ·  ");
   }
   for (const m of b.moves) parts.push(isRest(m) ? "Rest (+1 stamina)" : getCard(me.hand.movement[m.cardIndex]).name);

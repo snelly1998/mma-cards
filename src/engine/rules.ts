@@ -127,9 +127,18 @@ export interface AttackOption {
   arc: Hex[];
 }
 
-/** Only straights can be thrown on the move. */
-export function canMoveWith(card: AttackCard): boolean {
-  return card.width === 1;
+/**
+ * Which movement an attack can be thrown with: straights go with any movement slot (including Rest);
+ * hooks and sweeps only with a Circle — you swing as you come around.
+ */
+export function canMoveWith(card: AttackCard, move: MovementCard | "rest" | null): boolean {
+  if (card.width === 1) return true;
+  return move !== null && move !== "rest" && move.move === "circle";
+}
+
+/** The movement card behind a movement slot, or "rest". */
+export function movePlayCard(state: GameState, id: FighterId, play: MovePlay): MovementCard | "rest" {
+  return isRest(play) ? "rest" : (getCard(state.fighters[id].hand.movement[play.cardIndex]) as MovementCard);
 }
 
 /** Where an attack commit strikes from: after its own movement slot, if any. */
@@ -141,7 +150,7 @@ export function attackOrigin(state: GameState, id: FighterId, move: MovePlay | u
  * Attack options from `origin` (the fighter's hex, or the destination of a movement in the same commit)
  * with `staminaLeft` after that movement. With a movement, only straights are offered.
  */
-export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, staminaLeft?: number, withMove = false): AttackOption[] {
+export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, staminaLeft?: number, withMove: MovementCard | "rest" | null = null): AttackOption[] {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)];
   const from = origin ?? me.hex;
@@ -150,7 +159,7 @@ export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, stam
   me.hand.attack.forEach((cardId, cardIndex) => {
     const card = getCard(cardId) as AttackCard;
     if (!cardUsable(state, id, card) || stamina < card.stamina) return;
-    if (withMove && !canMoveWith(card)) return;
+    if (withMove !== null && !canMoveWith(card, withMove)) return;
     // On the ground the fighters are locked together: the only anchor is the opponent's hex.
     const anchors = state.phase === "ground" ? [opp.hex] : neighbours(from).filter((h) => onBoard(h, state.config.boardRadius));
     for (const anchor of anchors) {
@@ -207,9 +216,9 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
         if (err) return err;
         left -= moveCost(state, id, commit.move);
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard | undefined;
-        if (card && !canMoveWith(card)) return "Only straight attacks can be thrown with a movement";
+        if (card && !canMoveWith(card, movePlayCard(state, id, commit.move))) return "Hooks and sweeps can only be thrown while circling";
       }
-      const ok = legalAttacks(state, id, attackOrigin(state, id, commit.move), left, !!commit.move).some(
+      const ok = legalAttacks(state, id, attackOrigin(state, id, commit.move), left, commit.move ? movePlayCard(state, id, commit.move) : null).some(
         (a) => a.cardIndex === commit.cardIndex && hexEquals(a.anchor, commit.anchor) && a.sweep === commit.sweep,
       );
       return ok ? null : "Illegal attack";
@@ -263,7 +272,7 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
 
   for (const f of firsts) {
     // Straight + movement slot: strike from the destination
-    for (const a of legalAttacks(state, id, f.from, f.left, true)) {
+    for (const a of legalAttacks(state, id, f.from, f.left, movePlayCard(state, id, f.play))) {
       out.push({ type: "attack", cardIndex: a.cardIndex, anchor: a.anchor, sweep: a.sweep, move: f.play });
     }
     for (const defenseIndex of legalDefenses(state, id, f.left)) {

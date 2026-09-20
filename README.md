@@ -53,7 +53,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
 - **Rest**: always available, takes one movement slot, +1 stamina. Everyone also regains 1 stamina at the end of each turn.
 - **Commit** (both players, secretly, each turn): one of
-  - **Attack** — 1 attack card; your guard drops. Straights (`width: 1`) may add one movement slot: the move resolves first and the anchor is relative to the destination. Hooks and sweeps can't move.
+  - **Attack** — 1 attack card; your guard drops. Straights (`width: 1`) may add one movement slot of any kind; hooks and sweeps only a Circle. The move resolves first and the anchor is relative to the destination.
   - **Move + Defend** — 1 movement slot (card or Rest) + 1 defense card.
   - **Double move** — 2 movement slots (two different cards, card + Rest, or Rest + Rest), resolved in order.
 - **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage → phase transitions. Every attack except the Jab has `stun`: a clean hit cancels the opponent's slower attack in the same turn.
