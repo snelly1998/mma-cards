@@ -25,10 +25,10 @@ export const ATTACKS: AttackCard[] = [
 
 export const DEFENSES: DefenseCard[] = [
   // Standing
-  { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "high", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "head", counter: 3, stamina: 1 },
   { kind: "defense", phase: "standing", id: "body_guard", name: "Body Guard", guard: "body", counter: 3, stamina: 1 },
-  { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "check", counter: 4, stamina: 1 },
-  { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "leg kicks", counter: 4, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "takedowns", counter: 3, stamina: 1 },
   // Ground
   { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 1 },
   { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 1 },
