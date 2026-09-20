@@ -57,7 +57,6 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
                     <span className="card-cost">{c.stamina}⚡</span>
                   </div>
                   <div className="card-desc">{describe(c)}</div>
-                  <div className={`card-phase ${c.phase}`}>{c.phase}</div>
                 </button>
               );
             })}
@@ -67,8 +66,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
                   <span className="card-name">Rest{restCount > 1 ? ` ×${restCount}` : ""}</span>
                   <span className="card-cost">+1⚡</span>
                 </div>
-                <div className="card-desc">always available · takes a movement slot</div>
-                <div className="card-phase any">any</div>
+                <div className="card-desc">always available · uses a movement slot</div>
               </button>
             )}
           </div>

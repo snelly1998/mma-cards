@@ -12,9 +12,9 @@ export function opponentOf(id: FighterId): FighterId {
   return id === 0 ? 1 : 0;
 }
 
-/** Which guard stops an attack aimed at `target`. Takedowns have none. */
+/** Which guard stops an attack aimed at `target`. */
 export const GUARD_FOR_TARGET: Record<Target, GuardKind | null> = {
-  head: "high", body: "body", legs: "check", takedown: null, gnp: "gnp", sub: "sub",
+  head: "high", body: "body", legs: "check", takedown: "sprawl", gnp: "gnp", sub: "sub",
 };
 
 /** A card's phase and top/bottom requirement against the current state. */

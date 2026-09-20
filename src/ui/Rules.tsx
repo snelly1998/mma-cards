@@ -1,0 +1,71 @@
+import { ATTACKS, DEFAULT_CONFIG, DEFENSES, MOVEMENTS } from "../engine";
+
+const sub = ATTACKS.find((a) => a.id === "sub")!;
+const cfg = DEFAULT_CONFIG;
+
+export function Rules({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>How to play</h2>
+          <button className="small" onClick={onClose}>Close</button>
+        </div>
+        <div className="modal-body">
+          <h3>The turn</h3>
+          <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
+          <ul>
+            <li><strong>Attack</strong> — one attack card. You don't move, and your guard drops.</li>
+            <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
+            <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
+          </ul>
+          <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn.</p>
+
+          <h3>Range and arcs</h3>
+          <p>Attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>
+          <ul>
+            <li><strong>Straight</strong> — the one hex you picked.</li>
+            <li><strong>Hook</strong> — that hex plus the next one clockwise or counter-clockwise (you choose the sweep).</li>
+            <li><strong>Sweep</strong> — that hex plus both sides of it.</li>
+          </ul>
+          <p>If the opponent isn't in the arc after movement resolves, you <strong>whiff</strong> and lose the card's whiff stamina. </p>
+
+          <h3>Order of resolution</h3>
+          <ol>
+            <li>First movement slot, both fighters at once. If both aim for the same hex, both stop.</li>
+            <li>Second movement slot.</li>
+            <li>Attacks, fastest first. Arc check → guard check → damage. A clean hit with <em>stun</em> cancels the opponent's slower attack.</li>
+            <li>Takedowns, getups and passes take effect.</li>
+            <li>Stamina regen, redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement.</li>
+          </ol>
+
+          <h3>Guards</h3>
+          <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard.</p>
+          <ul>
+            <li><strong>Block</strong> — the matching guard was already up: half damage, no stun, guard drops.</li>
+            <li><strong>Parry</strong> — you played the matching guard <em>this turn</em>: no damage, the attacker takes the card's counter and a whiff penalty, and your guard stays up.</li>
+          </ul>
+          <p>Standing guards: {DEFENSES.filter((d) => d.phase === "standing").map((d) => d.name).join(", ")}. Ground guards: {DEFENSES.filter((d) => d.phase === "ground").map((d) => d.name).join(", ")}.</p>
+
+          <h3>Standing → ground</h3>
+          <p>A landed <strong>Takedown</strong> puts the fight on the ground with the attacker on <strong>top</strong>. Takedowns are the fastest attack in the game and cancel the opponent's strike that turn. <strong>Sprawl</strong> is the guard that stops them; otherwise dodge by not being on that hex. On a phase change both fighters discard their hands and draw new ones from their ground (or standing) decks.</p>
+
+          <h3>On the ground</h3>
+          <ul>
+            <li><strong>Ground and Pound</strong> — top fighter only.</li>
+            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina; if that leaves the victim at 0, they tap and the fight is over. Sub Block is the only answer.</li>
+            <li><strong>Pass</strong> — bottom fighter only; reverses top and bottom unless the opponent holds Block Pass.</li>
+            <li><strong>Getup</strong> — either fighter; back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
+          </ul>
+          <p>Ground attacks always reach — you're locked together. Movement cards on the ground: {MOVEMENTS.filter((m) => m.phase === "ground").map((m) => m.name).join(", ")}, plus Rest.</p>
+
+          <h3>Stalemates</h3>
+          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns landing, both Subs landing clean, or a getup against a pass.</p>
+
+          <h3>Winning</h3>
+          <p>Knock the opponent's health to 0, submit them, or have more health after {cfg.maxTurns} turns. Both fighters start with {cfg.maxHealth} health and {cfg.maxStamina} stamina.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

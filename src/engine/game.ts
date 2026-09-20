@@ -8,11 +8,11 @@ export const DEFAULT_CONFIG: GameConfig = {
   boardRadius: 2,
   maxHealth: 30,
   maxStamina: 10,
-  staminaRegen: 2,
+  staminaRegen: 1,
   restStamina: 1,
   blockMultiplier: 0.5,
   maxTurns: 40,
-  handSize: { attack: 3, defense: 2, movement: 2 },
+  handSize: { attack: 3, defense: 3, movement: 2 },
 };
 
 export interface NewGameOptions {
@@ -60,7 +60,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
   const state: GameState = { config, turn: 0, phase: "standing", top: null, fighters, rngState: rng, winner: null, log: [] };
   for (const fs of state.fighters) {
     for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState);
+      const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState, { distinct: kind === "defense" });
       fs.hand[kind] = d.hand;
       fs.piles.standing[kind] = d.pile;
       state.rngState = d.rngState;

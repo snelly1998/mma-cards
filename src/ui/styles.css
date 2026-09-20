@@ -22,6 +22,8 @@ button.primary { background: var(--p0); border-color: var(--p0); }
 .app { max-width: 1100px; min-height: 100vh; margin: 0 auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
 header { display: flex; align-items: center; gap: 16px; }
 header h1 { font-size: 20px; margin: 0; flex: 1; }
+button.small { padding: 4px 8px; font-size: 12px; }
+.spacer { flex: 1; }
 footer { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; text-align: center; }
 footer a { color: var(--p0); text-decoration: none; }
 footer a:hover { text-decoration: underline; }
@@ -33,21 +35,6 @@ footer a:hover { text-decoration: underline; }
 .opponent strong { font-size: 18px; }
 .opponent:hover { border-color: var(--p0); background: #2a2e37; }
 
-.status { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.fighter-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; border-left-width: 4px; }
-.fighter-card.f0 { border-left-color: var(--p0); }
-.fighter-card.f1 { border-left-color: var(--p1); }
-.bar { display: grid; grid-template-columns: 34px 1fr 52px; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
-.bar-track { height: 10px; background: #0f1114; border-radius: 5px; overflow: hidden; }
-.bar-fill { height: 100%; transition: width 0.3s; }
-.bar-fill.hp { background: var(--hp); }
-.bar-fill.sta { background: var(--sta); }
-.bar-num { text-align: right; color: var(--muted); }
-
-.main { display: grid; grid-template-columns: 1fr 320px; gap: 12px; }
-@media (max-width: 800px) { .main { grid-template-columns: 1fr; } .status { grid-template-columns: 1fr; } }
-.board-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
-.board { width: 100%; max-height: 480px; display: block; }
 .hex { fill: #4b5160; stroke: #1a1d23; stroke-width: 2; transition: fill 0.12s; }
 .hex.cage { fill: #3d4250; }
 .hex.clickable { cursor: pointer; }
@@ -66,31 +53,109 @@ footer a:hover { text-decoration: underline; }
 .fighter text { fill: white; font-weight: bold; font-size: 16px; text-anchor: middle; }
 .fighter .guard-label { font-size: 9px; fill: #fff; opacity: 0.85; }
 
-.side { display: flex; flex-direction: column; gap: 12px; }
-.log { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; flex: 1; }
-.log h3, .hand-group h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-.log p { margin: 4px 0; }
-.result { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-size: 18px; text-align: center; font-weight: bold; }
 
-.commit-bar { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; flex-wrap: wrap; }
-.builder-text { flex: 1; font-size: 14px; min-width: 200px; }
+/* ---------- Fight screen: fixed-viewport grid, no page scroll ---------- */
+.app.fight {
+  height: 100dvh; min-height: 0; max-width: 1200px; width: 100%; padding: 8px 12px; gap: 8px;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
+}
+.app.fight > * { min-width: 0; }
+.status > * { min-width: 0; }
+.app.fight header { flex-direction: column; align-items: stretch; gap: 6px; }
+.title-row { display: flex; align-items: center; gap: 10px; }
+.title-row h1 { flex: 0; font-size: 18px; white-space: nowrap; }
+.turn { font-size: 12px; white-space: nowrap; }
 
-.hand { display: grid; grid-template-columns: 3fr 2fr 2fr; gap: 12px; }
-@media (max-width: 800px) { .hand { grid-template-columns: 1fr; } }
-.hand-group { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-.cards { display: flex; gap: 8px; flex-wrap: wrap; }
-.card { flex: 1; min-width: 120px; text-align: left; padding: 8px; border-radius: 8px; border-width: 2px; }
+.status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fighter-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; border-left-width: 4px; }
+.fighter-card.f0 { border-left-color: var(--p0); }
+.fighter-card.f1 { border-left-color: var(--p1); }
+.fighter-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.fighter-name .muted { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { display: grid; grid-template-columns: 28px 1fr 44px; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; }
+.bar-track { height: 8px; background: #0f1114; border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; transition: width 0.3s; }
+.bar-fill.hp { background: var(--hp); }
+.bar-fill.sta { background: var(--sta); }
+.bar-num { text-align: right; color: var(--muted); }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 8px; min-height: 0; }
+.board-wrap { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.board { width: 100%; height: 100%; display: block; }
+
+.result {
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+  background: rgba(31, 34, 41, 0.95); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 26px; font-size: 20px; font-weight: bold; text-align: center;
+  display: flex; flex-direction: column; gap: 12px; align-items: center;
+}
+
+.side { display: flex; flex-direction: column; min-height: 0; }
+.log-toggle { display: none; }
+.log { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; flex: 1; min-height: 0; overflow-y: auto; }
+.log h3, .hand-group h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.log p { margin: 3px 0; }
+
+/* ---------- Card dock ---------- */
+.hand-dock { display: flex; flex-direction: column; gap: 6px; }
+.commit-bar { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.builder-text { flex: 1; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hand-toggle { display: none; }
+.hand-dock.collapsed .hand { display: none; }
+
+.hand { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.hand-group { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.cards { display: flex; gap: 6px; }
+.card { position: relative; flex: 1; min-width: 0; text-align: left; padding: 5px 7px 6px; border-radius: 7px; border-width: 2px; line-height: 1.25; }
 .card.attack { border-color: #7f1d1d; }
 .card.defense { border-color: #1e3a8a; }
 .card.movement { border-color: #14532d; }
-.card.selected { outline: 2px solid #fff; background: #2a2e37; }
-.card-head { display: flex; justify-content: space-between; font-weight: bold; }
-.card-cost { color: var(--sta); }
-.card-desc { font-size: 11px; color: var(--muted); margin-top: 4px; }
-
-.phase-badge { font-size: 11px; font-weight: bold; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 4px; background: #2a2e37; }
-.phase-badge.ground { background: #4a331f; color: #fbbf24; }
-.card { position: relative; padding-bottom: 20px; }
-.card-phase { position: absolute; right: 8px; bottom: 6px; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.card-phase.ground { color: #fbbf24; }
 .card.rest { border-color: #52525b; border-style: dashed; }
+.card.selected { outline: 2px solid #fff; background: #2a2e37; }
+.card-head { display: flex; justify-content: space-between; gap: 6px; font-weight: bold; font-size: 12px; }
+.card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-cost { color: var(--sta); white-space: nowrap; }
+.card-desc { font-size: 10px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.phase-badge { font-size: 11px; font-weight: bold; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 4px; background: #2a2e37; white-space: nowrap; }
+.phase-badge.ground { background: #4a331f; color: #fbbf24; }
+
+/* ---------- Rules modal ---------- */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; width: min(720px, 100%); max-height: 90dvh; display: flex; flex-direction: column; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.modal-head h2 { margin: 0; font-size: 18px; }
+.modal-body { padding: 4px 16px 16px; overflow-y: auto; font-size: 14px; line-height: 1.5; }
+.modal-body h3 { margin: 16px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.modal-body p, .modal-body ul, .modal-body ol { margin: 6px 0; }
+.modal-body li { margin: 2px 0; }
+
+/* ---------- Phone ---------- */
+@media (max-width: 800px) {
+  .app.fight { padding: 6px 8px; gap: 6px; }
+  .title-row h1 { font-size: 16px; }
+  .status { gap: 6px; }
+  .fighter-card { padding: 4px 8px; }
+  .fighter-name .muted { display: none; }
+  .bar { grid-template-columns: 24px 1fr 38px; margin-top: 2px; font-size: 10px; }
+
+  .main { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .side { order: -1; }
+  .side .log-toggle { display: block; align-self: flex-start; }
+  .side .log { display: none; }
+  .side.open .log { display: block; flex: none; max-height: 30vh; margin-top: 4px; }
+  .side .log h3 { display: none; }
+
+  /* The card dock stays in the layout; collapsing it hands the space back to the board. */
+  .title-row h1 { display: none; }
+  .title-row button { white-space: nowrap; }
+  .hand-toggle { display: inline-block; }
+  .commit-bar { padding: 4px 6px; gap: 6px; }
+  .builder-text { font-size: 12px; }
+
+  .hand { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+  .hand-group { padding: 4px 6px; }
+  .hand-group h3 { display: none; }
+  .cards { overflow-x: auto; padding-bottom: 2px; }
+  .card { flex: 0 0 auto; width: 112px; }
+}

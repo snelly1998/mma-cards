@@ -6,9 +6,9 @@ export type Phase = "standing" | "ground";
 
 // ---------- Cards ----------
 
-/** What an attack is aimed at; decides which guard can stop it. `takedown` has no guard. */
+/** What an attack is aimed at; decides which guard can stop it. */
 export type Target = "head" | "body" | "legs" | "takedown" | "gnp" | "sub";
-export type GuardKind = "high" | "body" | "check" | "gnp" | "sub" | "getup" | "pass";
+export type GuardKind = "high" | "body" | "check" | "sprawl" | "gnp" | "sub" | "getup" | "pass";
 export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup" | "pass";
 /** Ground position a card needs; unset = either. */
 export type Position = "top" | "bottom";

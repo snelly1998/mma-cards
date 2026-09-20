@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
 import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
@@ -7,6 +7,7 @@ import type { Bot } from "../ai";
 import { Board } from "./Board";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
+import { Rules } from "./Rules";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
   describeBuilder, selectedAttackCard, toggleSweep,
@@ -23,13 +24,20 @@ const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
 ];
 
 export function App() {
-  const [opponent, setOpponent] = useState<(typeof OPPONENTS)[number] | null>(null);
+  // `?vs=<index>` skips the opponent picker (handy for sharing links / testing).
+  const [showRules, setShowRules] = useState(false);
+  const [opponent, setOpponent] = useState<(typeof OPPONENTS)[number] | null>(() => {
+    const vs = new URLSearchParams(window.location.search).get("vs");
+    return vs !== null ? OPPONENTS[Number(vs)] ?? null : null;
+  });
   if (!opponent) {
     return (
       <div className="app">
         <header>
           <h1>MMA Cards</h1>
+          <button className="small" onClick={() => setShowRules(true)}>How to play</button>
         </header>
+        {showRules && <Rules onClose={() => setShowRules(false)} />}
         <div className="welcome">
           <h2>Who do you want to fight?</h2>
           <div className="opponents">
@@ -62,12 +70,20 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
   const [state, setState] = useState<GameState>(newGame);
   const [builder, setBuilder] = useState<BuilderState>(EMPTY_BUILDER);
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
+  const [handOpen, setHandOpen] = useState(true);
+  const [showRules, setShowRules] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
 
   const me = state.fighters[PLAYER];
   const cpu = state.fighters[CPU];
   const gameOver = state.winner !== null;
 
   const { hexes: clickable, role } = useMemo(() => clickableHexes(state, PLAYER, builder), [state, builder]);
+
+  // On small screens the card drawer covers the board, so tuck it away whenever a hex click is needed.
+  useEffect(() => {
+    if (role !== null && isMobile()) setHandOpen(false);
+  }, [role]);
   const attackCard = selectedAttackCard(state, PLAYER, builder);
   const commit = buildCommit(builder);
   const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
@@ -98,6 +114,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
     setLastEvents(next.log.slice(before));
     setState(next);
     setBuilder(EMPTY_BUILDER);
+    if (isMobile()) setLogOpen(true);
   }
 
   function onNewGame() {
@@ -106,31 +123,37 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
     setLastEvents([]);
   }
 
-  return (
-    <div className="app">
-      <header>
-        <h1>MMA Cards</h1>
-        <span className="muted">Turn {state.turn + 1} / {state.config.maxTurns}</span>
-        <span className={`phase-badge ${state.phase}`}>
-          {state.phase === "ground" ? `GROUND — ${state.top === PLAYER ? "you're on top" : "you're on bottom"}` : "STANDING"}
-        </span>
-        <button onClick={onNewGame}>New fight</button>
-        <button onClick={onQuit}>Change opponent</button>
-      </header>
+  const phaseText = state.phase === "ground" ? `GROUND · ${state.top === PLAYER ? "top" : "bottom"}` : "STANDING";
 
-      <div className="status">
-        {[me, cpu].map((f) => (
-          <div key={f.id} className={`fighter-card f${f.id}`}>
-            <strong>{f.name}</strong>
-            <Bar label="HP" value={f.health} max={state.config.maxHealth} cls="hp" />
-            <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
-            <div className="muted">
-              Guard: {f.guard ?? "none"}
-              {state.phase === "ground" && <> · {state.top === f.id ? "TOP" : "BOTTOM"}</>}
+  return (
+    <div className="app fight">
+      <header>
+        <div className="title-row">
+          <h1>MMA Cards</h1>
+          <span className="muted turn">T{state.turn + 1}/{state.config.maxTurns}</span>
+          <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
+          <span className="spacer" />
+          <button className="small" onClick={() => setShowRules(true)}>Rules</button>
+          <button className="small" onClick={onNewGame}>New fight</button>
+          <button className="small" onClick={onQuit}>Opponent</button>
+        </div>
+        {showRules && <Rules onClose={() => setShowRules(false)} />}
+        <div className="status">
+          {[me, cpu].map((f) => (
+            <div key={f.id} className={`fighter-card f${f.id}`}>
+              <div className="fighter-name">
+                <strong>{f.name}</strong>
+                <span className="muted">
+                  {f.guard ? `guard: ${f.guard}` : "no guard"}
+                  {state.phase === "ground" && ` · ${state.top === f.id ? "top" : "bottom"}`}
+                </span>
+              </div>
+              <Bar label="HP" value={f.health} max={state.config.maxHealth} cls="hp" />
+              <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </header>
 
       <div className="main">
         <div className="board-wrap">
@@ -143,41 +166,54 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
             plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
           />
-        </div>
-        <div className="side">
-          <EventLog state={state} events={lastEvents} />
           {gameOver && (
             <div className="result">
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : `${opponent.label} wins.`}
+              <button className="primary" onClick={onNewGame}>Rematch</button>
             </div>
           )}
         </div>
+        <div className={`side ${logOpen ? "open" : ""}`}>
+          <button className="log-toggle small" onClick={() => setLogOpen((o) => !o)}>
+            Last turn {logOpen ? "▾" : "▸"}
+          </button>
+          <EventLog state={state} events={lastEvents} />
+        </div>
       </div>
 
-      <div className="commit-bar">
-        <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
-        {attackCard?.width === 2 && (
-          <button onClick={() => setBuilder(toggleSweep)}>Sweep: {builder.attack?.sweep === "cw" ? "clockwise" : "counter-clockwise"}</button>
-        )}
-        <button onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
-        <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver}>
-          Commit
-        </button>
-        {commitError && <span className="error">{commitError}</span>}
+      <div className={`hand-dock ${handOpen ? "open" : "collapsed"}`}>
+        <div className="commit-bar">
+          <button className="small hand-toggle" onClick={() => setHandOpen((o) => !o)}>
+            {handOpen ? "Cards ▾" : "Cards ▴"}
+          </button>
+          <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
+          {attackCard?.width === 2 && (
+            <button className="small" onClick={() => setBuilder(toggleSweep)}>
+              {builder.attack?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
+            </button>
+          )}
+          <button className="small" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
+          <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver}>
+            Commit
+          </button>
+          {commitError && <span className="error">{commitError}</span>}
+        </div>
+        <Hand
+          fighter={me}
+          selected={selected}
+          disabled={disabled}
+          restCount={builder.moves.filter(isRest).length}
+          restDisabled={gameOver}
+          onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(b, kind, i)))}
+          onRest={() => setBuilder(clickRest)}
+        />
       </div>
-
-      <Hand
-        fighter={me}
-        selected={selected}
-        disabled={disabled}
-        restCount={builder.moves.filter(isRest).length}
-        restDisabled={gameOver}
-        onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(b, kind, i)))}
-        onRest={() => setBuilder(clickRest)}
-      />
-      <Footer />
     </div>
   );
+}
+
+function isMobile(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(max-width: 800px)").matches;
 }
 
 function Bar({ label, value, max, cls }: { label: string; value: number; max: number; cls: string }) {

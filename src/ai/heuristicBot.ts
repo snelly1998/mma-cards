@@ -64,7 +64,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
       const endDist = hexDistance(endHex([commit.move]), opp.hex);
       const onBottom = state.top !== null && state.top !== id;
-      let s = { high: 1.2, body: 0.9, check: 0.6, gnp: onBottom ? 1.4 : 0.2, sub: 1.3, getup: onBottom ? 0.3 : 1.0, pass: onBottom ? 0.2 : 1.0 }[def.guard];
+      let s = { high: 1.2, body: 0.9, check: 0.6, sprawl: 0.8, gnp: onBottom ? 1.4 : 0.2, sub: 1.3, getup: onBottom ? 0.3 : 1.0, pass: onBottom ? 0.2 : 1.0 }[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
       if (state.phase === "standing") s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
       return s + scoreMove(commit.move);

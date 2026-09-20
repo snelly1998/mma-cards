@@ -14,8 +14,8 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "leg_kick", name: "Leg Kick", width: 3, target: "legs", damage: 3, stamina: 2, speed: 5, whiffStamina: 2 },
   { kind: "attack", phase: "standing", id: "body_kick", name: "Body Kick", width: 3, target: "body", damage: 5, stamina: 3, speed: 4, whiffStamina: 3 },
   { kind: "attack", phase: "standing", id: "head_kick", name: "Head Kick", width: 3, target: "head", damage: 8, stamina: 4, speed: 3, whiffStamina: 4, stun: true },
-  /** No guard stops a takedown — you avoid it by not being on the hex. Lands → fight goes to the ground. */
-  { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 3, speed: 4, whiffStamina: 3 },
+  /** Fastest attack in the game and it stuns: a landed takedown cancels the opponent's strike and takes the fight to the ground. Sprawl stops it. */
+  { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 3, speed: 10, whiffStamina: 3, stun: true },
   // Ground
   { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0 },
   /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
@@ -27,6 +27,7 @@ export const DEFENSES: DefenseCard[] = [
   { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "high", counter: 3, stamina: 1 },
   { kind: "defense", phase: "standing", id: "body_guard", name: "Body Guard", guard: "body", counter: 3, stamina: 1 },
   { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "check", counter: 4, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 1 },
   // Ground
   { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 1 },
   { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 1 },
@@ -64,7 +65,7 @@ export const DEFAULT_DECK: DeckList = {
       jab: 3, cross: 2, uppercut: 1, body_straight: 2, hook: 2, body_hook: 1,
       overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1, takedown: 2,
     },
-    defense: { high_guard: 4, body_guard: 3, check: 3 },
+    defense: { high_guard: 4, body_guard: 3, check: 3, sprawl: 3 },
     movement: { step: 5, circle: 4, lunge: 1 },
   },
   ground: {
