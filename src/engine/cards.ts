@@ -1,4 +1,4 @@
-import type { AttackCard, Card, DefenseCard, MovementCard } from "./types";
+import type { AttackCard, Card, DefenseCard, MovementCard, Phase } from "./types";
 
 // Starter card set. Data only — tweak freely for balance.
 
@@ -17,9 +17,9 @@ export const ATTACKS: AttackCard[] = [
   /** No guard stops a takedown — you avoid it by not being on the hex. Lands → fight goes to the ground. */
   { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 3, speed: 4, whiffStamina: 3 },
   // Ground
-  { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0 },
+  { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0 },
   /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
-  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 4, stamina: 3, speed: 4, whiffStamina: 0 },
+  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 20, stamina: 3, speed: 4, whiffStamina: 0 },
 ];
 
 export const DEFENSES: DefenseCard[] = [
@@ -31,6 +31,7 @@ export const DEFENSES: DefenseCard[] = [
   { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 1 },
   { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 1 },
   { kind: "defense", phase: "ground", id: "block_getup", name: "Block Getup", guard: "getup", counter: 0, counterStamina: 2, stamina: 1 },
+  { kind: "defense", phase: "ground", id: "block_pass", name: "Block Pass", guard: "pass", counter: 0, counterStamina: 2, stamina: 1 },
 ];
 
 export const MOVEMENTS: MovementCard[] = [
@@ -40,6 +41,8 @@ export const MOVEMENTS: MovementCard[] = [
   { kind: "movement", phase: "standing", id: "lunge", name: "Lunge", move: "lunge", stamina: 1 },
   // Ground
   { kind: "movement", phase: "ground", id: "getup", name: "Getup", move: "getup", stamina: 1 },
+  /** Bottom fighter reverses position and comes out on top. */
+  { kind: "movement", phase: "ground", id: "pass", name: "Pass", requires: "bottom", move: "pass", stamina: 1 },
 ];
 
 export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
@@ -52,16 +55,24 @@ export function getCard(id: string): Card {
   return c;
 }
 
-/** Default deck lists as card id → copies. Both fighters use this until decks exist. */
-export const DEFAULT_DECK = {
-  attack: {
-    jab: 3, cross: 2, uppercut: 1, body_straight: 2, hook: 2, body_hook: 1,
-    overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1, takedown: 2,
-    gnp: 3, sub: 2,
+/** Default deck lists as card id → copies, per phase. Both fighters use this until decks exist. */
+export type DeckList = Record<Phase, Record<Card["kind"], Record<string, number>>>;
+
+export const DEFAULT_DECK: DeckList = {
+  standing: {
+    attack: {
+      jab: 3, cross: 2, uppercut: 1, body_straight: 2, hook: 2, body_hook: 1,
+      overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1, takedown: 2,
+    },
+    defense: { high_guard: 4, body_guard: 3, check: 3 },
+    movement: { step: 5, circle: 4, lunge: 1 },
   },
-  defense: { high_guard: 3, body_guard: 2, check: 2, block: 2, sub_block: 2, block_getup: 1 },
-  movement: { step: 5, circle: 4, lunge: 1, getup: 3 },
-} satisfies Record<Card["kind"], Record<string, number>>;
+  ground: {
+    attack: { gnp: 4, sub: 3 },
+    defense: { block: 3, sub_block: 3, block_getup: 2, block_pass: 2 },
+    movement: { getup: 4, pass: 4 },
+  },
+};
 
 export function expandDeck(list: Record<string, number>): string[] {
   for (const id of Object.keys(list)) getCard(id); // fail fast on typos

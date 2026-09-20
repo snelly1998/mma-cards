@@ -39,7 +39,9 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const scoreMove = (p: MovePlay): number => {
     if (isRest(p)) return staminaNeed * 1.6;
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
-    if (card.move === "getup") return hpRatio < opp.health / state.config.maxHealth ? 1.2 : 0.4;
+    const onBottom = state.top !== null && state.top !== id;
+    if (card.move === "getup") return onBottom ? 1.3 : hpRatio < opp.health / state.config.maxHealth ? 0.8 : 0.2;
+    if (card.move === "pass") return 1.6;
     return 0;
   };
 
@@ -51,7 +53,9 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
       const needed = GUARD_FOR_TARGET[card.target];
       const guardFactor = needed && opp.guard === needed ? 0.5 : 1;
-      const value = card.damage + (card.staminaDamage ?? 0) * 0.6 + (card.target === "takedown" ? 2 : 0);
+      // A clean Sub is (near) certain to finish, so value it like a big chunk of health rather than by its stamina number.
+      const subValue = card.target === "sub" ? Math.min(opp.stamina, card.staminaDamage ?? 0) * 0.8 + 4 : 0;
+      const value = card.damage + subValue + (card.target === "takedown" ? 3 : 0);
       const ev = pHit * value * guardFactor * 1.4 - (1 - pHit) * card.whiffStamina * 0.5;
       // Push harder when ahead on health; hang back when badly behind.
       return ev + (hpRatio - opp.health / state.config.maxHealth) * 1.5;
@@ -59,7 +63,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
       const endDist = hexDistance(endHex([commit.move]), opp.hex);
-      let s = { high: 1.2, body: 0.9, check: 0.6, gnp: 1.2, sub: 1.0, getup: 0.7 }[def.guard];
+      const onBottom = state.top !== null && state.top !== id;
+      let s = { high: 1.2, body: 0.9, check: 0.6, gnp: onBottom ? 1.4 : 0.2, sub: 1.3, getup: onBottom ? 0.3 : 1.0, pass: onBottom ? 0.2 : 1.0 }[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
       if (state.phase === "standing") s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
       return s + scoreMove(commit.move);

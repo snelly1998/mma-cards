@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createGame, getCard, resolveTurn, validateCommit } from "../engine";
+import { cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
 import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
 import { heuristicBot } from "../ai";
@@ -42,10 +42,10 @@ export function App() {
   const disabled: Record<CardKind, number[]> = {
     attack: me.hand.attack.map((_, i) => i).filter((i) => {
       const c = getCard(me.hand.attack[i]);
-      return gameOver || c.phase !== state.phase || me.stamina < c.stamina;
+      return gameOver || !cardUsable(state, PLAYER, c) || me.stamina < c.stamina;
     }),
     defense: me.hand.defense.map((_, i) => i).filter((i) => gameOver || !affordable.includes(i)),
-    movement: me.hand.movement.map((_, i) => i).filter((i) => gameOver || getCard(me.hand.movement[i]).phase !== state.phase),
+    movement: me.hand.movement.map((_, i) => i).filter((i) => gameOver || !cardUsable(state, PLAYER, getCard(me.hand.movement[i]))),
   };
 
   function onCommit() {
@@ -69,7 +69,9 @@ export function App() {
       <header>
         <h1>MMA Cards</h1>
         <span className="muted">Turn {state.turn + 1} / {state.config.maxTurns}</span>
-        <span className={`phase-badge ${state.phase}`}>{state.phase === "ground" ? "GROUND" : "STANDING"}</span>
+        <span className={`phase-badge ${state.phase}`}>
+          {state.phase === "ground" ? `GROUND — ${state.top === PLAYER ? "you're on top" : "you're on bottom"}` : "STANDING"}
+        </span>
         <button onClick={onNewGame}>New fight</button>
       </header>
 
@@ -79,7 +81,10 @@ export function App() {
             <strong>{f.name}</strong>
             <Bar label="HP" value={f.health} max={state.config.maxHealth} cls="hp" />
             <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
-            <div className="muted">Guard: {f.guard ?? "none"}</div>
+            <div className="muted">
+              Guard: {f.guard ?? "none"}
+              {state.phase === "ground" && <> · {state.top === f.id ? "TOP" : "BOTTOM"}</>}
+            </div>
           </div>
         ))}
       </div>
@@ -120,7 +125,6 @@ export function App() {
 
       <Hand
         fighter={me}
-        phase={state.phase}
         selected={selected}
         disabled={disabled}
         restCount={builder.moves.filter(isRest).length}

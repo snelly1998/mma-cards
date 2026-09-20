@@ -32,8 +32,12 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return `${name(state, e.fighter)}'s ${card(e.card)} is cancelled (${e.reason}).`;
     case "getupBlocked":
       return `${name(state, e.fighter)} tries to get up but is held down${e.timed ? " — and drained" : ""}.`;
+    case "passBlocked":
+      return `${name(state, e.fighter)} tries to pass but is held${e.timed ? " — and drained" : ""}.`;
+    case "positionChange":
+      return e.reason === "pass" ? `${name(state, e.top)} passes and takes TOP position!` : `${name(state, e.top)} is on top.`;
     case "phaseChange":
-      return e.phase === "ground" ? `The fight goes to the GROUND (${e.reason}).` : `Back to STANDING (${e.reason}).`;
+      return e.phase === "ground" ? `The fight goes to the GROUND (${e.reason}). New hands dealt.` : `Back to STANDING (${e.reason}). New hands dealt.`;
     case "gameOver":
       return e.winner === "draw" ? `Draw by ${e.reason}.` : `${name(state, e.winner)} wins by ${e.reason}!`;
   }

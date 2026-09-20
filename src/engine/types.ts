@@ -8,8 +8,10 @@ export type Phase = "standing" | "ground";
 
 /** What an attack is aimed at; decides which guard can stop it. `takedown` has no guard. */
 export type Target = "head" | "body" | "legs" | "takedown" | "gnp" | "sub";
-export type GuardKind = "high" | "body" | "check" | "gnp" | "sub" | "getup";
-export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup";
+export type GuardKind = "high" | "body" | "check" | "gnp" | "sub" | "getup" | "pass";
+export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup" | "pass";
+/** Ground position a card needs; unset = either. */
+export type Position = "top" | "bottom";
 export type Sweep = "cw" | "ccw";
 
 interface CardBase {
@@ -17,6 +19,7 @@ interface CardBase {
   name: string;
   phase: Phase;
   stamina: number;
+  requires?: Position;
 }
 
 export interface AttackCard extends CardBase {
@@ -40,7 +43,7 @@ export interface DefenseCard extends CardBase {
   guard: GuardKind;
   /** Damage dealt back on a timed parry. */
   counter: number;
-  /** Stamina drained from the opponent on a timed parry (used by Block Getup). */
+  /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass). */
   counterStamina?: number;
 }
 
@@ -69,7 +72,8 @@ export interface FighterState {
   stamina: number;
   guard: GuardKind | null;
   hand: Record<CardKind, string[]>;
-  piles: Record<CardKind, Pile>;
+  /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
+  piles: Record<Phase, Record<CardKind, Pile>>;
 }
 
 // ---------- Commits (what a player secretly chooses each turn) ----------
@@ -105,6 +109,8 @@ export interface GameState {
   config: GameConfig;
   turn: number;
   phase: Phase;
+  /** Who is on top while on the ground; null when standing. */
+  top: FighterId | null;
   fighters: [FighterState, FighterState];
   rngState: number;
   winner: FighterId | "draw" | null;
@@ -126,5 +132,7 @@ export type GameEvent =
   | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
+  | { type: "passBlocked"; fighter: FighterId; timed: boolean }
+  | { type: "positionChange"; top: FighterId; reason: string }
   | { type: "phaseChange"; phase: Phase; reason: string }
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string };

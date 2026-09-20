@@ -1,7 +1,8 @@
 import { DEFAULT_DECK, expandDeck } from "./cards";
+import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
 import { shuffle } from "./rng";
-import type { CardKind, FighterId, FighterState, GameConfig, GameState, Pile } from "./types";
+import type { CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
 
 export const DEFAULT_CONFIG: GameConfig = {
   boardRadius: 2,
@@ -18,7 +19,7 @@ export interface NewGameOptions {
   seed?: number;
   config?: Partial<GameConfig>;
   names?: [string, string];
-  decks?: [typeof DEFAULT_DECK, typeof DEFAULT_DECK];
+  decks?: [DeckList, DeckList];
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
@@ -33,13 +34,16 @@ export function createGame(opts: NewGameOptions = {}): GameState {
   ];
 
   const fighters = ([0, 1] as FighterId[]).map((id): FighterState => {
-    const piles = {} as Record<CardKind, Pile>;
+    const piles = {} as Record<Phase, Record<CardKind, Pile>>;
     const hand = {} as Record<CardKind, string[]>;
-    for (const kind of ["attack", "defense", "movement"] as const) {
-      const s = shuffle(expandDeck(decks[id][kind]), rng);
-      rng = s.state;
-      piles[kind] = { deck: s.result, discard: [] };
-      hand[kind] = [];
+    for (const phase of ["standing", "ground"] as const) {
+      piles[phase] = {} as Record<CardKind, Pile>;
+      for (const kind of ["attack", "defense", "movement"] as const) {
+        const s = shuffle(expandDeck(decks[id][phase][kind]), rng);
+        rng = s.state;
+        piles[phase][kind] = { deck: s.result, discard: [] };
+        hand[kind] = [];
+      }
     }
     return {
       id,
@@ -53,12 +57,12 @@ export function createGame(opts: NewGameOptions = {}): GameState {
     };
   }) as [FighterState, FighterState];
 
-  const state: GameState = { config, turn: 0, phase: "standing", fighters, rngState: rng, winner: null, log: [] };
+  const state: GameState = { config, turn: 0, phase: "standing", top: null, fighters, rngState: rng, winner: null, log: [] };
   for (const fs of state.fighters) {
     for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(fs.hand[kind], fs.piles[kind], config.handSize[kind], state.rngState);
+      const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState);
       fs.hand[kind] = d.hand;
-      fs.piles[kind] = d.pile;
+      fs.piles.standing[kind] = d.pile;
       state.rngState = d.rngState;
     }
   }

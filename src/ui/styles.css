@@ -83,5 +83,4 @@ header h1 { font-size: 20px; margin: 0; flex: 1; }
 .card { position: relative; padding-bottom: 20px; }
 .card-phase { position: absolute; right: 8px; bottom: 6px; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .card-phase.ground { color: #fbbf24; }
-.card.wrong-phase { opacity: 0.35; }
 .card.rest { border-color: #52525b; border-style: dashed; }

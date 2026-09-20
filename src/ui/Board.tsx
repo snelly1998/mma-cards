@@ -80,9 +80,9 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             <text x={x} y={y + 5}>
               {f.id === playerId ? "P" : "C"}
             </text>
-            {f.guard && (
+            {(f.guard || state.phase === "ground") && (
               <text x={x} y={y + SIZE * 0.95} className="guard-label">
-                {f.guard === "high" ? "HIGH" : f.guard === "body" ? "BODY" : "CHECK"}
+                {[state.phase === "ground" ? (state.top === f.id ? "TOP" : "BOTTOM") : null, f.guard?.toUpperCase()].filter(Boolean).join(" · ")}
               </text>
             )}
           </g>

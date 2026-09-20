@@ -1,9 +1,8 @@
 import { getCard } from "../engine";
-import type { Card, CardKind, FighterState, Phase } from "../engine";
+import type { Card, CardKind, FighterState } from "../engine";
 
 interface Props {
   fighter: FighterState;
-  phase: Phase;
   selected: Record<CardKind, number[]>;
   disabled: Record<CardKind, number[]>;
   restCount: number;
@@ -17,6 +16,7 @@ function describe(c: Card): string {
     case "attack": {
       const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (2 hex)" : "sweep (3 hex)";
       const bits = [c.target, shape, `${c.damage} dmg`];
+      if (c.requires) bits.unshift(`${c.requires} only`);
       if (c.staminaDamage) bits.push(`-${c.staminaDamage} sta`);
       bits.push(`spd ${c.speed}`);
       if (c.stun) bits.push("stun");
@@ -30,11 +30,11 @@ function describe(c: Card): string {
       return bits.join(" · ");
     }
     case "movement":
-      return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing" }[c.move];
+      return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing", pass: "bottom only · reverse to top" }[c.move];
   }
 }
 
-export function Hand({ fighter, phase, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
+export function Hand({ fighter, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
   const groups: { kind: CardKind; title: string }[] = [
     { kind: "attack", title: "Attack" },
     { kind: "defense", title: "Defense" },
@@ -50,9 +50,8 @@ export function Hand({ fighter, phase, selected, disabled, restCount, restDisabl
               const c = getCard(id);
               const isSel = selected[kind].includes(i);
               const isDis = disabled[kind].includes(i);
-              const wrongPhase = c.phase !== phase;
               return (
-                <button key={`${id}-${i}`} className={`card ${kind} ${isSel ? "selected" : ""} ${wrongPhase ? "wrong-phase" : ""}`} disabled={isDis} onClick={() => onClick(kind, i)}>
+                <button key={`${id}-${i}`} className={`card ${kind} ${isSel ? "selected" : ""}`} disabled={isDis} onClick={() => onClick(kind, i)}>
                   <div className="card-head">
                     <span className="card-name">{c.name}</span>
                     <span className="card-cost">{c.stamina}⚡</span>

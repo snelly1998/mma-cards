@@ -2,6 +2,7 @@
 
 import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
+import { nextRandom } from "./rng";
 import { hexAdd, hexEquals, hexSub } from "./hex";
 import type { Hex } from "./hex";
 import { GUARD_FOR_TARGET, attackArc, legalMoveDests, opponentOf, validateCommit } from "./rules";
@@ -45,6 +46,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   const attacks: PendingAttack[] = [];
   const moves: PendingMove[][] = [[], []];
   const wantsUp: boolean[] = [false, false];
+  const wantsPass: boolean[] = [false, false];
 
   const dropGuard = (id: FighterId, reason: string) => {
     if (f[id].guard) {
@@ -54,9 +56,17 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   };
   const changePhase = (phase: Phase, reason: string) => {
     if (state.phase === phase) return;
+    const old = state.phase;
     state.phase = phase;
     dropGuard(0, "phase change");
     dropGuard(1, "phase change");
+    // Hands are phase-specific: discard everything into the old phase's piles and draw fresh from the new one.
+    for (const me of f) {
+      for (const kind of ["attack", "defense", "movement"] as const) {
+        me.piles[old][kind].discard.push(...me.hand[kind]);
+        me.hand[kind] = [];
+      }
+    }
     events.push({ type: "phaseChange", phase, reason });
   };
 
@@ -72,6 +82,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const card = getCard(me.hand.movement[play.cardIndex]) as MovementCard;
       me.stamina -= card.stamina;
       if (card.move === "getup") wantsUp[id] = true;
+      if (card.move === "pass") wantsPass[id] = true;
       moves[id].push({ card, dest: play.dest, delta: hexSub(play.dest, prev) });
       return play.dest;
     };
@@ -120,12 +131,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       }
       const opp = f[opponentOf(id)];
       const intended = step === 0 ? mv.dest : hexAdd(me.hex, mv.delta);
-      const legal = legalMoveDests(state, mv.card, me.hex, opp.hex).some((h) => hexEquals(h, intended));
+      const legal = legalMoveDests(state, id, mv.card, me.hex, opp.hex).some((h) => hexEquals(h, intended));
       if (!legal) {
         events.push({ type: "moveBlocked", fighter: id, card: mv.card.id, dest: intended, reason: "no longer legal" });
         continue;
       }
-      if (hexEquals(intended, me.hex)) continue; // non-spatial move (getup)
+      if (hexEquals(intended, me.hex)) continue; // non-spatial move (getup / pass)
       intents[id] = intended;
     }
     if (intents[0] && intents[1] && hexEquals(intents[0], intents[1])) {
@@ -145,16 +156,18 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
-  attacks.sort((a, b) => b.card.speed - a.card.speed);
-  let takedownLanded = false;
-  let submission: FighterId | null = null;
+  // Fastest first; on the ground the top fighter wins speed ties.
+  attacks.sort((a, b) => b.card.speed - a.card.speed || (a.fighter === state.top ? -1 : b.fighter === state.top ? 1 : 0));
+  const takedownBy: FighterId[] = [];
+  const submittedBy: FighterId[] = [];
   for (const atk of attacks) {
     const me = f[atk.fighter];
     const oppId = opponentOf(atk.fighter);
     const opp = f[oppId];
 
     if (atk.cancelled) {
-      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned" });
+      const reason = submittedBy.includes(oppId) ? "submitted" : "stunned";
+      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason });
       continue;
     }
 
@@ -186,8 +199,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       opp.stamina -= staminaDamage;
       landedClean = true;
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage: atk.card.damage, staminaDamage });
-      if (atk.card.target === "takedown") takedownLanded = true;
-      if (atk.card.target === "sub" && opp.stamina <= 0 && submission === null) submission = atk.fighter;
+      if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
+      if (atk.card.target === "sub" && opp.stamina <= 0) {
+        submittedBy.push(atk.fighter);
+        for (const other of attacks) if (other.fighter === oppId && !other.cancelled) other.cancelled = true;
+      }
     }
     dropGuard(oppId, "hit");
     if (landedClean && atk.card.stun) {
@@ -197,8 +213,19 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
   }
 
-  // ---- 7. Phase transitions ----
-  if (takedownLanded) changePhase("ground", "takedown");
+  // ---- 7. Phase / position transitions ----
+  if (takedownBy.length) {
+    changePhase("ground", "takedown");
+    // Both landed at once (equal speed): coin flip for top.
+    let top = takedownBy[0];
+    if (takedownBy.length === 2) {
+      const r = nextRandom(state.rngState);
+      state.rngState = r.state;
+      top = r.value < 0.5 ? 0 : 1;
+    }
+    state.top = top;
+    events.push({ type: "positionChange", top, reason: "takedown" });
+  }
   if (state.phase === "ground" && (wantsUp[0] || wantsUp[1])) {
     let anyoneUp = false;
     for (const id of [0, 1] as FighterId[]) {
@@ -215,7 +242,26 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         anyoneUp = true;
       }
     }
-    if (anyoneUp) changePhase("standing", "getup");
+    if (anyoneUp) {
+      changePhase("standing", "getup");
+      state.top = null;
+    }
+  }
+  if (state.phase === "ground") {
+    for (const id of [0, 1] as FighterId[]) {
+      if (!wantsPass[id]) continue;
+      const oppId = opponentOf(id);
+      if (guardPlayedThisTurn[oppId] === "pass") {
+        f[id].stamina -= findGuardCard("pass").counterStamina ?? 0;
+        events.push({ type: "passBlocked", fighter: id, timed: true });
+      } else if (f[oppId].guard === "pass") {
+        events.push({ type: "passBlocked", fighter: id, timed: false });
+        dropGuard(oppId, "used");
+      } else {
+        state.top = id;
+        events.push({ type: "positionChange", top: id, reason: "pass" });
+      }
+    }
   }
 
   // ---- 8. Cleanup ----
@@ -224,9 +270,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + state.config.staminaRegen));
     me.health = Math.max(0, me.health);
     for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(me.hand[kind], me.piles[kind], state.config.handSize[kind], state.rngState);
+      const d = drawUpTo(me.hand[kind], me.piles[state.phase][kind], state.config.handSize[kind], state.rngState);
       me.hand[kind] = d.hand;
-      me.piles[kind] = d.pile;
+      me.piles[state.phase][kind] = d.pile;
       state.rngState = d.rngState;
     }
   }
@@ -237,7 +283,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   if (dead[0] && dead[1]) (state.winner = "draw"), (reason = "KO");
   else if (dead[0]) (state.winner = 1), (reason = "KO");
   else if (dead[1]) (state.winner = 0), (reason = "KO");
-  else if (submission !== null) (state.winner = submission), (reason = "submission");
+  else if (submittedBy.length === 2) (state.winner = "draw"), (reason = "submission");
+  else if (submittedBy.length === 1) (state.winner = submittedBy[0]), (reason = "submission");
   else if (state.turn >= state.config.maxTurns) {
     state.winner = f[0].health === f[1].health ? "draw" : f[0].health > f[1].health ? 0 : 1;
     reason = "decision";
@@ -252,7 +299,7 @@ function discard(me: FighterState, kind: "attack" | "defense" | "movement", indi
   const sorted = [...indices].sort((a, b) => b - a);
   for (const i of sorted) {
     const [card] = me.hand[kind].splice(i, 1);
-    me.piles[kind].discard.push(card);
+    me.piles[getCard(card).phase][kind].discard.push(card);
   }
 }
 

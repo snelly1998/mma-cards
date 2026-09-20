@@ -32,7 +32,7 @@ function run(games: number, seed: number, bots: [Bot, Bot]) {
   const pct = (k: string) => `${(((finishes[k] ?? 0) / games) * 100).toFixed(0)}%`;
   console.log(`  avg turns: ${(turns / games).toFixed(1)}   KO: ${pct("KO")}  sub: ${pct("submission")}  decision: ${pct("decision")}`);
   const per = (k: string) => ((eventCounts[k] ?? 0) / games).toFixed(1);
-  console.log(`  per game — takedowns→ground: ${per("phaseChange")}  getups blocked: ${per("getupBlocked")}  rests: ${per("rest")}`);
+  console.log(`  per game — phase changes: ${per("phaseChange")}  passes: ${per("positionChange")}  getups blocked: ${per("getupBlocked")}  passes blocked: ${per("passBlocked")}  rests: ${per("rest")}`);
   console.log(`  per game — landed: ${per("attackLanded")}  blocked: ${per("attackBlocked")}  parried: ${per("attackParried")}  whiffed: ${per("attackWhiff")}  cancelled: ${per("attackCancelled")}`);
 }
 

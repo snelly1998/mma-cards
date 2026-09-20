@@ -6,7 +6,7 @@ import {
 } from "./hex";
 import type { Hex } from "./hex";
 import { isRest } from "./types";
-import type { AttackCard, Commit, FighterId, GameState, GuardKind, MovementCard, MovePlay, Sweep, Target } from "./types";
+import type { AttackCard, Card, Commit, FighterId, GameState, GuardKind, MovementCard, MovePlay, Sweep, Target } from "./types";
 
 export function opponentOf(id: FighterId): FighterId {
   return id === 0 ? 1 : 0;
@@ -16,6 +16,14 @@ export function opponentOf(id: FighterId): FighterId {
 export const GUARD_FOR_TARGET: Record<Target, GuardKind | null> = {
   head: "high", body: "body", legs: "check", takedown: null, gnp: "gnp", sub: "sub",
 };
+
+/** A card's phase and top/bottom requirement against the current state. */
+export function cardUsable(state: GameState, id: FighterId, card: Card): boolean {
+  if (card.phase !== state.phase) return false;
+  if (!card.requires) return true;
+  const mine = state.top === id ? "top" : state.top === null ? null : "bottom";
+  return mine === card.requires;
+}
 
 /** The hexes an attack covers, given the attacker's hex, the anchor neighbour and sweep direction. */
 export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: Sweep): Hex[] {
@@ -33,8 +41,8 @@ export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: S
 }
 
 /** Legal destinations for a movement card from `from`, with the opponent at `opp`. */
-export function legalMoveDests(state: GameState, card: MovementCard, from: Hex, opp: Hex): Hex[] {
-  if (card.phase !== state.phase) return [];
+export function legalMoveDests(state: GameState, id: FighterId, card: MovementCard, from: Hex, opp: Hex): Hex[] {
+  if (!cardUsable(state, id, card)) return [];
   const radius = state.config.boardRadius;
   const free = (h: Hex) => onBoard(h, radius) && !hexEquals(h, opp);
   const dist = hexDistance(from, opp);
@@ -51,7 +59,8 @@ export function legalMoveDests(state: GameState, card: MovementCard, from: Hex, 
         .map((mid) => hexAdd(mid, hexSub(mid, from)))
         .filter(free);
     case "getup":
-      // Non-spatial: you stay on your hex; the phase change is resolved by the engine.
+    case "pass":
+      // Non-spatial: you stay on your hex; the phase / position change is resolved by the engine.
       return [from];
   }
 }
@@ -70,7 +79,7 @@ export function legalAttacks(state: GameState, id: FighterId): AttackOption[] {
   const out: AttackOption[] = [];
   me.hand.attack.forEach((cardId, cardIndex) => {
     const card = getCard(cardId) as AttackCard;
-    if (card.phase !== state.phase || me.stamina < card.stamina) return;
+    if (!cardUsable(state, id, card) || me.stamina < card.stamina) return;
     // On the ground the fighters are locked together: the only anchor is the opponent's hex.
     const anchors = state.phase === "ground" ? [opp.hex] : neighbours(me.hex).filter((h) => onBoard(h, state.config.boardRadius));
     const sweeps: Sweep[] = card.width === 2 ? ["cw", "ccw"] : ["cw"];
@@ -98,7 +107,7 @@ export function legalMoves(state: GameState, id: FighterId, from: Hex, staminaLe
     if (cardIndex === excludeIndex) return;
     const card = getCard(cardId) as MovementCard;
     if (staminaLeft < card.stamina) return;
-    const dests = legalMoveDests(state, card, from, opp);
+    const dests = legalMoveDests(state, id, card, from, opp);
     if (dests.length) out.push({ cardIndex, card, dests });
   });
   return out;
@@ -108,7 +117,7 @@ export function legalDefenses(state: GameState, id: FighterId, staminaLeft: numb
   const me = state.fighters[id];
   return me.hand.defense
     .map((cardId, i) => ({ i, card: getCard(cardId) }))
-    .filter((d) => d.card.phase === state.phase && staminaLeft >= d.card.stamina)
+    .filter((d) => cardUsable(state, id, d.card) && staminaLeft >= d.card.stamina)
     .map((d) => d.i);
 }
 
@@ -151,7 +160,7 @@ function validateMove(state: GameState, id: FighterId, play: MovePlay, from: Hex
   if (!cardId) return "No such movement card";
   const card = getCard(cardId) as MovementCard;
   if (stamina < card.stamina) return "Not enough stamina";
-  return legalMoveDests(state, card, from, opp).some((h) => hexEquals(h, play.dest)) ? null : "Illegal destination";
+  return legalMoveDests(state, id, card, from, opp).some((h) => hexEquals(h, play.dest)) ? null : "Illegal destination";
 }
 
 /** Every legal commit for a fighter. Used by bots and simulations; the UI builds commits interactively. */
