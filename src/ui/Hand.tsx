@@ -51,7 +51,7 @@ export function cardDetails(c: Card): string[] {
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
       lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
       if (c.target === "takedown") lines.push("Lands → fight goes to the ground, you on top");
-      if (c.target === "sub") lines.push("Taps an opponent who started the turn at 0 stamina");
+      if (c.target === "sub") lines.push("Taps them if the drain leaves them at 0 stamina");
       break;
     }
     case "defense":

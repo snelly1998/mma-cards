@@ -224,12 +224,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     for (const e of events) if (e.type === "attackLanded" && getCard(e.card).kind === "attack" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
     events.push({ type: "stalemate", what: "submission" });
   } else if (cleanSubs.length === 1) {
-    // A Sub finishes only a fighter who started the turn at 0 stamina (what the attacker saw when committing);
-    // otherwise it drains them.
+    // The drain applies first; if it leaves the victim at 0 (before end-of-turn regen), they tap.
     const { by, drain } = cleanSubs[0];
-    const victimId = opponentOf(by);
-    if (input.fighters[victimId].stamina <= 0) submittedBy.push(by);
-    else f[victimId].stamina = Math.max(0, f[victimId].stamina - drain);
+    const victim = f[opponentOf(by)];
+    victim.stamina = Math.max(0, victim.stamina - drain);
+    if (victim.stamina <= 0) submittedBy.push(by);
   }
 
   // Takedowns

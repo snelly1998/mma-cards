@@ -61,7 +61,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>On the ground</h3>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only.</li>
-            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina — and if the victim <strong>started the turn at 0 stamina</strong>, they tap and the fight is over (resting that same turn doesn't save you). Running empty on the ground is how you lose.</li>
+            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap and the fight is over. Running empty on the ground is how you lose.</li>
             <li><strong>Pass</strong> — bottom fighter only; reverses top and bottom unless the opponent holds Block Pass.</li>
             <li><strong>Getup</strong> — either fighter; back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
           </ul>
