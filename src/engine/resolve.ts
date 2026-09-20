@@ -4,16 +4,17 @@ import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
 import { hexAdd, hexEquals, hexSub } from "./hex";
 import type { Hex } from "./hex";
-import { GUARD_FOR_TARGET, attackArc, legalMoveDests, opponentOf, validateCommit } from "./rules";
+import { GUARD_FOR_TARGET, attackArc, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
 import { isRest } from "./types";
 import type {
-  AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, GuardKind, MovementCard, MovePlay, Phase,
+  AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, GuardKind, MovementCard, MovePlay, Phase, Sweep,
 } from "./types";
 
 interface PendingAttack {
   fighter: FighterId;
   card: AttackCard;
   arc: Hex[];
+  sweep: Sweep;
   cancelled: boolean;
 }
 
@@ -45,6 +46,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   const attacks: PendingAttack[] = [];
   const moves: PendingMove[][] = [[], []];
   const wantsUp: boolean[] = [false, false];
+  /** Every hex each fighter occupies this turn, start first (lunges include the hex they pass over). */
+  const paths: Hex[][] = [[f[0].hex], [f[1].hex]];
   const wantsPass: boolean[] = [false, false];
 
   const dropGuard = (id: FighterId, reason: string) => {
@@ -92,7 +95,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
-        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range), cancelled: false });
+        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range), sweep: commit.sweep, cancelled: false });
         discard(me, "attack", [commit.cardIndex]);
         break;
       }
@@ -150,6 +153,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const mv = moves[id][step];
       if (!to || isRestMove(mv)) continue;
       events.push({ type: "move", fighter: id, card: mv.card.id, from: f[id].hex, to });
+      if (mv.card.move === "lunge") paths[id].push(hexAdd(f[id].hex, { q: (to.q - f[id].hex.q) / 2, r: (to.r - f[id].hex.r) / 2 }));
+      paths[id].push(to);
       f[id].hex = to;
     }
   }
@@ -169,7 +174,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       continue;
     }
 
-    const reaches = atk.arc.some((h) => hexEquals(h, opp.hex));
+    const mvs = movementVsStrike(me.hex, atk.arc, atk.card.width, atk.sweep, paths[oppId]);
+    const reaches = atk.arc.some((h) => hexEquals(h, opp.hex)) || mvs.caughtPassing;
     if (!reaches) {
       me.stamina -= atk.card.whiffStamina;
       events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc });
@@ -193,9 +199,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg });
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
-      opp.health -= atk.card.damage;
+      const crit = mvs.intoStrike;
+      const damage = crit ? Math.round(atk.card.damage * state.config.critMultiplier) : atk.card.damage;
+      opp.health -= damage;
       landedClean = true;
-      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage: atk.card.damage, staminaDamage });
+      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing });
       if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
@@ -216,10 +224,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     for (const e of events) if (e.type === "attackLanded" && getCard(e.card).kind === "attack" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
     events.push({ type: "stalemate", what: "submission" });
   } else if (cleanSubs.length === 1) {
+    // A Sub finishes only a fighter who started the turn at 0 stamina (what the attacker saw when committing);
+    // otherwise it drains them.
     const { by, drain } = cleanSubs[0];
-    const victim = f[opponentOf(by)];
-    victim.stamina -= drain;
-    if (victim.stamina <= 0) submittedBy.push(by);
+    const victimId = opponentOf(by);
+    if (input.fighters[victimId].stamina <= 0) submittedBy.push(by);
+    else f[victimId].stamina = Math.max(0, f[victimId].stamina - drain);
   }
 
   // Takedowns

@@ -27,7 +27,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "attackBlocked":
       return `${name(state, e.fighter)}'s ${card(e.card)} is blocked — ${e.damage} gets through.`;
     case "attackLanded":
-      return `${name(state, e.fighter)} LANDS a ${card(e.card)} for ${e.damage}${e.staminaDamage ? ` and drains ${e.staminaDamage} stamina` : ""}.`;
+      return `${name(state, e.fighter)} LANDS a ${card(e.card)} for ${e.damage}${e.crit ? " — CRIT, they walked into it" : ""}${e.caughtPassing ? " (caught moving through the arc)" : ""}${e.staminaDamage ? ` and drains ${e.staminaDamage} stamina` : ""}.`;
     case "attackCancelled":
       return `${name(state, e.fighter)}'s ${card(e.card)} is cancelled (${e.reason}).`;
     case "getupBlocked":

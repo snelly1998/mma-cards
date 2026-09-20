@@ -25,8 +25,13 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>Attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>
           <ul>
             <li><strong>Straight</strong> — the one hex you picked.</li>
-            <li><strong>Hook</strong> — that hex plus the next one clockwise or counter-clockwise (you choose the sweep).</li>
-            <li><strong>Sweep</strong> — that hex plus both sides of it.</li>
+            <li><strong>Hook</strong> — starts at that hex and sweeps one more hex clockwise or counter-clockwise (you choose).</li>
+            <li><strong>Sweep</strong> — starts at that hex and sweeps two more hexes in the chosen direction.</li>
+          </ul>
+          <p>The board draws an <strong>arrow</strong> showing where the strike travels. That direction matters:</p>
+          <ul>
+            <li><strong>Caught in the sweep</strong> — if you move <em>against</em> the arrow through any hex of the arc, the strike hits you even if you end up outside it. Moving <em>with</em> the arrow and out of the arc escapes.</li>
+            <li><strong>Crit (+{Math.round((cfg.critMultiplier - 1) * 100)}%)</strong> — a clean hit on someone who moved <em>into</em> the strike does extra damage: stepping toward a straight, jab or uppercut, or moving against a sweep's arrow. Blocks and parries never crit.</li>
           </ul>
           <p>Most attacks reach one hex. A few have longer <strong>reach</strong> (the Jab reaches 2): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
           <p>If the opponent isn't in the arc after movement resolves, you <strong>whiff</strong> and lose the card's whiff stamina. </p>
@@ -54,7 +59,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>On the ground</h3>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only.</li>
-            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina; if that leaves the victim at 0, they tap and the fight is over. Low stamina on the ground is dangerous.</li>
+            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina — and if the victim <strong>started the turn at 0 stamina</strong>, they tap and the fight is over (resting that same turn doesn't save you). Running empty on the ground is how you lose.</li>
             <li><strong>Pass</strong> — bottom fighter only; reverses top and bottom unless the opponent holds Block Pass.</li>
             <li><strong>Getup</strong> — either fighter; back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
           </ul>

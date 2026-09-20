@@ -183,7 +183,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
             {handOpen ? "Cards ▾" : "Cards ▴"}
           </button>
           <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
-          {attackCard?.width === 2 && (
+          {attackCard && attackCard.width > 1 && (
             <button className="small" onClick={() => setBuilder(toggleSweep)}>
               {builder.attack?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
             </button>

@@ -2,7 +2,7 @@
 
 import { getCard } from "./cards";
 import {
-  directionTo, hexAdd, hexDistance, hexEquals, hexSub, neighbour, neighbours, onBoard,
+  directionTo, hexAdd, hexDistance, hexEquals, hexSub, hexToPixel, neighbour, neighbours, onBoard,
 } from "./hex";
 import type { Hex } from "./hex";
 import { isRest } from "./types";
@@ -25,21 +25,60 @@ export function cardUsable(state: GameState, id: FighterId, card: Card): boolean
   return mine === card.requires;
 }
 
-/** The hexes an attack covers, given the attacker's hex, the anchor neighbour, sweep direction and reach. */
+/**
+ * The hexes an attack covers, in the order the strike travels: it starts at the anchor and sweeps
+ * `width` hexes clockwise or counter-clockwise around the attacker. Each direction extends `range` hexes out.
+ */
 export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: Sweep, range = 1): Hex[] {
   const dir = directionTo(attacker, anchor);
   if (dir < 0) return [];
-  const rot = sweep === "cw" ? 1 : -1;
-  const dirs = width === 1 ? [dir] : width === 2 ? [dir, dir + rot] : [dir - 1, dir, dir + 1];
+  const rot = sweepRotation(sweep);
   const out: Hex[] = [];
-  for (const d of dirs) {
+  for (let i = 0; i < width; i++) {
     let h = attacker;
     for (let step = 0; step < range; step++) {
-      h = neighbour(h, d);
+      h = neighbour(h, dir + i * rot);
       out.push(h);
     }
   }
   return out;
+}
+
+export function sweepRotation(sweep: Sweep): 1 | -1 {
+  return sweep === "cw" ? 1 : -1;
+}
+
+/** +1 if moving from→to travels clockwise around `centre` (screen coordinates), -1 if counter-clockwise, 0 if neither. */
+export function angularDirection(centre: Hex, from: Hex, to: Hex): 1 | -1 | 0 {
+  const a = hexToPixel(hexSub(from, centre), 1);
+  const b = hexToPixel(hexSub(to, centre), 1);
+  const cross = a.x * b.y - a.y * b.x; // y points down on screen, so positive = clockwise
+  return cross > 1e-9 ? 1 : cross < -1e-9 ? -1 : 0;
+}
+
+export interface MovementVsStrike {
+  /** The mover crossed an arc hex while travelling against the sweep: the strike catches them mid-move. */
+  caughtPassing: boolean;
+  /** The mover moved into the strike (closed distance, or moved against the sweep): clean hits crit. */
+  intoStrike: boolean;
+}
+
+/** How a defender's movement path (start hex first) interacts with an attack. `width` 1 has no sweep. */
+export function movementVsStrike(attacker: Hex, arc: Hex[], width: number, sweep: Sweep, path: Hex[]): MovementVsStrike {
+  const inArc = (h: Hex) => arc.some((a) => hexEquals(a, h));
+  const rot = width > 1 ? sweepRotation(sweep) : 0;
+  let caughtPassing = false;
+  let against = false;
+  for (let i = 1; i < path.length; i++) {
+    if (rot === 0) break;
+    const ang = angularDirection(attacker, path[i - 1], path[i]);
+    if (ang === -rot && inArc(path[i])) {
+      against = true;
+      if (i < path.length - 1) caughtPassing = true; // ended elsewhere but passed through
+    }
+  }
+  const closed = path.length > 1 && hexDistance(path[path.length - 1], attacker) < hexDistance(path[0], attacker);
+  return { caughtPassing, intoStrike: closed || against };
 }
 
 /** Legal destinations for a movement card from `from`, with the opponent at `opp`. */
@@ -84,7 +123,7 @@ export function legalAttacks(state: GameState, id: FighterId): AttackOption[] {
     if (!cardUsable(state, id, card) || me.stamina < card.stamina) return;
     // On the ground the fighters are locked together: the only anchor is the opponent's hex.
     const anchors = state.phase === "ground" ? [opp.hex] : neighbours(me.hex).filter((h) => onBoard(h, state.config.boardRadius));
-    const sweeps: Sweep[] = card.width === 2 ? ["cw", "ccw"] : ["cw"];
+    const sweeps: Sweep[] = card.width > 1 ? ["cw", "ccw"] : ["cw"];
     for (const anchor of anchors) {
       for (const sweep of sweeps) {
         out.push({ cardIndex, card, anchor, sweep, arc: attackArc(me.hex, anchor, card.width, sweep, card.range) });

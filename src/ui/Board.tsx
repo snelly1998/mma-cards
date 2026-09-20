@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GUARD_LABELS, attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel } from "../engine";
+import { GUARD_LABELS, attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
 import type { Hex, GameState, FighterId } from "../engine";
 
 const SIZE = 34;
@@ -24,6 +24,19 @@ function hexPoints(cx: number, cy: number): string {
   return pts.join(" ");
 }
 
+/** Polyline for the strike arrow: straights point out from the attacker; sweeps run along the near ring in travel order. */
+function strikeArrow(attacker: Hex, arc: Hex[], width: number, range: number, radius: number): string {
+  let pts: Hex[];
+  if (width === 1) {
+    pts = [attacker, arc[arc.length - 1]];
+  } else {
+    // arc is ordered by direction then range; the near-ring cells are every `range`-th entry
+    pts = arc.filter((_, i) => i % range === 0).filter((h) => onBoard(h, radius));
+    if (pts.length < 2) pts = [attacker, ...pts];
+  }
+  return pts.map((h) => hexToPixel(h, SIZE)).map((q) => `${q.x},${q.y}`).join(" ");
+}
+
 export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
@@ -36,7 +49,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   let arc: Hex[] = [];
   if (attackPreview) {
     const anchor = attackPreview.anchor ?? (hover && clickableRole === "anchor" && clickable.some((h) => hexEquals(h, hover)) ? hover : null);
-    if (anchor) arc = attackArc(me.hex, anchor, attackPreview.width, attackPreview.sweep, attackPreview.range);
+    if (anchor) arc = attackArc(me.hex, anchor, attackPreview.width, attackPreview.sweep, attackPreview.range).filter((h) => onBoard(h, radius));
   }
 
   return (
@@ -72,6 +85,17 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         const { x, y } = hexToPixel(h, SIZE);
         return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
       })}
+      {/* Direction of the strike: straights point outward from the attacker, sweeps travel along the arc */}
+      {arc.length > 0 && attackPreview && (
+        <>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
+            </marker>
+          </defs>
+          <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(me.hex, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
+        </>
+      )}
       {state.fighters.map((f) => {
         const { x, y } = hexToPixel(f.hex, SIZE);
         return (

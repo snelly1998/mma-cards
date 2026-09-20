@@ -103,6 +103,8 @@ export interface GameConfig {
   restStamina: number;
   /** Damage multiplier for a passive (pre-existing guard) block. */
   blockMultiplier: number;
+  /** Damage multiplier for a clean hit on a fighter who moved into the strike. */
+  critMultiplier: number;
   maxTurns: number;
   handSize: Record<CardKind, number>;
 }
@@ -131,7 +133,7 @@ export type GameEvent =
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[] }
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number }
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number }
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }

@@ -45,6 +45,8 @@ footer a:hover { text-decoration: underline; }
 .hex.arc.clickable.anchor { fill: #ff6a3d; stroke: #fff; }
 @keyframes arc-pulse { from { fill: #c93a22; } to { fill: #ff6a3d; } }
 .arc-outline { fill: none; stroke: #ffd2c2; stroke-width: 4; }
+.arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+.arrow-head { fill: #fff; }
 .hex.planned { fill: #2f6b45; stroke: var(--dest); stroke-width: 3; }
 .plan-label { fill: var(--dest); font-size: 14px; text-anchor: middle; font-weight: bold; pointer-events: none; }
 .fighter circle { stroke: #0f1114; stroke-width: 2; }

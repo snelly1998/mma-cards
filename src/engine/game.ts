@@ -11,6 +11,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   staminaRegen: 1,
   restStamina: 1,
   blockMultiplier: 0.5,
+  critMultiplier: 1.5,
   maxTurns: 40,
   handSize: { attack: 3, defense: 3, movement: 2 },
 };

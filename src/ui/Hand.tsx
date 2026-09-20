@@ -14,7 +14,7 @@ interface Props {
 function describe(c: Card): string {
   switch (c.kind) {
     case "attack": {
-      const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (2 hex)" : "sweep (3 hex)";
+      const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (sweeps 2)" : "sweep (sweeps 3)";
       const bits = [c.target, shape, `${c.damage} dmg`];
       if (c.range && c.range > 1) bits.splice(2, 0, `reach ${c.range}`);
       if (c.requires) bits.unshift(`${c.requires} only`);

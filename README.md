@@ -47,7 +47,9 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   A **Getup** (ground movement, either fighter) brings it back to standing unless the opponent holds a **Block Getup** guard.
 - **Top / bottom** (ground only): **Ground and Pound** is top-only. **Pass** (ground movement) is bottom-only and reverses position unless the opponent holds **Block Pass**. Submission and Getup work from either position.
 - **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns landing, both Subs landing clean, or a getup against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
-- **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many adjacent hexes the arc covers. Width-2 arcs pick a sweep direction (cw / ccw). A card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. On the ground the fighters are locked together, so ground attacks always reach.
+- **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many hexes the arc covers, **starting at the anchor and sweeping cw or ccw** (chosen when played). The board draws the strike's arrow.
+  - **Caught passing**: a mover who crosses any arc hex while travelling *against* the sweep is hit even if they end outside the arc. Moving *with* the sweep and out of it escapes.
+  - **Crit** (`critMultiplier`, 1.5×): a clean hit on a fighter who moved *into* the strike — closed distance on the attacker, or moved against the sweep. Blocks/parries never crit. A card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. On the ground the fighters are locked together, so ground attacks always reach.
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
 - **Rest**: always available, takes one movement slot, +1 stamina. Everyone also regains 1 stamina at the end of each turn.
 - **Commit** (both players, secretly, each turn): one of
@@ -59,7 +61,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check / Sprawl. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
-- **Submission**: a clean Sub drains 3 stamina; if that leaves the defender at 0, they tap. Subs are a grind — drain them down, then finish.
+- **Submission**: a clean Sub drains 3 stamina. If the defender started the turn at 0 stamina and a clean Sub lands, they tap (resting that turn doesn't save them). Subs are a grind — drain them down, then finish.
 - **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision). Fighters are identical for now.
 
 ## Deploying to Hostinger
