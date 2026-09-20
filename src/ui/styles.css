@@ -150,8 +150,10 @@ footer a:hover { text-decoration: underline; }
   .title-row h1 { display: none; }
   .title-row button { white-space: nowrap; }
   .hand-toggle { display: inline-block; }
-  .commit-bar { padding: 4px 6px; gap: 6px; }
-  .builder-text { font-size: 12px; }
+  /* Builder text gets its own full-width line so it never truncates; buttons sit below it. */
+  .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; }
+  .builder-text { flex-basis: 100%; order: -1; white-space: normal; overflow: visible; font-size: 12px; line-height: 1.3; }
+  .hand-toggle { margin-right: auto; }
 
   .hand { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
   .hand-group { padding: 4px 6px; }
