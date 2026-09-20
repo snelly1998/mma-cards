@@ -1,5 +1,5 @@
 import { GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Card, CardKind, FighterState } from "../engine";
 
 interface Props {
@@ -78,6 +78,22 @@ export function cardDetails(c: Card): string[] {
 
 export function Hand({ fighter, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
   const [info, setInfo] = useState<string | null>(null);
+
+  // Tapping / clicking anywhere outside an open popover (or pressing Escape) closes it.
+  useEffect(() => {
+    if (info === null) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
+      if (e instanceof PointerEvent && (e.target as Element | null)?.closest?.(".card-info, .card-info-btn")) return;
+      setInfo(null);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [info]);
   const groups: { kind: CardKind; title: string }[] = [
     { kind: "attack", title: "Attack" },
     { kind: "defense", title: "Defense" },
@@ -104,7 +120,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
                     <div className="card-desc">{describe(c)}</div>
                   </button>
                   <button className="card-info-btn" aria-label="Card details" onClick={() => setInfo(info === key ? null : key)}>i</button>
-                  <div className="card-info">
+                  <div className="card-info" onClick={() => setInfo(null)}>
                     <strong>{c.name}</strong>
                     {cardDetails(c).map((l, j) => <div key={j}>{l}</div>)}
                   </div>
