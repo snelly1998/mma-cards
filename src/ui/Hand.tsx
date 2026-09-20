@@ -36,6 +36,10 @@ function describe(c: Card): string {
   }
 }
 
+function canHover(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
+}
+
 /** Every detail of a card, one line each, for the hover / tap popover. */
 export function cardDetails(c: Card): string[] {
   const lines: string[] = [`${c.phase === "ground" ? "Ground" : "Standing"} ${c.kind}`, `Costs ${c.stamina} stamina`];
@@ -112,7 +116,15 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
               const key = `${kind}-${i}`;
               return (
                 <div key={key} className={`card-wrap ${info === key ? "info-open" : ""}`}>
-                  <button className={`card ${kind} ${isSel ? "selected" : ""}`} disabled={isDis} onClick={() => onClick(kind, i)}>
+                  <button
+                    className={`card ${kind} ${isSel ? "selected" : ""}`}
+                    disabled={isDis}
+                    onClick={() => {
+                      onClick(kind, i);
+                      // No hover on touch screens: tapping a card also shows its full details (tap elsewhere to dismiss).
+                      if (!canHover()) setInfo(isSel ? null : key);
+                    }}
+                  >
                     <div className="card-head">
                       <span className="card-name">{c.name}</span>
                       <span className="card-cost">{c.stamina}⚡</span>
