@@ -168,7 +168,13 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
   for (const m of b.moves) parts.push(isRest(m) ? "Rest (+1 stamina)" : getCard(me.hand.movement[m.cardIndex]).name);
   if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
   if (b.defenseIndex !== null) parts.push(getCard(me.hand.defense[b.defenseIndex]).name);
-  if (!parts.length) return "Pick an attack, or a movement / rest (then another movement, rest, or a guard).";
-  if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) parts.push("+ another movement, rest, or a guard");
+  if (!parts.length) return state.phase === "ground" ? "Pick an attack, or a movement / rest (then another movement, rest, or a guard)." : "Pick an attack, or a movement / rest (then another movement, rest, a guard, or a straight — a Circle lets you follow with any attack).";
+  if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) {
+    // What can still follow this slot: on the ground never an attack; standing, a Circle opens up any attack, other moves only straights.
+    const first = b.moves[0];
+    const isCircle = !isRest(first) && (getCard(me.hand.movement[first.cardIndex]) as MovementCard).move === "circle";
+    const attackPart = state.phase === "ground" ? "" : isCircle ? ", or an attack" : ", or a straight";
+    parts.push(`+ another movement, rest, a guard${attackPart}`);
+  }
   return parts.join("  ·  ");
 }
