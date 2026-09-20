@@ -18,8 +18,8 @@ const CPU = 1 as const;
 const CONTACT_EMAIL = "dev@bigreddev.info";
 
 const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
-  { bot: heuristicBot, label: "Heuristic Bot", blurb: "Reads your position and picks its spots. The real fight." },
-  { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like. Good for learning the cards." },
+  { bot: heuristicBot, label: "Heuristic Bot", blurb: "Does it actually work? Who knows." },
+  { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like." },
 ];
 
 export function App() {
