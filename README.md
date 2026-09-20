@@ -76,7 +76,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check / Sprawl. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
-- **Submission**: a clean Sub drains 4 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
+- **Submission**: a clean Sub drains 3 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
 - **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision).
 - **Difficulty** (bot health): Glass Joe 20 · Standard 30 · Underdog 40. `?difficulty=glass|standard|underdog` pre-selects it.
 
