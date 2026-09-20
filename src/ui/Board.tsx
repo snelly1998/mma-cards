@@ -144,7 +144,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           <g key={f.id} className={`fighter f${f.id}`} pointerEvents="none">
             <circle cx={x} cy={y} r={SIZE * 0.55} />
             <text x={x} y={y + 5}>
-              {f.id === playerId ? "P" : "C"}
+              {f.id === playerId ? "P" : f.name.charAt(0).toUpperCase()}
             </text>
             {state.phase === "ground" && (
               <text x={x} y={y - SIZE * 0.72} className="guard-label">

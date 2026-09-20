@@ -34,8 +34,22 @@ src/ui/       React renderer. Knows nothing about rules beyond calling the engin
   commitBuilder.ts  turns clicks into a Commit (pure, testable)
   Board.tsx / Hand.tsx / EventLog.tsx / App.tsx
 
+src/match/    The Match interface the fight screen plays against: a bot (botMatch) or a friend.
+src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format; peerMatch.ts hosts/joins.
+
 sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parried per game)
 ```
+
+## Playing a friend
+
+Both browsers run the full engine; only each turn's commit (and chat) crosses the wire, over a direct WebRTC
+connection brokered by PeerJS's public signalling server — no backend of our own. One player clicks **Create game**
+and shares the 6-character code; the other enters it and clicks **Join**. The host is fighter 0 and picks the seed,
+so both sides deal identical decks. Each side sends a digest of its state with every commit; on a mismatch the host's
+state wins and is re-sent. There's no anti-cheat: the opponent's hand is in your browser's memory, just not shown.
+
+WebRTC can fail on strict NATs; if that turns out to matter, the next step is a self-hosted `peerjs-server` (needs a
+VPS) or a small WebSocket relay behind the same `Match` interface.
 
 Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(state, [c0, c1])` returns a new state (input is never mutated) with events appended to `state.log`. Everything the UI or a server needs is derivable from `GameState` plus the `rules.ts` helpers.
 
