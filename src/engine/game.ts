@@ -4,7 +4,7 @@ import { shuffle } from "./rng";
 import type { CardKind, FighterId, FighterState, GameConfig, GameState, Pile } from "./types";
 
 export const DEFAULT_CONFIG: GameConfig = {
-  boardRadius: 3,
+  boardRadius: 2,
   maxHealth: 30,
   maxStamina: 10,
   staminaRegen: 2,

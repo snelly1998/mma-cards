@@ -51,5 +51,17 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
 - **Win**: health to 0 (KO) or higher health after 40 turns (decision). Fighters are identical for now.
 
+## Deploying to Hostinger
+
+`dist/` is committed on purpose: Hostinger's hPanel Git integration checks the repo out into
+`public_html` and does not run a build. The root `.htaccess` rewrites every request into `dist/`.
+
+```sh
+npm run deploy   # build, commit everything, push → Hostinger webhook pulls it
+```
+
+One-time setup in hPanel: Advanced → Git → add this repo (branch `main`, path `public_html`),
+then add the webhook URL it gives you to the GitHub repo (Settings → Webhooks, push events).
+
 ## Not built yet
 Clinch and ground phases, deck building / fighter selection, fighter stats (reach, speed, chin), stance, multiplayer.

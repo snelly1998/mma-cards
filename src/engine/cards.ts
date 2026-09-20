@@ -24,7 +24,6 @@ export const DEFENSES: DefenseCard[] = [
 export const MOVEMENTS: MovementCard[] = [
   { kind: "movement", id: "step", name: "Step", move: "step", stamina: 0 },
   { kind: "movement", id: "circle", name: "Circle", move: "circle", stamina: 0 },
-  { kind: "movement", id: "retreat", name: "Retreat", move: "retreat", stamina: 0 },
   { kind: "movement", id: "lunge", name: "Lunge", move: "lunge", stamina: 1 },
 ];
 
@@ -45,7 +44,7 @@ export const DEFAULT_DECK = {
     overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1,
   },
   defense: { high_guard: 4, body_guard: 3, check: 3 },
-  movement: { step: 4, circle: 3, retreat: 2, lunge: 1 },
+  movement: { step: 5, circle: 4, lunge: 1 },
 } satisfies Record<Card["kind"], Record<string, number>>;
 
 export function expandDeck(list: Record<string, number>): string[] {
