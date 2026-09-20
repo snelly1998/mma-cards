@@ -3,28 +3,43 @@ import type { AttackCard, Card, DefenseCard, MovementCard } from "./types";
 // Starter card set. Data only — tweak freely for balance.
 
 export const ATTACKS: AttackCard[] = [
-  { kind: "attack", id: "jab", name: "Jab", width: 1, target: "head", damage: 2, stamina: 1, speed: 9, whiffStamina: 0 },
-  { kind: "attack", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1 },
-  { kind: "attack", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 3, speed: 5, whiffStamina: 2, stun: true },
-  { kind: "attack", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1 },
-  { kind: "attack", id: "hook", name: "Hook", width: 2, target: "head", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
-  { kind: "attack", id: "body_hook", name: "Body Hook", width: 2, target: "body", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
-  { kind: "attack", id: "overhand", name: "Overhand", width: 2, target: "head", damage: 6, stamina: 3, speed: 4, whiffStamina: 3, stun: true },
-  { kind: "attack", id: "leg_kick", name: "Leg Kick", width: 3, target: "legs", damage: 3, stamina: 2, speed: 5, whiffStamina: 2 },
-  { kind: "attack", id: "body_kick", name: "Body Kick", width: 3, target: "body", damage: 5, stamina: 3, speed: 4, whiffStamina: 3 },
-  { kind: "attack", id: "head_kick", name: "Head Kick", width: 3, target: "head", damage: 8, stamina: 4, speed: 3, whiffStamina: 4, stun: true },
+  // Standing
+  { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, target: "head", damage: 2, stamina: 1, speed: 9, whiffStamina: 0 },
+  { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1 },
+  { kind: "attack", phase: "standing", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 3, speed: 5, whiffStamina: 2, stun: true },
+  { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1 },
+  { kind: "attack", phase: "standing", id: "hook", name: "Hook", width: 2, target: "head", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
+  { kind: "attack", phase: "standing", id: "body_hook", name: "Body Hook", width: 2, target: "body", damage: 4, stamina: 2, speed: 6, whiffStamina: 2 },
+  { kind: "attack", phase: "standing", id: "overhand", name: "Overhand", width: 2, target: "head", damage: 6, stamina: 3, speed: 4, whiffStamina: 3, stun: true },
+  { kind: "attack", phase: "standing", id: "leg_kick", name: "Leg Kick", width: 3, target: "legs", damage: 3, stamina: 2, speed: 5, whiffStamina: 2 },
+  { kind: "attack", phase: "standing", id: "body_kick", name: "Body Kick", width: 3, target: "body", damage: 5, stamina: 3, speed: 4, whiffStamina: 3 },
+  { kind: "attack", phase: "standing", id: "head_kick", name: "Head Kick", width: 3, target: "head", damage: 8, stamina: 4, speed: 3, whiffStamina: 4, stun: true },
+  /** No guard stops a takedown — you avoid it by not being on the hex. Lands → fight goes to the ground. */
+  { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 3, speed: 4, whiffStamina: 3 },
+  // Ground
+  { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0 },
+  /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
+  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 4, stamina: 3, speed: 4, whiffStamina: 0 },
 ];
 
 export const DEFENSES: DefenseCard[] = [
-  { kind: "defense", id: "high_guard", name: "High Guard", guard: "high", counter: 3, stamina: 1 },
-  { kind: "defense", id: "body_guard", name: "Body Guard", guard: "body", counter: 3, stamina: 1 },
-  { kind: "defense", id: "check", name: "Check", guard: "check", counter: 4, stamina: 1 },
+  // Standing
+  { kind: "defense", phase: "standing", id: "high_guard", name: "High Guard", guard: "high", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "body_guard", name: "Body Guard", guard: "body", counter: 3, stamina: 1 },
+  { kind: "defense", phase: "standing", id: "check", name: "Check", guard: "check", counter: 4, stamina: 1 },
+  // Ground
+  { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 1 },
+  { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 1 },
+  { kind: "defense", phase: "ground", id: "block_getup", name: "Block Getup", guard: "getup", counter: 0, counterStamina: 2, stamina: 1 },
 ];
 
 export const MOVEMENTS: MovementCard[] = [
-  { kind: "movement", id: "step", name: "Step", move: "step", stamina: 0 },
-  { kind: "movement", id: "circle", name: "Circle", move: "circle", stamina: 0 },
-  { kind: "movement", id: "lunge", name: "Lunge", move: "lunge", stamina: 1 },
+  // Standing
+  { kind: "movement", phase: "standing", id: "step", name: "Step", move: "step", stamina: 0 },
+  { kind: "movement", phase: "standing", id: "circle", name: "Circle", move: "circle", stamina: 0 },
+  { kind: "movement", phase: "standing", id: "lunge", name: "Lunge", move: "lunge", stamina: 1 },
+  // Ground
+  { kind: "movement", phase: "ground", id: "getup", name: "Getup", move: "getup", stamina: 1 },
 ];
 
 export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
@@ -41,12 +56,14 @@ export function getCard(id: string): Card {
 export const DEFAULT_DECK = {
   attack: {
     jab: 3, cross: 2, uppercut: 1, body_straight: 2, hook: 2, body_hook: 1,
-    overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1,
+    overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1, takedown: 2,
+    gnp: 3, sub: 2,
   },
-  defense: { high_guard: 4, body_guard: 3, check: 3 },
-  movement: { step: 5, circle: 4, lunge: 1 },
+  defense: { high_guard: 3, body_guard: 2, check: 2, block: 2, sub_block: 2, block_getup: 1 },
+  movement: { step: 5, circle: 4, lunge: 1, getup: 3 },
 } satisfies Record<Card["kind"], Record<string, number>>;
 
 export function expandDeck(list: Record<string, number>): string[] {
+  for (const id of Object.keys(list)) getCard(id); // fail fast on typos
   return Object.entries(list).flatMap(([id, n]) => Array<string>(n).fill(id));
 }

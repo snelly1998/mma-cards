@@ -5,11 +5,17 @@ import {
   directionTo, hexAdd, hexDistance, hexEquals, hexSub, neighbour, neighbours, onBoard,
 } from "./hex";
 import type { Hex } from "./hex";
-import type { AttackCard, Commit, FighterId, GameState, MovementCard, MovePlay, Sweep } from "./types";
+import { isRest } from "./types";
+import type { AttackCard, Commit, FighterId, GameState, GuardKind, MovementCard, MovePlay, Sweep, Target } from "./types";
 
 export function opponentOf(id: FighterId): FighterId {
   return id === 0 ? 1 : 0;
 }
+
+/** Which guard stops an attack aimed at `target`. Takedowns have none. */
+export const GUARD_FOR_TARGET: Record<Target, GuardKind | null> = {
+  head: "high", body: "body", legs: "check", takedown: null, gnp: "gnp", sub: "sub",
+};
 
 /** The hexes an attack covers, given the attacker's hex, the anchor neighbour and sweep direction. */
 export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: Sweep): Hex[] {
@@ -28,6 +34,7 @@ export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: S
 
 /** Legal destinations for a movement card from `from`, with the opponent at `opp`. */
 export function legalMoveDests(state: GameState, card: MovementCard, from: Hex, opp: Hex): Hex[] {
+  if (card.phase !== state.phase) return [];
   const radius = state.config.boardRadius;
   const free = (h: Hex) => onBoard(h, radius) && !hexEquals(h, opp);
   const dist = hexDistance(from, opp);
@@ -43,11 +50,10 @@ export function legalMoveDests(state: GameState, card: MovementCard, from: Hex, 
         .filter(free)
         .map((mid) => hexAdd(mid, hexSub(mid, from)))
         .filter(free);
+    case "getup":
+      // Non-spatial: you stay on your hex; the phase change is resolved by the engine.
+      return [from];
   }
-}
-
-function canAfford(state: GameState, id: FighterId, cost: number): boolean {
-  return state.fighters[id].stamina >= cost;
 }
 
 export interface AttackOption {
@@ -60,13 +66,15 @@ export interface AttackOption {
 
 export function legalAttacks(state: GameState, id: FighterId): AttackOption[] {
   const me = state.fighters[id];
+  const opp = state.fighters[opponentOf(id)];
   const out: AttackOption[] = [];
   me.hand.attack.forEach((cardId, cardIndex) => {
     const card = getCard(cardId) as AttackCard;
-    if (!canAfford(state, id, card.stamina)) return;
+    if (card.phase !== state.phase || me.stamina < card.stamina) return;
+    // On the ground the fighters are locked together: the only anchor is the opponent's hex.
+    const anchors = state.phase === "ground" ? [opp.hex] : neighbours(me.hex).filter((h) => onBoard(h, state.config.boardRadius));
     const sweeps: Sweep[] = card.width === 2 ? ["cw", "ccw"] : ["cw"];
-    for (const anchor of neighbours(me.hex)) {
-      if (!onBoard(anchor, state.config.boardRadius)) continue;
+    for (const anchor of anchors) {
       for (const sweep of sweeps) {
         out.push({ cardIndex, card, anchor, sweep, arc: attackArc(me.hex, anchor, card.width, sweep) });
       }
@@ -81,7 +89,7 @@ export interface MoveOption {
   dests: Hex[];
 }
 
-/** Movement options from a hypothetical position (used for the second move of a double move). */
+/** Movement card options from a hypothetical position (used for the second move of a double move). Rest is always available on top of these. */
 export function legalMoves(state: GameState, id: FighterId, from: Hex, staminaLeft: number, excludeIndex?: number): MoveOption[] {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)].hex;
@@ -99,33 +107,19 @@ export function legalMoves(state: GameState, id: FighterId, from: Hex, staminaLe
 export function legalDefenses(state: GameState, id: FighterId, staminaLeft: number): number[] {
   const me = state.fighters[id];
   return me.hand.defense
-    .map((cardId, i) => ({ i, cost: getCard(cardId).stamina }))
-    .filter((d) => staminaLeft >= d.cost)
+    .map((cardId, i) => ({ i, card: getCard(cardId) }))
+    .filter((d) => d.card.phase === state.phase && staminaLeft >= d.card.stamina)
     .map((d) => d.i);
 }
 
-/** Cheap check for whether any non-rest commit exists. */
-export function hasAnyCommit(state: GameState, id: FighterId): boolean {
-  const me = state.fighters[id];
-  if (legalAttacks(state, id).length) return true;
-  const moves = legalMoves(state, id, me.hex, me.stamina);
-  if (!moves.length) return false;
-  for (const m of moves) {
-    const cardCost = m.card.stamina;
-    if (legalDefenses(state, id, me.stamina - cardCost).length) return true;
-    for (const d of m.dests) {
-      if (legalMoves(state, id, d, me.stamina - cardCost, m.cardIndex).length) return true;
-    }
-  }
-  return false;
+export function moveCost(state: GameState, id: FighterId, play: MovePlay): number {
+  return isRest(play) ? 0 : getCard(state.fighters[id].hand.movement[play.cardIndex]).stamina;
 }
 
 export function validateCommit(state: GameState, id: FighterId, commit: Commit): string | null {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)].hex;
   switch (commit.type) {
-    case "rest":
-      return hasAnyCommit(state, id) ? "Rest is only allowed when nothing else is legal" : null;
     case "attack": {
       const ok = legalAttacks(state, id).some(
         (a) => a.cardIndex === commit.cardIndex && hexEquals(a.anchor, commit.anchor) && a.sweep === commit.sweep,
@@ -135,22 +129,23 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
     case "moveDefend": {
       const err = validateMove(state, id, commit.move, me.hex, opp, me.stamina);
       if (err) return err;
-      const moveCost = getCard(me.hand.movement[commit.move.cardIndex]).stamina;
-      if (!legalDefenses(state, id, me.stamina - moveCost).includes(commit.defenseIndex)) return "Illegal defense";
+      const left = me.stamina - moveCost(state, id, commit.move);
+      if (!legalDefenses(state, id, left).includes(commit.defenseIndex)) return "Illegal defense";
       return null;
     }
     case "doubleMove": {
       const [a, b] = commit.moves;
-      if (a.cardIndex === b.cardIndex) return "Cannot play the same movement card twice";
+      if (!isRest(a) && !isRest(b) && a.cardIndex === b.cardIndex) return "Cannot play the same movement card twice";
       const err = validateMove(state, id, a, me.hex, opp, me.stamina);
       if (err) return err;
-      const costA = getCard(me.hand.movement[a.cardIndex]).stamina;
-      return validateMove(state, id, b, a.dest, opp, me.stamina - costA);
+      const from = isRest(a) ? me.hex : a.dest;
+      return validateMove(state, id, b, from, opp, me.stamina - moveCost(state, id, a));
     }
   }
 }
 
 function validateMove(state: GameState, id: FighterId, play: MovePlay, from: Hex, opp: Hex, stamina: number): string | null {
+  if (isRest(play)) return null;
   const me = state.fighters[id];
   const cardId = me.hand.movement[play.cardIndex];
   if (!cardId) return "No such movement card";
@@ -168,20 +163,26 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
     out.push({ type: "attack", cardIndex: a.cardIndex, anchor: a.anchor, sweep: a.sweep });
   }
 
+  // First slot: rest, or any movement card on any legal destination.
+  const firsts: { play: MovePlay; from: Hex; left: number; exclude?: number }[] = [
+    { play: { rest: true }, from: me.hex, left: me.stamina },
+  ];
   for (const m of legalMoves(state, id, me.hex, me.stamina)) {
-    const left = me.stamina - m.card.stamina;
     for (const dest of m.dests) {
-      for (const defenseIndex of legalDefenses(state, id, left)) {
-        out.push({ type: "moveDefend", move: { cardIndex: m.cardIndex, dest }, defenseIndex });
-      }
-      for (const m2 of legalMoves(state, id, dest, left, m.cardIndex)) {
-        for (const dest2 of m2.dests) {
-          out.push({ type: "doubleMove", moves: [{ cardIndex: m.cardIndex, dest }, { cardIndex: m2.cardIndex, dest: dest2 }] });
-        }
-      }
+      firsts.push({ play: { cardIndex: m.cardIndex, dest }, from: dest, left: me.stamina - m.card.stamina, exclude: m.cardIndex });
     }
   }
 
-  if (out.length === 0) out.push({ type: "rest" });
+  for (const f of firsts) {
+    for (const defenseIndex of legalDefenses(state, id, f.left)) {
+      out.push({ type: "moveDefend", move: f.play, defenseIndex });
+    }
+    out.push({ type: "doubleMove", moves: [f.play, { rest: true }] });
+    for (const m2 of legalMoves(state, id, f.from, f.left, f.exclude)) {
+      for (const dest2 of m2.dests) {
+        out.push({ type: "doubleMove", moves: [f.play, { cardIndex: m2.cardIndex, dest: dest2 }] });
+      }
+    }
+  }
   return out;
 }

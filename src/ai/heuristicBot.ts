@@ -1,61 +1,78 @@
 // A simple scoring bot: estimates where the opponent will end up and values commits accordingly.
 
 import {
-  attackArc, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, neighbours, onBoard, opponentOf,
+  GUARD_FOR_TARGET, attackArc, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isRest, neighbours, onBoard, opponentOf,
 } from "../engine";
-import type { AttackCard, Commit, DefenseCard, FighterId, GameState, GuardKind, Hex, Target } from "../engine";
+import type { AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay } from "../engine";
 import { nextRandom } from "../engine/rng";
 import type { Bot } from "./types";
 
-const GUARD_FOR_TARGET: Record<Target, GuardKind> = { head: "high", body: "body", legs: "check" };
+type Dist = Map<string, { hex: Hex; p: number }>;
 
 /** Probability distribution over the opponent's final hex: stays put, or steps to a free neighbour. */
-function opponentDistribution(state: GameState, oppId: FighterId): Map<string, { hex: Hex; p: number }> {
+function opponentDistribution(state: GameState, oppId: FighterId): Dist {
   const opp = state.fighters[oppId];
   const me = state.fighters[opponentOf(oppId)];
+  const dist: Dist = new Map();
+  if (state.phase === "ground") {
+    dist.set(hexKey(opp.hex), { hex: opp.hex, p: 1 });
+    return dist;
+  }
   const free = neighbours(opp.hex).filter((h) => onBoard(h, state.config.boardRadius) && !hexEquals(h, me.hex));
-  const dist = new Map<string, { hex: Hex; p: number }>();
   const stayP = hexDistance(opp.hex, me.hex) === 1 ? 0.4 : 0.15;
   dist.set(hexKey(opp.hex), { hex: opp.hex, p: stayP });
   for (const h of free) dist.set(hexKey(h), { hex: h, p: (1 - stayP) / free.length });
   return dist;
 }
 
-function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: Map<string, { hex: Hex; p: number }>): number {
+function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: Dist): number {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)];
   const hpRatio = me.health / state.config.maxHealth;
+  const staminaNeed = (state.config.maxStamina - me.stamina) / state.config.maxStamina;
+
+  const endHex = (plays: MovePlay[]): Hex => {
+    let h = me.hex;
+    for (const p of plays) if (!isRest(p)) h = p.dest;
+    return h;
+  };
+  const scoreMove = (p: MovePlay): number => {
+    if (isRest(p)) return staminaNeed * 1.6;
+    const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
+    if (card.move === "getup") return hpRatio < opp.health / state.config.maxHealth ? 1.2 : 0.4;
+    return 0;
+  };
 
   switch (commit.type) {
-    case "rest":
-      return 0;
     case "attack": {
       const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
       const arc = attackArc(me.hex, commit.anchor, card.width, commit.sweep);
       let pHit = 0;
       for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
-      const guardFactor = opp.guard === GUARD_FOR_TARGET[card.target] ? 0.5 : 1;
-      const ev = pHit * card.damage * guardFactor * 1.4 - (1 - pHit) * card.whiffStamina * 0.5;
+      const needed = GUARD_FOR_TARGET[card.target];
+      const guardFactor = needed && opp.guard === needed ? 0.5 : 1;
+      const value = card.damage + (card.staminaDamage ?? 0) * 0.6 + (card.target === "takedown" ? 2 : 0);
+      const ev = pHit * value * guardFactor * 1.4 - (1 - pHit) * card.whiffStamina * 0.5;
       // Push harder when ahead on health; hang back when badly behind.
       return ev + (hpRatio - opp.health / state.config.maxHealth) * 1.5;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
-      const endDist = hexDistance(commit.move.dest, opp.hex);
-      // Guard value: cover heads by default, more so when low on health.
-      let s = def.guard === "high" ? 1.2 : def.guard === "body" ? 0.9 : 0.6;
+      const endDist = hexDistance(endHex([commit.move]), opp.hex);
+      let s = { high: 1.2, body: 0.9, check: 0.6, gnp: 1.2, sub: 1.0, getup: 0.7 }[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
-      s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
-      return s;
+      if (state.phase === "standing") s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
+      return s + scoreMove(commit.move);
     }
     case "doubleMove": {
-      const endDist = hexDistance(commit.moves[1].dest, opp.hex);
-      const startDist = hexDistance(me.hex, opp.hex);
-      let s = 0;
-      if (startDist === 1) s += 1.0; // leaving the pocket dodges an attack
-      s += endDist === 1 ? 0.7 : endDist === 2 ? 0.4 : -0.8;
-      if (hpRatio < 0.3 && endDist >= 2) s += 0.8;
-      s -= 0.2 * (commit.moves[0].cardIndex === commit.moves[1].cardIndex ? 1 : 0);
+      let s = scoreMove(commit.moves[0]) + scoreMove(commit.moves[1]);
+      if (state.phase === "standing") {
+        const endDist = hexDistance(endHex(commit.moves), opp.hex);
+        const startDist = hexDistance(me.hex, opp.hex);
+        if (startDist === 1 && endDist > 1) s += 1.0; // leaving the pocket dodges an attack
+        s += endDist === 1 ? 0.7 : endDist === 2 ? 0.4 : -0.8;
+        if (hpRatio < 0.3 && endDist >= 2) s += 0.8;
+      }
       return s;
     }
   }
@@ -70,8 +87,7 @@ export const heuristicBot: Bot = {
     scored.sort((a, b) => b.s - a.s);
     // Soft pick among the top few so the bot isn't fully predictable.
     const top = scored.slice(0, Math.min(4, scored.length));
-    let rng = state.rngState ^ (state.turn * 104729) ^ (id + 1) * 31;
-    const r = nextRandom(rng);
+    const r = nextRandom(state.rngState ^ (state.turn * 104729) ^ (id + 1) * 31);
     const weights = top.map((_, i) => Math.pow(0.45, i));
     const total = weights.reduce((a, b) => a + b, 0);
     let x = r.value * total;

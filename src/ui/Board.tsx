@@ -67,6 +67,11 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           </g>
         );
       })}
+      {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
+      {arc.map((h) => {
+        const { x, y } = hexToPixel(h, SIZE);
+        return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
+      })}
       {state.fighters.map((f) => {
         const { x, y } = hexToPixel(f.hex, SIZE);
         return (

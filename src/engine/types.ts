@@ -1,21 +1,32 @@
 import type { Hex } from "./hex";
 
+// ---------- Phases ----------
+
+export type Phase = "standing" | "ground";
+
 // ---------- Cards ----------
 
-export type Target = "head" | "body" | "legs";
-export type GuardKind = "high" | "body" | "check";
-export type MoveKind = "step" | "circle" | "retreat" | "lunge";
+/** What an attack is aimed at; decides which guard can stop it. `takedown` has no guard. */
+export type Target = "head" | "body" | "legs" | "takedown" | "gnp" | "sub";
+export type GuardKind = "high" | "body" | "check" | "gnp" | "sub" | "getup";
+export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup";
 export type Sweep = "cw" | "ccw";
 
-export interface AttackCard {
-  kind: "attack";
+interface CardBase {
   id: string;
   name: string;
+  phase: Phase;
+  stamina: number;
+}
+
+export interface AttackCard extends CardBase {
+  kind: "attack";
   /** Number of adjacent hexes the arc covers (1 = straight, 2 = hook, 3 = round kick). */
   width: 1 | 2 | 3;
   target: Target;
   damage: number;
-  stamina: number;
+  /** Stamina removed from the defender on a clean hit. */
+  staminaDamage?: number;
   /** Higher resolves first in an attack-vs-attack trade. */
   speed: number;
   /** Extra stamina lost when the arc hits nothing. */
@@ -24,22 +35,18 @@ export interface AttackCard {
   stun?: boolean;
 }
 
-export interface DefenseCard {
+export interface DefenseCard extends CardBase {
   kind: "defense";
-  id: string;
-  name: string;
   guard: GuardKind;
   /** Damage dealt back on a timed parry. */
   counter: number;
-  stamina: number;
+  /** Stamina drained from the opponent on a timed parry (used by Block Getup). */
+  counterStamina?: number;
 }
 
-export interface MovementCard {
+export interface MovementCard extends CardBase {
   kind: "movement";
-  id: string;
-  name: string;
   move: MoveKind;
-  stamina: number;
 }
 
 export type Card = AttackCard | DefenseCard | MovementCard;
@@ -67,18 +74,17 @@ export interface FighterState {
 
 // ---------- Commits (what a player secretly chooses each turn) ----------
 
-export interface MovePlay {
-  /** Index into hand.movement */
-  cardIndex: number;
-  dest: Hex;
+/** One movement slot: a movement card played on a hex, or a rest (always available, +stamina). */
+export type MovePlay = { rest: true } | { cardIndex: number; dest: Hex };
+
+export function isRest(m: MovePlay): m is { rest: true } {
+  return "rest" in m;
 }
 
 export type Commit =
   | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep }
   | { type: "moveDefend"; move: MovePlay; defenseIndex: number }
-  | { type: "doubleMove"; moves: [MovePlay, MovePlay] }
-  /** Only legal when no other commit is; recovers stamina. */
-  | { type: "rest" };
+  | { type: "doubleMove"; moves: [MovePlay, MovePlay] };
 
 // ---------- Game ----------
 
@@ -87,6 +93,7 @@ export interface GameConfig {
   maxHealth: number;
   maxStamina: number;
   staminaRegen: number;
+  /** Stamina gained per Rest played. */
   restStamina: number;
   /** Damage multiplier for a passive (pre-existing guard) block. */
   blockMultiplier: number;
@@ -97,6 +104,7 @@ export interface GameConfig {
 export interface GameState {
   config: GameConfig;
   turn: number;
+  phase: Phase;
   fighters: [FighterState, FighterState];
   rngState: number;
   winner: FighterId | "draw" | null;
@@ -109,12 +117,14 @@ export type GameEvent =
   | { type: "turnStart"; turn: number }
   | { type: "move"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "moveBlocked"; fighter: FighterId; card: string; dest: Hex; reason: string }
+  | { type: "rest"; fighter: FighterId; stamina: number }
   | { type: "guardSet"; fighter: FighterId; guard: GuardKind }
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[] }
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number }
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number }
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string }
-  | { type: "rest"; fighter: FighterId }
+  | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
+  | { type: "phaseChange"; phase: Phase; reason: string }
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string };

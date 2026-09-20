@@ -14,6 +14,8 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return `${name(state, e.fighter)} ${card(e.card).toLowerCase()}s.`;
     case "moveBlocked":
       return `${name(state, e.fighter)}'s ${card(e.card).toLowerCase()} is blocked (${e.reason}).`;
+    case "rest":
+      return `${name(state, e.fighter)} rests (+${e.stamina} stamina).`;
     case "guardSet":
       return `${name(state, e.fighter)} sets a ${e.guard} guard.`;
     case "guardDropped":
@@ -21,15 +23,17 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "attackWhiff":
       return `${name(state, e.fighter)} throws a ${card(e.card)} — whiffs.`;
     case "attackParried":
-      return `${name(state, e.fighter)}'s ${card(e.card)} is PARRIED! Counter for ${e.counter}.`;
+      return `${name(state, e.fighter)}'s ${card(e.card)} is PARRIED!${e.counter ? ` Counter for ${e.counter}.` : ""}`;
     case "attackBlocked":
       return `${name(state, e.fighter)}'s ${card(e.card)} is blocked — ${e.damage} gets through.`;
     case "attackLanded":
-      return `${name(state, e.fighter)} LANDS a ${card(e.card)} for ${e.damage}.`;
+      return `${name(state, e.fighter)} LANDS a ${card(e.card)} for ${e.damage}${e.staminaDamage ? ` and drains ${e.staminaDamage} stamina` : ""}.`;
     case "attackCancelled":
       return `${name(state, e.fighter)}'s ${card(e.card)} is cancelled (${e.reason}).`;
-    case "rest":
-      return `${name(state, e.fighter)} rests.`;
+    case "getupBlocked":
+      return `${name(state, e.fighter)} tries to get up but is held down${e.timed ? " — and drained" : ""}.`;
+    case "phaseChange":
+      return e.phase === "ground" ? `The fight goes to the GROUND (${e.reason}).` : `Back to STANDING (${e.reason}).`;
     case "gameOver":
       return e.winner === "draw" ? `Draw by ${e.reason}.` : `${name(state, e.winner)} wins by ${e.reason}!`;
   }

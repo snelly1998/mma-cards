@@ -1,6 +1,6 @@
 // Interactive commit construction. UI-only state; the engine only sees the finished Commit.
 
-import { getCard, hexEquals, legalAttacks, legalDefenses, legalMoves, opponentOf } from "../engine";
+import { getCard, hexEquals, isRest, legalAttacks, legalDefenses, legalMoves, moveCost } from "../engine";
 import type { AttackCard, Commit, FighterId, GameState, Hex, MovePlay, Sweep } from "../engine";
 
 export interface BuilderState {
@@ -12,6 +12,10 @@ export interface BuilderState {
 
 export const EMPTY_BUILDER: BuilderState = { attack: null, moves: [], pendingMoveCard: null, defenseIndex: null };
 
+function movesFull(b: BuilderState): boolean {
+  return b.moves.length >= 2 || (b.moves.length === 1 && b.defenseIndex !== null);
+}
+
 export function clickCard(b: BuilderState, kind: "attack" | "defense" | "movement", index: number): BuilderState {
   switch (kind) {
     case "attack":
@@ -21,15 +25,24 @@ export function clickCard(b: BuilderState, kind: "attack" | "defense" | "movemen
       if (b.defenseIndex === index) return { ...b, defenseIndex: null };
       return { ...b, attack: null, defenseIndex: index, moves: b.moves.slice(0, 1) };
     case "movement": {
-      if (b.moves.some((m) => m.cardIndex === index)) {
-        return { ...b, attack: null, moves: b.moves.filter((m) => m.cardIndex !== index), pendingMoveCard: null };
+      if (b.moves.some((m) => !isRest(m) && m.cardIndex === index)) {
+        return { ...b, attack: null, moves: b.moves.filter((m) => isRest(m) || m.cardIndex !== index), pendingMoveCard: null };
       }
       if (b.pendingMoveCard === index) return { ...b, pendingMoveCard: null };
-      if (b.moves.length >= 2) return b;
-      if (b.moves.length === 1 && b.defenseIndex !== null) return b; // already a full Move+Defend
+      if (movesFull(b)) return b;
       return { ...b, attack: null, pendingMoveCard: index };
     }
   }
+}
+
+/** Rest is always available and takes a movement slot. */
+export function clickRest(b: BuilderState): BuilderState {
+  if (movesFull(b)) return b;
+  return { ...b, attack: null, pendingMoveCard: null, moves: [...b.moves, { rest: true }] };
+}
+
+export function removeMove(b: BuilderState, index: number): BuilderState {
+  return { ...b, moves: b.moves.filter((_, i) => i !== index) };
 }
 
 export function toggleSweep(b: BuilderState): BuilderState {
@@ -45,11 +58,21 @@ export function clickableHexes(state: GameState, id: FighterId, b: BuilderState)
   }
   if (b.pendingMoveCard !== null) {
     const { from, staminaLeft } = positionAfterMoves(state, id, b);
-    const exclude = b.moves[0]?.cardIndex;
+    const first = b.moves.find((m) => !isRest(m));
+    const exclude = first && !isRest(first) ? first.cardIndex : undefined;
     const opt = legalMoves(state, id, from, staminaLeft, exclude).find((m) => m.cardIndex === b.pendingMoveCard);
     return { hexes: opt?.dests ?? [], role: "dest" };
   }
   return { hexes: [], role: null };
+}
+
+/** After picking a movement card: if its only destination is "stay here" (e.g. Getup), no hex click is needed. */
+export function autoCompleteMove(state: GameState, id: FighterId, b: BuilderState): BuilderState {
+  if (b.pendingMoveCard === null) return b;
+  const { hexes, role } = clickableHexes(state, id, b);
+  const { from } = positionAfterMoves(state, id, b);
+  if (role === "dest" && hexes.length === 1 && hexEquals(hexes[0], from)) return clickHex(state, id, b, hexes[0]);
+  return b;
 }
 
 export function clickHex(state: GameState, id: FighterId, b: BuilderState, hex: Hex): BuilderState {
@@ -65,8 +88,11 @@ export function clickHex(state: GameState, id: FighterId, b: BuilderState, hex: 
 export function positionAfterMoves(state: GameState, id: FighterId, b: BuilderState): { from: Hex; staminaLeft: number } {
   const me = state.fighters[id];
   let staminaLeft = me.stamina;
-  for (const m of b.moves) staminaLeft -= getCard(me.hand.movement[m.cardIndex]).stamina;
-  const from = b.moves.length ? b.moves[b.moves.length - 1].dest : me.hex;
+  let from = me.hex;
+  for (const m of b.moves) {
+    staminaLeft -= moveCost(state, id, m);
+    if (!isRest(m)) from = m.dest;
+  }
   return { from, staminaLeft };
 }
 
@@ -93,12 +119,10 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     return b.attack.anchor ? `Attack: ${c.name}` : `${c.name} — pick the hex to aim at`;
   }
   const parts: string[] = [];
-  for (const m of b.moves) parts.push(getCard(me.hand.movement[m.cardIndex]).name);
+  for (const m of b.moves) parts.push(isRest(m) ? "Rest (+1 stamina)" : getCard(me.hand.movement[m.cardIndex]).name);
   if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
   if (b.defenseIndex !== null) parts.push(getCard(me.hand.defense[b.defenseIndex]).name);
-  if (!parts.length) return "Pick an attack, or a movement card (then another movement or a guard).";
-  if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) parts.push("+ another movement or a guard");
+  if (!parts.length) return "Pick an attack, or a movement / rest (then another movement, rest, or a guard).";
+  if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) parts.push("+ another movement, rest, or a guard");
   return parts.join("  ·  ");
 }
-
-export { opponentOf };

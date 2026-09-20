@@ -36,20 +36,26 @@ sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parri
 
 Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(state, [c0, c1])` returns a new state (input is never mutated) with events appended to `state.log`. Everything the UI or a server needs is derivable from `GameState` plus the `rules.ts` helpers.
 
-## Rules (v1, standing only)
+## Rules (v1)
 
-- **Board**: hex grid, radius 3 (37 hexes). Outer ring is the cage.
-- **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many adjacent hexes the arc covers. Width-2 arcs pick a sweep direction (cw / ccw).
+- **Board**: hex grid (radius set in `DEFAULT_CONFIG`). Outer ring is the cage.
+- **Phases**: `standing` and `ground`. Every card belongs to one phase; wrong-phase cards sit greyed out in your hand.
+  A landed **Takedown** (standing attack, no guard stops it — dodge it by moving) takes the fight to the ground.
+  A **Getup** (ground movement) brings it back to standing unless the opponent holds a **Block Getup** guard.
+- **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many adjacent hexes the arc covers. Width-2 arcs pick a sweep direction (cw / ccw). On the ground the fighters are locked together, so ground attacks always reach.
 - **Hand**: 3 attack, 2 defense, 2 movement — separate piles, refill after each turn.
+- **Rest**: always available, takes one movement slot, +1 stamina.
 - **Commit** (both players, secretly, each turn): one of
   - **Attack** — 1 attack card. You don't move and your guard drops.
-  - **Move + Defend** — 1 movement + 1 defense card.
-  - **Double move** — 2 different movement cards, resolved in order.
-- **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage. A clean `stun` hit cancels a slower attack in the same turn.
-- **Guard is a state**: a defense card sets your (public) guard, which persists until an attack reaches you or you attack.
+  - **Move + Defend** — 1 movement slot (card or Rest) + 1 defense card.
+  - **Double move** — 2 movement slots (two different cards, card + Rest, or Rest + Rest), resolved in order.
+- **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage → phase transitions. A clean `stun` hit cancels a slower attack in the same turn.
+- **Guard is a state**: a defense card sets your (public) guard, which persists until an attack reaches you, you attack, or the phase changes.
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
-- **Win**: health to 0 (KO) or higher health after 40 turns (decision). Fighters are identical for now.
+  - Standing guards: High / Body / Check. Ground guards: Block (vs GnP), Sub Block, Block Getup (timed → the riser is also drained).
+- **Submission**: a clean Sub damages health and drains stamina; if it leaves the defender at 0 stamina, that's a submission win.
+- **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision). Fighters are identical for now.
 
 ## Deploying to Hostinger
 
@@ -64,4 +70,4 @@ One-time setup in hPanel: Advanced → Git → add this repo (branch `main`, pat
 then add the webhook URL it gives you to the GitHub repo (Settings → Webhooks, push events).
 
 ## Not built yet
-Clinch and ground phases, deck building / fighter selection, fighter stats (reach, speed, chin), stance, multiplayer.
+Clinch phase, top/bottom ground position, deck building / fighter selection, fighter stats (reach, speed, chin), stance, multiplayer.

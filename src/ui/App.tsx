@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { createGame, getCard, resolveTurn, validateCommit } from "../engine";
+import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
 import { heuristicBot } from "../ai";
 import { Board } from "./Board";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
 import {
-  EMPTY_BUILDER, affordableDefenses, buildCommit, clickCard, clickHex, clickableHexes, describeBuilder,
-  selectedAttackCard, toggleSweep,
+  EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
+  describeBuilder, selectedAttackCard, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
@@ -32,13 +33,19 @@ export function App() {
   const selected: Record<CardKind, number[]> = {
     attack: builder.attack ? [builder.attack.cardIndex] : [],
     defense: builder.defenseIndex !== null ? [builder.defenseIndex] : [],
-    movement: [...builder.moves.map((m) => m.cardIndex), ...(builder.pendingMoveCard !== null ? [builder.pendingMoveCard] : [])],
+    movement: [
+      ...builder.moves.flatMap((m) => (isRest(m) ? [] : [m.cardIndex])),
+      ...(builder.pendingMoveCard !== null ? [builder.pendingMoveCard] : []),
+    ],
   };
   const affordable = affordableDefenses(state, PLAYER, builder);
   const disabled: Record<CardKind, number[]> = {
-    attack: me.hand.attack.map((_, i) => i).filter((i) => gameOver || me.stamina < getCard(me.hand.attack[i]).stamina),
+    attack: me.hand.attack.map((_, i) => i).filter((i) => {
+      const c = getCard(me.hand.attack[i]);
+      return gameOver || c.phase !== state.phase || me.stamina < c.stamina;
+    }),
     defense: me.hand.defense.map((_, i) => i).filter((i) => gameOver || !affordable.includes(i)),
-    movement: gameOver ? me.hand.movement.map((_, i) => i) : [],
+    movement: me.hand.movement.map((_, i) => i).filter((i) => gameOver || getCard(me.hand.movement[i]).phase !== state.phase),
   };
 
   function onCommit() {
@@ -62,6 +69,7 @@ export function App() {
       <header>
         <h1>MMA Cards</h1>
         <span className="muted">Turn {state.turn + 1} / {state.config.maxTurns}</span>
+        <span className={`phase-badge ${state.phase}`}>{state.phase === "ground" ? "GROUND" : "STANDING"}</span>
         <button onClick={onNewGame}>New fight</button>
       </header>
 
@@ -84,7 +92,7 @@ export function App() {
             clickable={clickable}
             clickableRole={role}
             attackPreview={attackCard && builder.attack ? { width: attackCard.width, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
-            plannedMoves={builder.moves.map((m) => m.dest)}
+            plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
           />
         </div>
@@ -110,7 +118,16 @@ export function App() {
         {commitError && <span className="error">{commitError}</span>}
       </div>
 
-      <Hand fighter={me} selected={selected} disabled={disabled} onClick={(kind, i) => setBuilder((b) => clickCard(b, kind, i))} />
+      <Hand
+        fighter={me}
+        phase={state.phase}
+        selected={selected}
+        disabled={disabled}
+        restCount={builder.moves.filter(isRest).length}
+        restDisabled={gameOver}
+        onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(b, kind, i)))}
+        onRest={() => setBuilder(clickRest)}
+      />
     </div>
   );
 }

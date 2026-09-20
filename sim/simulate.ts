@@ -16,20 +16,23 @@ function playGame(seed: number, bots: [Bot, Bot]): GameState {
 function run(games: number, seed: number, bots: [Bot, Bot]) {
   const wins = [0, 0, 0];
   let turns = 0;
-  let kos = 0;
+  const finishes: Record<string, number> = {};
   const eventCounts: Record<string, number> = {};
   for (let i = 0; i < games; i++) {
     const s = playGame(seed + i, bots);
     if (s.winner === "draw") wins[2]++;
     else if (s.winner !== null) wins[s.winner]++;
     turns += s.turn;
-    if (s.log.some((e: GameEvent) => e.type === "gameOver" && e.reason === "KO")) kos++;
+    const over = s.log.find((e: GameEvent) => e.type === "gameOver");
+    if (over?.type === "gameOver") finishes[over.reason] = (finishes[over.reason] ?? 0) + 1;
     for (const e of s.log) eventCounts[e.type] = (eventCounts[e.type] ?? 0) + 1;
   }
   console.log(`\n${bots[0].name} vs ${bots[1].name} — ${games} games (seed ${seed})`);
   console.log(`  ${bots[0].name}: ${wins[0]}  ${bots[1].name}: ${wins[1]}  draws: ${wins[2]}`);
-  console.log(`  avg turns: ${(turns / games).toFixed(1)}   KO rate: ${((kos / games) * 100).toFixed(0)}%`);
+  const pct = (k: string) => `${(((finishes[k] ?? 0) / games) * 100).toFixed(0)}%`;
+  console.log(`  avg turns: ${(turns / games).toFixed(1)}   KO: ${pct("KO")}  sub: ${pct("submission")}  decision: ${pct("decision")}`);
   const per = (k: string) => ((eventCounts[k] ?? 0) / games).toFixed(1);
+  console.log(`  per game — takedowns→ground: ${per("phaseChange")}  getups blocked: ${per("getupBlocked")}  rests: ${per("rest")}`);
   console.log(`  per game — landed: ${per("attackLanded")}  blocked: ${per("attackBlocked")}  parried: ${per("attackParried")}  whiffed: ${per("attackWhiff")}  cancelled: ${per("attackCancelled")}`);
 }
 
