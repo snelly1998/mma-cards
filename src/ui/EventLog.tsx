@@ -36,6 +36,8 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return `${name(state, e.fighter)} tries to pass but is held${e.timed ? " — and drained" : ""}.`;
     case "positionChange":
       return e.reason === "pass" ? `${name(state, e.top)} passes and takes TOP position!` : `${name(state, e.top)} is on top.`;
+    case "stalemate":
+      return { takedown: "Both shoot at once — stalemate, nobody goes down.", submission: "Both lock in submissions — stalemate, neither finishes.", position: "Getup and pass collide — stalemate, nothing changes." }[e.what];
     case "phaseChange":
       return e.phase === "ground" ? `The fight goes to the GROUND (${e.reason}). New hands dealt.` : `Back to STANDING (${e.reason}). New hands dealt.`;
     case "gameOver":

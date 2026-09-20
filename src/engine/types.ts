@@ -134,5 +134,7 @@ export type GameEvent =
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
   | { type: "positionChange"; top: FighterId; reason: string }
+  /** Both fighters attempted conflicting state changes in the same turn; neither happens. */
+  | { type: "stalemate"; what: "takedown" | "submission" | "position" }
   | { type: "phaseChange"; phase: Phase; reason: string }
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string };

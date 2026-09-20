@@ -2,7 +2,6 @@
 
 import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { nextRandom } from "./rng";
 import { hexAdd, hexEquals, hexSub } from "./hex";
 import type { Hex } from "./hex";
 import { GUARD_FOR_TARGET, attackArc, legalMoveDests, opponentOf, validateCommit } from "./rules";
@@ -156,9 +155,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
-  // Fastest first; on the ground the top fighter wins speed ties.
-  attacks.sort((a, b) => b.card.speed - a.card.speed || (a.fighter === state.top ? -1 : b.fighter === state.top ? 1 : 0));
+  attacks.sort((a, b) => b.card.speed - a.card.speed);
   const takedownBy: FighterId[] = [];
+  const cleanSubs: { by: FighterId; drain: number }[] = [];
   const submittedBy: FighterId[] = [];
   for (const atk of attacks) {
     const me = f[atk.fighter];
@@ -166,8 +165,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     const opp = f[oppId];
 
     if (atk.cancelled) {
-      const reason = submittedBy.includes(oppId) ? "submitted" : "stunned";
-      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason });
+      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned" });
       continue;
     }
 
@@ -196,14 +194,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
       opp.health -= atk.card.damage;
-      opp.stamina -= staminaDamage;
       landedClean = true;
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage: atk.card.damage, staminaDamage });
       if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
-      if (atk.card.target === "sub" && opp.stamina <= 0) {
-        submittedBy.push(atk.fighter);
-        for (const other of attacks) if (other.fighter === oppId && !other.cancelled) other.cancelled = true;
-      }
+      if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
+      else opp.stamina -= staminaDamage;
     }
     dropGuard(oppId, "hit");
     if (landedClean && atk.card.stun) {
@@ -214,53 +209,63 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 7. Phase / position transitions ----
-  if (takedownBy.length) {
-    changePhase("ground", "takedown");
-    // Both landed at once (equal speed): coin flip for top.
-    let top = takedownBy[0];
-    if (takedownBy.length === 2) {
-      const r = nextRandom(state.rngState);
-      state.rngState = r.state;
-      top = r.value < 0.5 ? 0 : 1;
-    }
-    state.top = top;
-    events.push({ type: "positionChange", top, reason: "takedown" });
+  // Simultaneous conflicting state changes are a stalemate: damage already traded, but nothing else happens.
+
+  // Submissions: the drain (and tap) only applies if exactly one fighter landed a clean Sub.
+  if (cleanSubs.length === 2) {
+    for (const e of events) if (e.type === "attackLanded" && getCard(e.card).kind === "attack" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
+    events.push({ type: "stalemate", what: "submission" });
+  } else if (cleanSubs.length === 1) {
+    const { by, drain } = cleanSubs[0];
+    const victim = f[opponentOf(by)];
+    victim.stamina -= drain;
+    if (victim.stamina <= 0) submittedBy.push(by);
   }
-  if (state.phase === "ground" && (wantsUp[0] || wantsUp[1])) {
-    let anyoneUp = false;
+
+  // Takedowns
+  if (takedownBy.length === 2) {
+    events.push({ type: "stalemate", what: "takedown" });
+  } else if (takedownBy.length === 1) {
+    changePhase("ground", "takedown");
+    state.top = takedownBy[0];
+    events.push({ type: "positionChange", top: takedownBy[0], reason: "takedown" });
+  }
+
+  // Getups and passes: first see which attempts get past the opponent's guard, then reconcile.
+  if (state.phase === "ground") {
+    const getupOk: boolean[] = [false, false];
+    const passOk: boolean[] = [false, false];
     for (const id of [0, 1] as FighterId[]) {
-      if (!wantsUp[id]) continue;
       const oppId = opponentOf(id);
-      if (guardPlayedThisTurn[oppId] === "getup") {
-        // Timed block: getup fails and the riser is drained; blocker keeps the guard.
-        f[id].stamina -= findGuardCard("getup").counterStamina ?? 0;
-        events.push({ type: "getupBlocked", fighter: id, timed: true });
-      } else if (f[oppId].guard === "getup") {
-        events.push({ type: "getupBlocked", fighter: id, timed: false });
-        dropGuard(oppId, "used");
-      } else {
-        anyoneUp = true;
+      if (wantsUp[id]) {
+        if (guardPlayedThisTurn[oppId] === "getup") {
+          f[id].stamina -= findGuardCard("getup").counterStamina ?? 0;
+          events.push({ type: "getupBlocked", fighter: id, timed: true });
+        } else if (f[oppId].guard === "getup") {
+          events.push({ type: "getupBlocked", fighter: id, timed: false });
+          dropGuard(oppId, "used");
+        } else getupOk[id] = true;
+      }
+      if (wantsPass[id]) {
+        if (guardPlayedThisTurn[oppId] === "pass") {
+          f[id].stamina -= findGuardCard("pass").counterStamina ?? 0;
+          events.push({ type: "passBlocked", fighter: id, timed: true });
+        } else if (f[oppId].guard === "pass") {
+          events.push({ type: "passBlocked", fighter: id, timed: false });
+          dropGuard(oppId, "used");
+        } else passOk[id] = true;
       }
     }
-    if (anyoneUp) {
+    const anyUp = getupOk[0] || getupOk[1];
+    const passer = passOk[0] ? 0 : passOk[1] ? 1 : null;
+    if (anyUp && passer !== null) {
+      events.push({ type: "stalemate", what: "position" });
+    } else if (anyUp) {
       changePhase("standing", "getup");
       state.top = null;
-    }
-  }
-  if (state.phase === "ground") {
-    for (const id of [0, 1] as FighterId[]) {
-      if (!wantsPass[id]) continue;
-      const oppId = opponentOf(id);
-      if (guardPlayedThisTurn[oppId] === "pass") {
-        f[id].stamina -= findGuardCard("pass").counterStamina ?? 0;
-        events.push({ type: "passBlocked", fighter: id, timed: true });
-      } else if (f[oppId].guard === "pass") {
-        events.push({ type: "passBlocked", fighter: id, timed: false });
-        dropGuard(oppId, "used");
-      } else {
-        state.top = id;
-        events.push({ type: "positionChange", top: id, reason: "pass" });
-      }
+    } else if (passer !== null) {
+      state.top = passer;
+      events.push({ type: "positionChange", top: passer, reason: "pass" });
     }
   }
 
@@ -283,7 +288,6 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   if (dead[0] && dead[1]) (state.winner = "draw"), (reason = "KO");
   else if (dead[0]) (state.winner = 1), (reason = "KO");
   else if (dead[1]) (state.winner = 0), (reason = "KO");
-  else if (submittedBy.length === 2) (state.winner = "draw"), (reason = "submission");
   else if (submittedBy.length === 1) (state.winner = submittedBy[0]), (reason = "submission");
   else if (state.turn >= state.config.maxTurns) {
     state.winner = f[0].health === f[1].health ? "draw" : f[0].health > f[1].health ? 0 : 1;

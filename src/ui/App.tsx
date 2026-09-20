@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { cardUsable, createGame, getCard, resolveTurn, validateCommit } from "../engine";
 import { isRest } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
-import { heuristicBot } from "../ai";
+import { heuristicBot, randomBot } from "../ai";
+import type { Bot } from "../ai";
 import { Board } from "./Board";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
@@ -14,10 +15,51 @@ import type { BuilderState } from "./commitBuilder";
 
 const PLAYER = 0 as const;
 const CPU = 1 as const;
-const bot = heuristicBot;
+const CONTACT_EMAIL = "dev@bigreddev.info";
+
+const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
+  { bot: heuristicBot, label: "Heuristic Bot", blurb: "Reads your position and picks its spots. The real fight." },
+  { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like. Good for learning the cards." },
+];
 
 export function App() {
-  const [state, setState] = useState<GameState>(() => createGame());
+  const [opponent, setOpponent] = useState<(typeof OPPONENTS)[number] | null>(null);
+  if (!opponent) {
+    return (
+      <div className="app">
+        <header>
+          <h1>MMA Cards</h1>
+        </header>
+        <div className="welcome">
+          <h2>Who do you want to fight?</h2>
+          <div className="opponents">
+            {OPPONENTS.map((o) => (
+              <button key={o.label} className="opponent" onClick={() => setOpponent(o)}>
+                <strong>{o.label}</strong>
+                <span className="muted">{o.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+  return <Fight key={opponent.label} opponent={opponent} onQuit={() => setOpponent(null)} />;
+}
+
+function Footer() {
+  return (
+    <footer className="muted">
+      Questions or feedback? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+    </footer>
+  );
+}
+
+function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQuit: () => void }) {
+  const bot = opponent.bot;
+  const newGame = () => createGame({ names: ["You", opponent.label] });
+  const [state, setState] = useState<GameState>(newGame);
   const [builder, setBuilder] = useState<BuilderState>(EMPTY_BUILDER);
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
 
@@ -59,7 +101,7 @@ export function App() {
   }
 
   function onNewGame() {
-    setState(createGame());
+    setState(newGame());
     setBuilder(EMPTY_BUILDER);
     setLastEvents([]);
   }
@@ -73,6 +115,7 @@ export function App() {
           {state.phase === "ground" ? `GROUND — ${state.top === PLAYER ? "you're on top" : "you're on bottom"}` : "STANDING"}
         </span>
         <button onClick={onNewGame}>New fight</button>
+        <button onClick={onQuit}>Change opponent</button>
       </header>
 
       <div className="status">
@@ -105,7 +148,7 @@ export function App() {
           <EventLog state={state} events={lastEvents} />
           {gameOver && (
             <div className="result">
-              {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : "The computer wins."}
+              {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : `${opponent.label} wins.`}
             </div>
           )}
         </div>
@@ -132,6 +175,7 @@ export function App() {
         onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(b, kind, i)))}
         onRest={() => setBuilder(clickRest)}
       />
+      <Footer />
     </div>
   );
 }

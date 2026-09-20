@@ -42,7 +42,8 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Phases**: `standing` and `ground`, each with its own decks. On a phase change both hands are discarded and redrawn from the new phase's piles, so you never hold a wrong-phase card.
   A landed **Takedown** (standing attack, no guard stops it — dodge it by moving) takes the fight to the ground with the attacker on **top**.
   A **Getup** (ground movement, either fighter) brings it back to standing unless the opponent holds a **Block Getup** guard.
-- **Top / bottom** (ground only): **Ground and Pound** is top-only. **Pass** (ground movement) is bottom-only and reverses position unless the opponent holds **Block Pass**. Submission and Getup work from either position. The top fighter wins speed ties.
+- **Top / bottom** (ground only): **Ground and Pound** is top-only. **Pass** (ground movement) is bottom-only and reverses position unless the opponent holds **Block Pass**. Submission and Getup work from either position.
+- **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns landing, both Subs landing clean, or a getup against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
 - **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many adjacent hexes the arc covers. Width-2 arcs pick a sweep direction (cw / ccw). On the ground the fighters are locked together, so ground attacks always reach.
 - **Hand**: 3 attack, 2 defense, 2 movement — separate piles, refill after each turn.
 - **Rest**: always available, takes one movement slot, +1 stamina.
@@ -55,7 +56,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
-- **Submission**: a clean Sub drains 20 stamina; if that leaves the defender at 0, they tap. With `maxStamina: 10` that means any *unblocked* Sub finishes — Sub Block is the key ground read. A finishing Sub cancels the opponent's attack that turn.
+- **Submission**: a clean Sub drains 20 stamina; if that leaves the defender at 0, they tap. With `maxStamina: 10` that means any *unblocked* Sub finishes — Sub Block is the key ground read.
 - **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision). Fighters are identical for now.
 
 ## Deploying to Hostinger
