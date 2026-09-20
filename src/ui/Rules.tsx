@@ -54,7 +54,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>On the ground</h3>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only.</li>
-            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina; if that leaves the victim at 0, they tap and the fight is over. Sub Block is the only answer.</li>
+            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina; if that leaves the victim at 0, they tap and the fight is over. Low stamina on the ground is dangerous.</li>
             <li><strong>Pass</strong> — bottom fighter only; reverses top and bottom unless the opponent holds Block Pass.</li>
             <li><strong>Getup</strong> — either fighter; back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
           </ul>

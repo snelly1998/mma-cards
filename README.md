@@ -59,7 +59,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check / Sprawl. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
-- **Submission**: a clean Sub drains 20 stamina; if that leaves the defender at 0, they tap. With `maxStamina: 10` that means any *unblocked* Sub finishes — Sub Block is the key ground read.
+- **Submission**: a clean Sub drains 3 stamina; if that leaves the defender at 0, they tap. Subs are a grind — drain them down, then finish.
 - **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision). Fighters are identical for now.
 
 ## Deploying to Hostinger
