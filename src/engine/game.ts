@@ -60,7 +60,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
   const state: GameState = { config, turn: 0, phase: "standing", top: null, fighters, rngState: rng, winner: null, log: [] };
   for (const fs of state.fighters) {
     for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState, { distinct: kind === "defense" });
+      const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState, { distinct: kind !== "attack" });
       fs.hand[kind] = d.hand;
       fs.piles.standing[kind] = d.pile;
       state.rngState = d.rngState;

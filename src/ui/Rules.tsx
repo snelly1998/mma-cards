@@ -41,7 +41,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           </ol>
 
           <h3>Guards</h3>
-          <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard.</p>
+          <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard (the same goes for movement cards).</p>
           <ul>
             <li><strong>Block</strong> — the matching guard was already up: half damage, no stun, guard drops.</li>
             <li><strong>Parry</strong> — you played the matching guard <em>this turn</em>: no damage, the attacker takes the card's counter and a whiff penalty, and your guard stays up.</li>

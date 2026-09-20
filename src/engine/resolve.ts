@@ -275,7 +275,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + state.config.staminaRegen));
     me.health = Math.max(0, me.health);
     for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(me.hand[kind], me.piles[state.phase][kind], state.config.handSize[kind], state.rngState, { distinct: kind === "defense" });
+      const d = drawUpTo(me.hand[kind], me.piles[state.phase][kind], state.config.handSize[kind], state.rngState, { distinct: kind !== "attack" });
       me.hand[kind] = d.hand;
       me.piles[state.phase][kind] = d.pile;
       state.rngState = d.rngState;

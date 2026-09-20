@@ -48,7 +48,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Top / bottom** (ground only): **Ground and Pound** is top-only. **Pass** (ground movement) is bottom-only and reverses position unless the opponent holds **Block Pass**. Submission and Getup work from either position.
 - **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns landing, both Subs landing clean, or a getup against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
 - **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many adjacent hexes the arc covers. Width-2 arcs pick a sweep direction (cw / ccw). A card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. On the ground the fighters are locked together, so ground attacks always reach.
-- **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense card.
+- **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
 - **Rest**: always available, takes one movement slot, +1 stamina. Everyone also regains 1 stamina at the end of each turn.
 - **Commit** (both players, secretly, each turn): one of
   - **Attack** — 1 attack card. You don't move and your guard drops.
