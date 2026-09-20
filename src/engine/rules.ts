@@ -25,19 +25,21 @@ export function cardUsable(state: GameState, id: FighterId, card: Card): boolean
   return mine === card.requires;
 }
 
-/** The hexes an attack covers, given the attacker's hex, the anchor neighbour and sweep direction. */
-export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: Sweep): Hex[] {
+/** The hexes an attack covers, given the attacker's hex, the anchor neighbour, sweep direction and reach. */
+export function attackArc(attacker: Hex, anchor: Hex, width: 1 | 2 | 3, sweep: Sweep, range = 1): Hex[] {
   const dir = directionTo(attacker, anchor);
   if (dir < 0) return [];
   const rot = sweep === "cw" ? 1 : -1;
-  switch (width) {
-    case 1:
-      return [anchor];
-    case 2:
-      return [anchor, neighbour(attacker, dir + rot)];
-    case 3:
-      return [neighbour(attacker, dir - 1), anchor, neighbour(attacker, dir + 1)];
+  const dirs = width === 1 ? [dir] : width === 2 ? [dir, dir + rot] : [dir - 1, dir, dir + 1];
+  const out: Hex[] = [];
+  for (const d of dirs) {
+    let h = attacker;
+    for (let step = 0; step < range; step++) {
+      h = neighbour(h, d);
+      out.push(h);
+    }
   }
+  return out;
 }
 
 /** Legal destinations for a movement card from `from`, with the opponent at `opp`. */
@@ -85,7 +87,7 @@ export function legalAttacks(state: GameState, id: FighterId): AttackOption[] {
     const sweeps: Sweep[] = card.width === 2 ? ["cw", "ccw"] : ["cw"];
     for (const anchor of anchors) {
       for (const sweep of sweeps) {
-        out.push({ cardIndex, card, anchor, sweep, arc: attackArc(me.hex, anchor, card.width, sweep) });
+        out.push({ cardIndex, card, anchor, sweep, arc: attackArc(me.hex, anchor, card.width, sweep, card.range) });
       }
     }
   });

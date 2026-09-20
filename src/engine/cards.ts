@@ -4,7 +4,8 @@ import type { AttackCard, Card, DefenseCard, MovementCard, Phase } from "./types
 
 export const ATTACKS: AttackCard[] = [
   // Standing
-  { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, target: "head", damage: 2, stamina: 1, speed: 9, whiffStamina: 0 },
+  /** Range 2: hits the aimed hex and the one behind it. */
+  { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, range: 2, target: "head", damage: 2, stamina: 1, speed: 9, whiffStamina: 0 },
   { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1 },
   { kind: "attack", phase: "standing", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 3, speed: 5, whiffStamina: 2, stun: true },
   { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1 },

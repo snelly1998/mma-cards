@@ -48,7 +48,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   switch (commit.type) {
     case "attack": {
       const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
-      const arc = attackArc(me.hex, commit.anchor, card.width, commit.sweep);
+      const arc = attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range);
       let pHit = 0;
       for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
       const needed = GUARD_FOR_TARGET[card.target];

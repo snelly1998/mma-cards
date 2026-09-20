@@ -28,6 +28,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Hook</strong> — that hex plus the next one clockwise or counter-clockwise (you choose the sweep).</li>
             <li><strong>Sweep</strong> — that hex plus both sides of it.</li>
           </ul>
+          <p>Most attacks reach one hex. A few have longer <strong>reach</strong> (the Jab reaches 2): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
           <p>If the opponent isn't in the arc after movement resolves, you <strong>whiff</strong> and lose the card's whiff stamina. </p>
 
           <h3>Order of resolution</h3>

@@ -92,7 +92,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
-        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep), cancelled: false });
+        attacks.push({ fighter: id, card, arc: attackArc(me.hex, commit.anchor, card.width, commit.sweep, card.range), cancelled: false });
         discard(me, "attack", [commit.cardIndex]);
         break;
       }

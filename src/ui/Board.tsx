@@ -10,7 +10,7 @@ interface Props {
   clickable: Hex[];
   clickableRole: "anchor" | "dest" | null;
   /** Committed attack preview */
-  attackPreview: { width: 1 | 2 | 3; sweep: "cw" | "ccw"; anchor: Hex | null } | null;
+  attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null } | null;
   plannedMoves: Hex[];
   onHexClick: (h: Hex) => void;
 }
@@ -36,7 +36,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   let arc: Hex[] = [];
   if (attackPreview) {
     const anchor = attackPreview.anchor ?? (hover && clickableRole === "anchor" && clickable.some((h) => hexEquals(h, hover)) ? hover : null);
-    if (anchor) arc = attackArc(me.hex, anchor, attackPreview.width, attackPreview.sweep);
+    if (anchor) arc = attackArc(me.hex, anchor, attackPreview.width, attackPreview.sweep, attackPreview.range);
   }
 
   return (

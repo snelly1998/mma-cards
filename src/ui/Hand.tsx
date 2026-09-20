@@ -16,6 +16,7 @@ function describe(c: Card): string {
     case "attack": {
       const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (2 hex)" : "sweep (3 hex)";
       const bits = [c.target, shape, `${c.damage} dmg`];
+      if (c.range && c.range > 1) bits.splice(2, 0, `reach ${c.range}`);
       if (c.requires) bits.unshift(`${c.requires} only`);
       if (c.staminaDamage) bits.push(`-${c.staminaDamage} sta`);
       bits.push(`spd ${c.speed}`);

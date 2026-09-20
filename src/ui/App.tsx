@@ -162,7 +162,7 @@ function Fight({ opponent, onQuit }: { opponent: (typeof OPPONENTS)[number]; onQ
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
-            attackPreview={attackCard && builder.attack ? { width: attackCard.width, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
+            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor } : null}
             plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
           />

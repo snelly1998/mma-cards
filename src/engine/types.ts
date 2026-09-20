@@ -26,6 +26,8 @@ export interface AttackCard extends CardBase {
   kind: "attack";
   /** Number of adjacent hexes the arc covers (1 = straight, 2 = hook, 3 = round kick). */
   width: 1 | 2 | 3;
+  /** How far the arc extends outward along each direction (default 1). Range 2 also hits the hex behind each arc cell. */
+  range?: number;
   target: Target;
   damage: number;
   /** Stamina removed from the defender on a clean hit. */
