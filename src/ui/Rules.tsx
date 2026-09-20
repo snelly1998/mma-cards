@@ -15,11 +15,12 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>The turn</h3>
           <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
           <ul>
-            <li><strong>Attack</strong> — one attack card, and your guard drops. A <strong>straight</strong> (Jab, Cross, Uppercut, Straight to Body, Takedown, and ground attacks) may add one movement slot of any kind; a <strong>hook or sweep</strong> may only be paired with a <strong>Circle</strong> — you swing as you come around. Either way the move happens first and you throw from where you land, so you aim from your destination. On the ground, attacks are always thrown on their own.</li>
+            <li><strong>Attack</strong> — one attack card; your guard drops. Standing, you may add <strong>one movement slot</strong> to it: a <strong>straight</strong> (Jab, Cross, Uppercut, Straight to Body, Takedown) goes with any movement or Rest; a <strong>hook or sweep</strong> only with a <strong>Circle</strong> — you swing as you come around. The move happens first and you throw from where you land, so pick the move, then aim from your destination. On the ground, attacks are always thrown on their own.</li>
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>
           <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn.</p>
+          <p>Standing movement cards: <strong>Step</strong> (any adjacent hex), <strong>Circle</strong> (an adjacent hex at the same distance from the opponent), <strong>Lunge</strong> (two hexes in a straight line). You can't move onto the opponent's hex or off the board; the outer ring is the cage.</p>
 
           <p>Hover a card (or tap its <strong>i</strong>) to see every number on it.</p>
 
@@ -36,15 +37,15 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Crit (+{Math.round((cfg.critMultiplier - 1) * 100)}%)</strong> — a clean hit on someone who moved <em>into</em> the strike does extra damage: stepping toward a straight, jab or uppercut, or moving against a sweep's arrow. Blocks and parries never crit.</li>
           </ul>
           <p>Most attacks reach one hex. A few have longer <strong>reach</strong> (the Jab reaches 2): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
-          <p>If the opponent isn't in the arc after movement resolves, you <strong>whiff</strong> and lose the card's whiff stamina. </p>
+          <p>If the opponent isn't in the arc after all movement resolves (and wasn't caught passing through it), you <strong>whiff</strong> and lose the card's whiff stamina.</p>
 
           <h3>Order of resolution</h3>
           <ol>
-            <li>First movement slot, both fighters at once. If both aim for the same hex, both stop.</li>
+            <li>First movement slot, both fighters at once — including a movement paired with an attack. If both aim for the same hex, both stop.</li>
             <li>Second movement slot.</li>
             <li>Attacks, fastest first. Arc check → guard check → damage. Every attack except the Jab <em>stuns</em>: a clean hit cancels the opponent's slower attack that turn, so a landed Cross (speed 7) stops an Overhand (speed 4) but not a Jab (speed 9).</li>
-            <li>Takedowns, getups and passes take effect.</li>
-            <li>Stamina regen, redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement.</li>
+            <li>Submission drains, takedowns, getups and passes take effect.</li>
+            <li>Stamina regen (+{cfg.staminaRegen}), redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement.</li>
           </ol>
 
           <h3>Guards</h3>
