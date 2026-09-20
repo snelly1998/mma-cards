@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { GUARD_LABELS, attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
-import type { Hex, GameState, FighterId } from "../engine";
+import { attackArc, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
+import type { Hex, GameState, FighterId, GuardKind } from "../engine";
 
 const SIZE = 34;
 
@@ -36,6 +36,41 @@ function strikeArrow(attacker: Hex, arc: Hex[], width: number, range: number, ra
   }
   return pts.map((h) => hexToPixel(h, SIZE)).map((q) => `${q.x},${q.y}`).join(" ");
 }
+
+/** Small deterministic hash → [0,1) so splatters stay put between renders. */
+function noise(seed: string, i: number): number {
+  let h = 2166136261 ^ i;
+  for (let k = 0; k < seed.length; k++) h = Math.imul(h ^ seed.charCodeAt(k), 16777619);
+  return ((h >>> 0) % 10007) / 10007;
+}
+
+/** One splatter per point of damage taken on a hex, accumulated over the whole fight. */
+function bloodSplatters(state: GameState): { x: number; y: number; r: number; key: string }[] {
+  const perHex = new Map<string, { hex: Hex; hits: number }>();
+  for (const e of state.log) {
+    if (e.type !== "attackLanded" && e.type !== "attackBlocked") continue;
+    const k = hexKey(e.at);
+    const entry = perHex.get(k) ?? { hex: e.at, hits: 0 };
+    entry.hits += e.damage;
+    perHex.set(k, entry);
+  }
+  const out: { x: number; y: number; r: number; key: string }[] = [];
+  for (const [k, { hex, hits }] of perHex) {
+    const c = hexToPixel(hex, SIZE);
+    for (let i = 0; i < hits; i++) {
+      // Bias toward the rim so drops show around the fighter token rather than under it
+      const ang = noise(k, i * 3) * Math.PI * 2;
+      const dist = (0.45 + 0.45 * noise(k, i * 3 + 1)) * SIZE;
+      out.push({ x: c.x + Math.cos(ang) * dist, y: c.y + Math.sin(ang) * dist, r: 2 + noise(k, i * 3 + 2) * 3.5, key: `${k}-${i}` });
+    }
+  }
+  return out;
+}
+
+/** Short guard names that fit under a token even when fighters are adjacent. */
+const GUARD_SHORT: Record<GuardKind, string> = {
+  high: "HIGH", body: "BODY", check: "LEGS", sprawl: "SPRAWL", gnp: "BLOCK", sub: "SUB BLK", getup: "HOLD", pass: "PIN",
+};
 
 export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
@@ -80,6 +115,9 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           </g>
         );
       })}
+      {bloodSplatters(state).map((b) => (
+        <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
+      ))}
       {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
       {arc.map((h) => {
         const { x, y } = hexToPixel(h, SIZE);
@@ -104,9 +142,14 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             <text x={x} y={y + 5}>
               {f.id === playerId ? "P" : "C"}
             </text>
-            {(f.guard || state.phase === "ground") && (
+            {state.phase === "ground" && (
+              <text x={x} y={y - SIZE * 0.72} className="guard-label">
+                {state.top === f.id ? "TOP" : "BOTTOM"}
+              </text>
+            )}
+            {f.guard && (
               <text x={x} y={y + SIZE * 0.95} className="guard-label">
-                {[state.phase === "ground" ? (state.top === f.id ? "TOP" : "BOTTOM") : null, f.guard ? GUARD_LABELS[f.guard].toUpperCase() : null].filter(Boolean).join(" · ")}
+                {GUARD_SHORT[f.guard]}
               </text>
             )}
           </g>

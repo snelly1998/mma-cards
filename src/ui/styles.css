@@ -35,8 +35,8 @@ footer a:hover { text-decoration: underline; }
 .opponent strong { font-size: 18px; }
 .opponent:hover { border-color: var(--p0); background: #2a2e37; }
 
-.hex { fill: #4b5160; stroke: #1a1d23; stroke-width: 2; transition: fill 0.12s; }
-.hex.cage { fill: #3d4250; }
+.hex { fill: #6b7284; stroke: #1a1d23; stroke-width: 2; transition: fill 0.12s; }
+.hex.cage { fill: #585e6e; }
 .hex.clickable { cursor: pointer; }
 .hex.clickable.anchor { fill: #7c4a22; stroke: var(--anchor); stroke-width: 3; }
 .hex.clickable.dest { fill: #2b5c3c; stroke: var(--dest); stroke-width: 3; }
@@ -45,6 +45,7 @@ footer a:hover { text-decoration: underline; }
 .hex.arc.clickable.anchor { fill: #ff6a3d; stroke: #fff; }
 @keyframes arc-pulse { from { fill: #c93a22; } to { fill: #ff6a3d; } }
 .arc-outline { fill: none; stroke: #ffd2c2; stroke-width: 4; }
+.blood { fill: #9c0f16; opacity: 0.8; pointer-events: none; }
 .arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 .arrow-head { fill: #fff; }
 .hex.planned { fill: #2f6b45; stroke: var(--dest); stroke-width: 3; }

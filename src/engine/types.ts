@@ -132,8 +132,8 @@ export type GameEvent =
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[] }
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number }
-  | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number }
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean }
+  | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; at: Hex }
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean; at: Hex }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }

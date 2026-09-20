@@ -196,14 +196,14 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (needed && opp.guard === needed) {
       const dmg = Math.floor(atk.card.damage * state.config.blockMultiplier);
       opp.health -= dmg;
-      events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg });
+      events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, at: opp.hex });
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
       const crit = mvs.intoStrike;
       const damage = crit ? Math.round(atk.card.damage * state.config.critMultiplier) : atk.card.damage;
       opp.health -= damage;
       landedClean = true;
-      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing });
+      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing, at: opp.hex });
       if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
