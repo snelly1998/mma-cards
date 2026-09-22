@@ -214,6 +214,9 @@ footer a:hover { text-decoration: underline; }
   /* The card dock stays in the layout; collapsing it hands the space back to the board. */
   .title-row h1, .title-row .subtitle { display: none; }
   .title-row button { white-space: nowrap; }
+  /* Clock, phase and five buttons don't fit one phone-width row: let the buttons wrap. */
+  .title-row { flex-wrap: wrap; gap: 6px; row-gap: 4px; }
+  .title-row .spacer { flex-basis: 0; }
   .hand-toggle { display: inline-block; }
   /* Builder text gets its own full-width line so it never truncates; buttons sit below it. */
   .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; }
@@ -279,8 +282,8 @@ footer a:hover { text-decoration: underline; }
 }
 
 /* Per-area health (head / body / legs) and round debuffs */
-.areas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; font-size: 10px; }
-.area { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px; }
+.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; font-size: 10px; }
+.area { display: grid; grid-template-columns: auto minmax(8px, 1fr) auto; align-items: center; gap: 3px; min-width: 0; }
 .area-label { text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
 .area .bar-track { height: 5px; }
 .area-fill { background: #a78bfa; }
@@ -292,3 +295,21 @@ footer a:hover { text-decoration: underline; }
 .phase-badge.clinch { background: #1f3a4a; color: #7dd3fc; }
 .difficulties.rounds { margin-bottom: 12px; }
 .card.standup { border-color: #f87171; }
+
+/* Round clock */
+.fight-clock { font-variant-numeric: tabular-nums; font-weight: bold; font-size: 15px; white-space: nowrap; padding: 2px 8px; border-radius: 4px; background: #0f1114; border: 1px solid var(--border); }
+.fight-clock .muted { font-weight: normal; font-size: 12px; }
+.fight-clock.low { color: #f87171; border-color: #7f1d1d; }
+
+/* Stats sheet */
+.stats-tabs { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.stats-tabs button.selected { background: var(--p0); color: #fff; border-color: var(--p0); }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stats-table th, .stats-table td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+.stats-table th:first-child, .stats-table td:first-child { text-align: left; color: var(--muted); }
+.stats-table th.f0 { color: var(--p0); }
+.stats-table th.f1 { color: var(--p1); }
+.stats-table tr.sub td:first-child { padding-left: 22px; font-size: 12px; }
+.stats-table td.lead { font-weight: bold; color: var(--text, #fff); }
+.stats-table tr.health-row td { border-bottom: none; padding-top: 10px; }
+@media (max-width: 380px) { .areas { gap: 4px; font-size: 9px; } .area-label { letter-spacing: 0; } .area .bar-track { display: none; } .area.broken .bar-num { color: #f87171; } }

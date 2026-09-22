@@ -8,7 +8,10 @@ import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
 import { hostGame, joinGame } from "../net/peerMatch";
-import { Board } from "./Board";
+import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
+import { StatsModal } from "./StatsModal";
+import { ROUND_SECONDS, formatClock, secondsPerTurn } from "./stats";
+import { isMuted, playBell, playClapper, playTurn, setMuted } from "./sound";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
@@ -308,6 +311,22 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
   const [unread, setUnread] = useState(0);
   const [tut, setTut] = useState<TutorialState>(TUTORIAL_START);
   const [coachDone, setCoachDone] = useState(false);
+  /** The stats sheet: opened from the header, or automatically between rounds (with a title). */
+  const [statsSheet, setStatsSheet] = useState<{ round: number; title?: string } | null>(null);
+  const [muted, setMutedState] = useState(isMuted);
+  /** The round just ended: the clock sits at 0:00 (and the round number on the old round) until the sheet closes. */
+  const [roundBreak, setRoundBreak] = useState(false);
+  const clock = useFightClock(state, roundBreak);
+  const timers = useRef<number[]>([]);
+  const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  // Opening bell. The fight screen always opens from a click, so the browser lets audio start.
+  const rang = useRef(false);
+  useEffect(() => {
+    if (rang.current) return; // StrictMode runs effects twice in dev
+    rang.current = true;
+    playBell(1);
+  }, []);
   const lesson = tutorial && !coachDone ? lessonFor(tutorial, tut) : undefined;
   /** All lessons played and the player hasn't dismissed the wrap-up yet. */
   const tutorialOver = tutorial && !coachDone && !lesson;
@@ -324,6 +343,8 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
           setLastEvents([]);
           setWaiting(false);
           setOpponentReady(false);
+          setRoundBreak(false);
+          playBell(1);
           break;
         case "disconnected":
           setDisconnected(ev.reason);
@@ -375,8 +396,10 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
     setWaiting(true);
     const before = state.log.length;
     const next = await match.submit(state, commit);
-    setLastEvents(next.log.slice(before));
+    const events = next.log.slice(before);
+    setLastEvents(events);
     setState(next);
+    afterTurnSounds(next, events);
     setBuilder(EMPTY_BUILDER);
     setWaiting(false);
     setOpponentReady(false);
@@ -393,6 +416,32 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
     setTut({ turn: tut.turn + 1, mode: "brief", page: 0 });
   }
 
+  /** Impacts in time with the replay; then the bell at a round's end (and the stats sheet), or the clapper before the last turn. */
+  function afterTurnSounds(next: GameState, events: GameEvent[]) {
+    const end = playTurn(events, MOVE_MS, ATTACK_GAP_MS);
+    const tpr = next.config.turnsPerRound;
+    const roundEnded = events.some((e) => e.type === "roundStart");
+    if (next.winner !== null) {
+      playBell(3, end + 250);
+    } else if (roundEnded) {
+      setRoundBreak(true);
+      playBell(3, end + 250);
+      const finished = roundOf(next.config, next.turn) - 1;
+      later(end + 1600, () => setStatsSheet({ round: finished, title: `End of round ${finished}` }));
+    } else if (next.turn % tpr === tpr - 1) {
+      playClapper(end + 300); // ten seconds left: the last turn of the round is next
+    }
+  }
+
+  function closeStats() {
+    // Closing the between-rounds sheet starts the next round.
+    if (statsSheet?.title && roundBreak) {
+      setRoundBreak(false);
+      playBell(1);
+    }
+    setStatsSheet(null);
+  }
+
   async function onNewGame() {
     setWaiting(true);
     const next = await match.restart();
@@ -400,6 +449,9 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
     setBuilder(EMPTY_BUILDER);
     setLastEvents([]);
     setTut(TUTORIAL_START);
+    setRoundBreak(false);
+    setStatsSheet(null);
+    playBell(1);
     setCoachDone(false);
     setWaiting(false);
     setOpponentReady(false);
@@ -421,17 +473,30 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
       <header>
         <div className="title-row">
           <h1>King of the Hexagon</h1>
-          <span className="muted turn" title={`Turn ${state.turn + 1} of ${totalTurns(cfg)}`}>
-            R{Math.min(roundOf(cfg, state.turn), cfg.rounds)}/{cfg.rounds} · T{turnInRound}/{cfg.turnsPerRound}
+          <span className={`fight-clock ${clock.seconds <= 30 && !gameOver ? "low" : ""}`} title={`Turn ${turnInRound} of ${cfg.turnsPerRound} this round · turn ${state.turn + 1} of ${totalTurns(cfg)} · each turn is ${secondsPerTurn(state)}s`}>
+            <span className="muted">R{clock.round}/{cfg.rounds}</span> {formatClock(clock.seconds)}
           </span>
           <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
           <span className="spacer" />
+          <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
           <button className="small" onClick={() => setShowRules(true)}>Rules</button>
+          <button
+            className="small"
+            aria-label={muted ? "Unmute sound" : "Mute sound"}
+            title={muted ? "Sound off" : "Sound on"}
+            onClick={() => {
+              setMuted(!muted);
+              setMutedState(!muted);
+            }}
+          >
+            {muted ? "🔇" : "🔊"}
+          </button>
           <button className="small" onClick={onNewGame}>New fight</button>
           <button className="small" onClick={onQuit}>Opponent</button>
         </div>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
+        {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
         <div className="status">
           {[me, cpu].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
@@ -623,6 +688,43 @@ function Chat({ lines, open, unread, onToggle, onSend }: { lines: { from: "me" |
       )}
     </div>
   );
+}
+
+/**
+ * The round clock: each turn is an equal slice of a 5:00 round. After a turn resolves it counts down to the new time
+ * over about a second; at a round break it runs down to 0:00 and holds there.
+ */
+function useFightClock(state: GameState, roundBreak: boolean): { round: number; seconds: number } {
+  const cfg = state.config;
+  const tpr = cfg.turnsPerRound;
+  const per = secondsPerTurn(state);
+  // Stopped on the last turn of a round (a finish on the bell) the clock reads 0:00, not the next round's 5:00.
+  const endedOnBell = roundBreak || (state.winner !== null && state.turn % tpr === 0 && state.turn > 0);
+  const target = endedOnBell ? 0 : ROUND_SECONDS - (state.turn % tpr) * per;
+  const round = endedOnBell ? roundOf(cfg, state.turn - 1) : Math.min(roundOf(cfg, state.turn), cfg.rounds);
+  const [shown, setShown] = useState(target);
+  const shownRef = useRef(target);
+  useEffect(() => {
+    const from = shownRef.current;
+    // A new round (or a new fight) jumps straight up; time running out is animated.
+    if (target >= from) {
+      shownRef.current = target;
+      setShown(target);
+      return;
+    }
+    const start = performance.now();
+    const DURATION = 1000;
+    let raf = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / DURATION);
+      shownRef.current = from + (target - from) * t;
+      setShown(shownRef.current);
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return { round, seconds: shown };
 }
 
 function isMobile(): boolean {

@@ -77,8 +77,8 @@ const GUARD_SHORT: Record<GuardKind, string> = {
 };
 
 /** Timing of the turn replay: tokens slide first, then attacks play one after another. */
-const MOVE_MS = 380;
-const ATTACK_GAP_MS = 600;
+export const MOVE_MS = 380;
+export const ATTACK_GAP_MS = 600;
 
 interface AttackFx {
   fighter: FighterId;

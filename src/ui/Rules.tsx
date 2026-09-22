@@ -97,7 +97,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           </ul>
 
           <h3 id="rules-rounds">Rounds</h3>
-          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard; each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
+          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>5:00</strong> clock, so every turn is {300 / cfg.turnsPerRound} seconds; the clapper sounds when the last turn of a round is next (the final {300 / cfg.turnsPerRound} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard; each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
 
           <h3 id="rules-areas">Body areas and knockdowns</h3>
           <p>Alongside overall health, each fighter has <strong>head</strong>, <strong>body</strong> and <strong>legs</strong> health ({cfg.areaHealth} each). Head, body and leg strikes damage the matching area as well as health — blocked damage counts too; Ground and Pound goes to the head; takedowns, clinch entries, trips and submissions hit no area.</p>
