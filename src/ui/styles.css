@@ -277,3 +277,18 @@ footer a:hover { text-decoration: underline; }
   }
   .coach.act { position: static; flex-basis: 100%; padding: 6px 10px; box-shadow: none; }
 }
+
+/* Per-area health (head / body / legs) and round debuffs */
+.areas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; font-size: 10px; }
+.area { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px; }
+.area-label { text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+.area .bar-track { height: 5px; }
+.area-fill { background: #a78bfa; }
+.area.broken .area-fill { background: #f87171; }
+.area.broken .area-label { color: #f87171; }
+.conditions { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.cond { font-size: 10px; font-weight: bold; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 3px; background: #4a1f1f; color: #fca5a5; }
+.cond.down { background: #7f1d1d; color: #fff; }
+.phase-badge.clinch { background: #1f3a4a; color: #7dd3fc; }
+.difficulties.rounds { margin-bottom: 12px; }
+.card.standup { border-color: #f87171; }

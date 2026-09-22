@@ -1,13 +1,13 @@
 // The tutorial fight: a scripted lesson per turn, with coaching pages before and after the player commits.
 
-import { attackArc, attackOrigin, getCard, hexDistance, hexEquals, isRest, naturalSweeps } from "../engine";
+import { attackArc, attackOrigin, getCard, hexDistance, hexEquals, isCardMove, isRest, naturalSweeps } from "../engine";
 import type { AttackCard, CardKind, Commit, GameState, Hex, MovementCard } from "../engine";
 import { clickableHexes, strikeOrigin } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
 /** What the lesson wants the player to click next: cards to tap, or hexes to pick. */
 export interface Highlight {
-  cards: { kind: CardKind | "rest"; index: number }[];
+  cards: { kind: CardKind | "rest" | "standUp"; index: number }[];
   hexes: Hex[];
 }
 
@@ -56,7 +56,7 @@ export interface Lesson {
 }
 
 function moveCard(state: GameState, commit: Extract<Commit, { type: "attack" }>): MovementCard | null {
-  if (!commit.move || isRest(commit.move)) return null;
+  if (!commit.move || !isCardMove(commit.move)) return null;
   return getCard(state.fighters[0].hand.movement[commit.move.cardIndex]) as MovementCard;
 }
 
@@ -73,7 +73,7 @@ function reachesCoach(state: GameState, commit: Extract<Commit, { type: "attack"
   return arc.some((h) => hexEquals(h, state.fighters[1].hex));
 }
 
-export const LESSONS: Lesson[] = [
+const STRIKING_LESSONS: Lesson[] = [
   {
     turn: 0,
     title: "1 · Close the distance, then punch",
@@ -161,6 +161,178 @@ export const LESSONS: Lesson[] = [
   },
 ];
 
+/** Lesson ids of a movement card / defense card in a commit, for the ground and clinch checks. */
+function moveDefendIds(state: GameState, commit: Commit): { move: string; defense: string } | null {
+  if (commit.type !== "moveDefend") return null;
+  const move = isRest(commit.move) ? "rest" : isCardMove(commit.move) ? getCard(state.fighters[0].hand.movement[commit.move.cardIndex]).id : "standUp";
+  return { move, defense: getCard(state.fighters[0].hand.defense[commit.defenseIndex]).id };
+}
+
+function attackId(state: GameState, commit: Commit): string | null {
+  return commit.type === "attack" ? getCard(state.fighters[0].hand.attack[commit.cardIndex]).id : null;
+}
+
+/** Highlight for a movement card + guard lesson (movement may be "rest"). */
+function moveDefendHighlight(state: GameState, b: BuilderState, move: string, defense: string): Highlight {
+  if (!b.moves.length) return move === "rest" ? REST : handCard(state, "movement", move);
+  if (b.defenseIndex === null) return handCard(state, "defense", defense);
+  return NOTHING;
+}
+
+/** Highlight for a solo locked-together attack (clinch / ground / point-blank): the card, then Coach's hex. */
+function soloAttackHighlight(state: GameState, b: BuilderState, id: string): Highlight {
+  if (!b.attack) return handCard(state, "attack", id);
+  if (!b.attack.anchor) {
+    const { hexes: live } = clickableHexes(state, 0, b);
+    return hexes(live, anchorsOnCoach(state, b, live));
+  }
+  return NOTHING;
+}
+
+const GROUND_LESSONS: Lesson[] = [
+  {
+    turn: 0,
+    title: "1 · Pass to mount",
+    brief: [
+      "You took Coach down and you're on TOP — but he's got you in his guard. On the ground nobody moves hexes: you're locked together, so every ground attack reaches.",
+      "From top, Pass climbs past his legs into MOUNT. In mount your Ground and Pound crits, and he can't attempt a submission from underneath you. Pass costs 1 stamina.",
+      "Coach is fishing for a submission this turn. A movement and a guard go together, so you can Pass while holding Sub Block — and if he goes for the sub, you parry it.",
+      "Do it now:\n\n1. Tap Pass (in the movement row).\n2. Tap Sub Block.\n3. Commit.",
+    ],
+    task: "Play Pass + Sub Block.",
+    check: (state, commit) => {
+      const ids = moveDefendIds(state, commit);
+      return ids?.move === "pass" && ids.defense === "sub_block";
+    },
+    hint: "This lesson wants Pass + Sub Block: tap Pass in the movement row, then Sub Block.",
+    debrief: [
+      "Parried! His Submission ran into the Sub Block you played that same turn: no drain on you, and he eats the counter.",
+      "And your Pass went through — you're in MOUNT (see the badge: GROUND · mount). From here your Ground and Pound crits, and the Submission cards in his hand are dead.",
+    ],
+    highlight: (state, b) => moveDefendHighlight(state, b, "pass", "sub_block"),
+  },
+  {
+    turn: 1,
+    title: "2 · Ground and pound from mount",
+    brief: [
+      "Mount is where fights end. Ground and Pound normally does 4; from mount every clean one is a CRIT for 6.",
+      "Ground and Pound also lands on his HEAD area (the small bars under his health). Take an area to 0 and it breaks for the rest of the round — a broken head means he's rocked, and every punch on him crits.",
+      "Ground attacks are thrown on their own — no movement with them. Do it now:\n\n1. Tap Ground and Pound.\n2. Tap Coach's hex (your only target — you're locked together).\n3. Commit.",
+    ],
+    task: "Throw Ground and Pound at Coach.",
+    check: (state, commit) => attackId(state, commit) === "gnp",
+    hint: "This lesson wants Ground and Pound: tap it, then tap Coach's hex.",
+    debrief: [
+      "CRIT from mount — watch his health and his head bar drop.",
+      "He spent the turn on a Pass. From under mount a Pass doesn't reverse you — it ESCAPES back to guard. You're still on top, just not mounted any more.\n\n(If you're ever the one mounted: Pass once to get back to guard, then Pass again from guard to reverse and take top.)",
+    ],
+    highlight: (state, b) => soloAttackHighlight(state, b, "gnp"),
+  },
+  {
+    turn: 2,
+    title: "3 · Hold him down",
+    brief: [
+      "Either fighter can play Getup to go back to standing (1 stamina). Coach has had enough of the bottom and is about to stand up.",
+      "Block Getup is the answer. Played the turn he tries it, it stops the getup AND drains him 2 stamina. Already up from an earlier turn, it just stops it once and drops.",
+      "Do it now:\n\n1. Tap Rest.\n2. Tap Block Getup.\n3. Commit.",
+    ],
+    task: "Play Rest + Block Getup.",
+    check: (state, commit) => {
+      const ids = moveDefendIds(state, commit);
+      return ids?.move === "rest" && ids.defense === "block_getup";
+    },
+    hint: "This lesson wants Rest + Block Getup: tap Rest in the movement row, then Block Getup.",
+    debrief: [
+      "Held down, and drained. Stamina is everything on the ground: a clean Submission that leaves someone at 0 stamina makes them tap.",
+      "That's the ground game: pass to mount, pound, and deny the getup. Stuck underneath yourself? Pass reverses from guard, escapes from mount, and Getup takes you back to your feet. Rules are always in the Rules button.",
+    ],
+    highlight: (state, b) => moveDefendHighlight(state, b, "rest", "block_getup"),
+  },
+];
+
+const CLINCH_LESSONS: Lesson[] = [
+  {
+    turn: 0,
+    title: "1 · Tie him up",
+    brief: [
+      "Coach is right in front of you, loading up a Cross. Instead of trading, you're going to grab him with the Clinch card.",
+      "Clinch is a speed-8 straight: faster than his Cross (7), so it lands first and stuns it. Land it clean and you're into the CLINCH as the dominant fighter, driving him straight back until he's pinned against the cage. Only Sprawl stops it.",
+      "Do it now:\n\n1. Tap Clinch.\n2. Tap Coach's hex.\n3. Commit.",
+    ],
+    task: "Throw the Clinch at Coach.",
+    check: (state, commit) => commit.type === "attack" && attackId(state, commit) === "clinch" && reachesCoach(state, commit),
+    hint: "This lesson wants the Clinch, aimed at the hex Coach is on.",
+    debrief: [
+      "His Cross never landed — your Clinch was faster and stunned it.",
+      "You drove him back onto the cage. In the clinch nobody moves hexes (you're locked together), both of you get fresh clinch hands, and the DOMINANT fighter's strikes crit because the other one is pinned against the cage.",
+    ],
+    highlight: (state, b) => soloAttackHighlight(state, b, "clinch"),
+  },
+  {
+    turn: 1,
+    title: "2 · Strike on the cage",
+    brief: [
+      "Every clinch strike you throw as the dominant fighter crits while he's against the cage. Coach knows it, and he's covering his head with Defend Head.",
+      "So go to the body. The Knee targets the body, where his guard isn't.\n\nThe clinch strikes: Dirty Boxing and Elbow (head), Knee (body), Foot Stomp (legs — tiny, but free and fast), and Trip (takes it to the ground).",
+      "Do it now:\n\n1. Tap Knee.\n2. Tap Coach's hex.\n3. Commit.",
+    ],
+    task: "Throw a Knee at Coach.",
+    check: (state, commit) => attackId(state, commit) === "knee",
+    hint: "This lesson wants the Knee: tap it, then tap Coach's hex.",
+    debrief: [
+      "Knee lands — CRIT, pinned against the cage. 6 damage to his health and his body area.",
+      "Clinch guards work like standing ones — Defend Head, Defend Body, Defend Trip — timed is a parry, already up is a block. It's the same read-the-guard game, except every strike always reaches.",
+    ],
+    highlight: (state, b) => soloAttackHighlight(state, b, "knee"),
+  },
+  {
+    turn: 2,
+    title: "3 · Stop the pass",
+    brief: [
+      "The fighter on the cage wants out. Clinch Pass lets him turn you: dominance swaps, and so do your hexes, so YOU end up with your back on the cage.",
+      "Defend Pass is the dominant fighter's answer. Played the turn he tries it, it stops the pass and drains him 2 stamina.",
+      "Do it now:\n\n1. Tap Rest.\n2. Tap Defend Pass.\n3. Commit.",
+    ],
+    task: "Play Rest + Defend Pass.",
+    check: (state, commit) => {
+      const ids = moveDefendIds(state, commit);
+      return ids?.move === "rest" && ids.defense === "defend_pass";
+    },
+    hint: "This lesson wants Rest + Defend Pass: tap Rest in the movement row, then Defend Pass.",
+    debrief: [
+      "Pass stopped, he's drained, and you're still dominant.",
+      "If you're ever the one pinned: Clinch Pass turns them, and Break Away takes you both back to standing. Nothing blocks a break — but a break and a pass in the same turn cancel each other out.",
+    ],
+    highlight: (state, b) => moveDefendHighlight(state, b, "rest", "defend_pass"),
+  },
+  {
+    turn: 3,
+    title: "4 · Trip",
+    brief: [
+      "Time to decide where this goes. The Trip takes the fight to the ground with you on top; only Defend Trip stops it.",
+      "Coach is guarding his body — not the trip. Do it now:\n\n1. Tap Trip.\n2. Tap Coach's hex.\n3. Commit.",
+    ],
+    task: "Trip Coach.",
+    check: (state, commit) => attackId(state, commit) === "trip",
+    hint: "This lesson wants the Trip: tap it, then tap Coach's hex.",
+    debrief: [
+      "Tripped — the fight goes to the ground with you on top, and new ground hands are dealt. (The Ground tutorial picks up from exactly here.)",
+      "That's the clinch: tie up, strike on the cage, deny the pass, and choose where the fight goes next. Rules are always in the Rules button.",
+    ],
+    highlight: (state, b) => soloAttackHighlight(state, b, "trip"),
+  },
+];
+
+export type TutorialKind = "striking" | "ground" | "clinch";
+
+export const TUTORIALS: Record<TutorialKind, { title: string; blurb: string; lessons: Lesson[] }> = {
+  striking: { title: "Striking", blurb: "Step in and jab, circle and strike, parry a punch.", lessons: STRIKING_LESSONS },
+  clinch: { title: "Clinch", blurb: "Tie up, strike on the cage, stop the pass, trip.", lessons: CLINCH_LESSONS },
+  ground: { title: "Ground", blurb: "Pass to mount, ground and pound, hold them down.", lessons: GROUND_LESSONS },
+};
+
+export const TUTORIAL_KINDS = Object.keys(TUTORIALS) as TutorialKind[];
+
 export interface TutorialState {
   /** Which lesson we're on (its turn number). */
   turn: number;
@@ -170,18 +342,19 @@ export interface TutorialState {
 
 export const TUTORIAL_START: TutorialState = { turn: 0, mode: "brief", page: 0 };
 
-export function lessonFor(t: TutorialState): Lesson | undefined {
-  return LESSONS.find((l) => l.turn === t.turn);
+export function lessonFor(kind: TutorialKind, t: TutorialState): Lesson | undefined {
+  return TUTORIALS[kind].lessons.find((l) => l.turn === t.turn);
 }
 
 /** True when the player may commit: outside a lesson anything goes, inside it must match. */
-export function commitAllowed(state: GameState, t: TutorialState, commit: Commit | null): boolean {
-  const lesson = lessonFor(t);
+export function commitAllowed(state: GameState, kind: TutorialKind, t: TutorialState, commit: Commit | null): boolean {
+  const lesson = lessonFor(kind, t);
   if (!lesson || !commit) return true;
   return lesson.check(state, commit);
 }
 
 interface Props {
+  kind: TutorialKind;
   lesson: Lesson;
   tut: TutorialState;
   /** Set while the player is building a commit the lesson didn't ask for. */
@@ -193,7 +366,7 @@ interface Props {
   onSkip: () => void;
 }
 
-export function Coach({ lesson, tut, offTask, onBack, onNext, onReread, onSkip }: Props) {
+export function Coach({ kind, lesson, tut, offTask, onBack, onNext, onReread, onSkip }: Props) {
   if (tut.mode === "act") {
     return (
       <div className="coach act">
@@ -207,7 +380,8 @@ export function Coach({ lesson, tut, offTask, onBack, onNext, onReread, onSkip }
   }
   const pages = tut.mode === "brief" ? lesson.brief : lesson.debrief;
   const last = tut.page >= pages.length - 1;
-  const lastLesson = lesson.turn === LESSONS[LESSONS.length - 1].turn;
+  const lessons = TUTORIALS[kind].lessons;
+  const lastLesson = lesson.turn === lessons[lessons.length - 1].turn;
   return (
     <div className="coach">
       <div className="coach-head">

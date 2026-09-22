@@ -7,6 +7,19 @@ const standing = ATTACKS.filter((a) => a.phase === "standing");
 const straights = list(standing.filter((a) => a.width === 1).map((a) => a.name));
 const reachy = list(standing.filter((a) => (a.range ?? 1) > 1).map((a) => `${a.name} reaches ${a.range}`));
 const pushers = standing.filter((a) => a.knockback);
+const punches = list(standing.filter((a) => a.strike === "punch").map((a) => a.name));
+const kicks = list(standing.filter((a) => a.strike === "kick").map((a) => a.name));
+const clinchCard = ATTACKS.find((a) => a.id === "clinch")!;
+const clinchAttacks = ATTACKS.filter((a) => a.phase === "clinch");
+const card = (id: string) => [...ATTACKS, ...DEFENSES, ...MOVEMENTS].find((c) => c.id === id)!;
+const names = (phase: string, kind: "defense" | "movement") =>
+  list((kind === "defense" ? DEFENSES : MOVEMENTS).filter((c) => c.phase === phase).map((c) => c.name));
+const critPct = Math.round((cfg.critMultiplier - 1) * 100);
+
+const SECTIONS: [string, string][] = [
+  ["turn", "The turn"], ["range", "Range & arcs"], ["order", "Resolution"], ["guards", "Guards"], ["crits", "Crits"],
+  ["rounds", "Rounds"], ["areas", "Body & knockdowns"], ["clinch", "Clinch"], ["ground", "Ground"], ["stalemates", "Stalemates"], ["winning", "Winning"],
+];
 
 export function Rules({ onClose }: { onClose: () => void }) {
   return (
@@ -17,74 +30,117 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <button className="small" onClick={onClose}>Close</button>
         </div>
         <div className="modal-body">
-          <h3>The turn</h3>
-          <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
+          <p className="muted">
+            {SECTIONS.map(([id, title], i) => (
+              <span key={id}>
+                {i > 0 && " · "}
+                <a href={`#rules-${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`rules-${id}`)?.scrollIntoView({ behavior: "smooth" }); }}>{title}</a>
+              </span>
+            ))}
+          </p>
+
+          <h3 id="rules-turn">The turn</h3>
+          <p>Both fighters secretly commit, then everything resolves at once. The fight moves between three phases — <strong>standing</strong>, the <strong>clinch</strong> and the <strong>ground</strong> — each with its own deck; on a phase change both fighters discard their hands and draw fresh ones for the new phase. Each turn you pick <strong>one</strong> of:</p>
           <ul>
-            <li><strong>Attack</strong> — one attack card; your guard drops. Standing, you may add <strong>one movement slot</strong> to it: a <strong>straight</strong> ({straights}) goes with any movement or Rest; a <strong>hook or sweep</strong> only with a <strong>Circle</strong> — you swing as you come around. The move happens first and you throw from where you land, so pick the move, then aim from your destination. On the ground, attacks are always thrown on their own.</li>
+            <li><strong>Attack</strong> — one attack card; your guard drops. Standing, you may add <strong>one movement slot</strong> to it: a <strong>straight</strong> ({straights}) goes with any movement or Rest; a <strong>hook or sweep</strong> only with a <strong>Circle</strong> — you swing as you come around. The move happens first and you throw from where you land. In the clinch and on the ground, attacks are always thrown on their own.</li>
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>
-          <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn.</p>
+          <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn (unless <em>winded</em>).</p>
           <p>Standing movement cards: <strong>Step</strong> (any adjacent hex), <strong>Circle</strong> (an adjacent hex at the same distance from the opponent), <strong>Lunge</strong> (two hexes in a straight line). You can't move onto the opponent's hex or off the board; the outer ring is the cage.</p>
-
           <p>Hover a card (on a phone, press and hold it, or tap its <strong>i</strong>) to see every number on it.</p>
 
-          <h3>Range and arcs</h3>
-          <p>Attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>
+          <h3 id="rules-range">Range and arcs</h3>
+          <p>Standing attacks only reach the six hexes touching you. Play an attack on the hex you're aiming at; the card's shape decides how many neighbouring hexes it also covers:</p>
           <ul>
             <li><strong>Straight</strong> — the one hex you picked.</li>
             <li><strong>Hook</strong> — starts at that hex and sweeps one more hex across your front.</li>
             <li><strong>Sweep</strong> — starts at that hex and sweeps two more hexes across your front.</li>
           </ul>
-          <p>Which way a hook or sweep travels depends on where you throw it from: aimed to your <strong>right</strong> (facing the opponent) it swings counter-clockwise; from your <strong>left</strong>, clockwise. Aimed straight at them, you pick. The board draws an <strong>arrow</strong> showing where the strike travels, and that direction matters:</p>
-          <ul>
-            <li><strong>Caught in the sweep</strong> — if you move <em>against</em> the arrow through any hex of the arc, the strike hits you even if you end up outside it. Moving <em>with</em> the arrow and out of the arc escapes.</li>
-            <li><strong>Crit (+{Math.round((cfg.critMultiplier - 1) * 100)}%)</strong> — a clean hit on someone who moved <em>into</em> the strike does extra damage: stepping toward a straight, jab or uppercut, or moving against a sweep's arrow. Blocks and parries never crit.</li>
-          </ul>
+          <p>Which way a hook or sweep travels depends on where you throw it from: aimed to your <strong>right</strong> (facing the opponent) it swings counter-clockwise; from your <strong>left</strong>, clockwise. Aimed straight at them, you pick. The board draws an <strong>arrow</strong> showing where the strike travels. If you move <em>against</em> the arrow through any hex of the arc, the strike catches you even if you end up outside it; moving <em>with</em> the arrow and out of the arc escapes.</p>
           <p>Most attacks reach one hex. A few have longer <strong>reach</strong> ({reachy}): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
           {pushers.length > 0 && (
             <p>
               <strong>Knockback</strong> — a clean {list(pushers.map((a) => a.name))} shoves them straight back a hex, but <em>only</em> when you're
-              already touching. Thrown at reach it just hits: you can't open up distance that's already there. The cage stops the shove, and a
-              fighter shoved before their own slower strike resolves ends up throwing it from further away.
+              already touching. Thrown at reach it just hits. The cage stops the shove, and a fighter shoved before their own slower strike
+              resolves ends up throwing it from further away.
             </p>
           )}
-          <p>If the opponent isn't in the arc after all movement resolves (and wasn't caught passing through it), you <strong>whiff</strong> and lose the card's whiff stamina.</p>
+          <p>If the opponent isn't in the arc after all movement resolves (and wasn't caught passing through it), you <strong>whiff</strong> and lose the card's whiff stamina. In the clinch and on the ground you're locked together, so attacks always reach.</p>
 
-          <h3>Order of resolution</h3>
+          <h3 id="rules-order">Order of resolution</h3>
           <ol>
-            <li>First movement slot, both fighters at once — including a movement paired with an attack. If both aim for the same hex, both stop.</li>
+            <li>First movement slot, both fighters at once — including a movement paired with an attack, and a Stand Up. If both aim for the same hex, both stop.</li>
             <li>Second movement slot.</li>
-            <li>Attacks, fastest first. Arc check → guard check → damage. Every attack except the Jab <em>stuns</em>: a clean hit cancels the opponent's slower attack that turn, so a landed Cross (speed 7) stops an Overhand (speed 4) but not a Jab (speed 9).</li>
-            <li>Submission drains, takedowns, getups and passes take effect.</li>
-            <li>Stamina regen (+{cfg.staminaRegen}), redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement.</li>
+            <li>Attacks, fastest first. Arc check → guard check → damage. Every attack except the Jab and Foot Stomp <em>stuns</em>: a clean hit cancels the opponent's slower attack that turn, so a landed Cross (speed 7) stops an Overhand (speed 4) but not a Jab (speed 9). A knockdown also cancels the downed fighter's slower attack.</li>
+            <li>Submission drains, knockdown follow-ups, takedowns / clinches / trips, then getups, passes and breaks take effect.</li>
+            <li>Stamina regen (+{cfg.staminaRegen}), redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement. At the end of a round, the round break happens here.</li>
           </ol>
 
-          <h3>Guards</h3>
+          <h3 id="rules-guards">Guards</h3>
           <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard (the same goes for movement cards).</p>
           <ul>
             <li><strong>Block</strong> — the matching guard was already up: half damage, no stun, guard drops.</li>
             <li><strong>Parry</strong> — you played the matching guard <em>this turn</em>: no damage, the attacker takes the card's counter and a whiff penalty, and your guard stays up.</li>
+            <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
           </ul>
-          <p>Standing guards: {DEFENSES.filter((d) => d.phase === "standing").map((d) => d.name).join(", ")}. Ground guards: {DEFENSES.filter((d) => d.phase === "ground").map((d) => d.name).join(", ")}.</p>
+          <p>Standing guards: {names("standing", "defense")}. Clinch guards: {names("clinch", "defense")}. Ground guards: {names("ground", "defense")}.</p>
 
-          <h3>Standing → ground</h3>
-          <p>A landed <strong>Takedown</strong> puts the fight on the ground with the attacker on <strong>top</strong>. Takedowns are the fastest attack in the game and cancel the opponent's strike that turn. <strong>Sprawl</strong> is the guard that stops them; otherwise dodge by not being on that hex. On a phase change both fighters discard their hands and draw new ones from their ground (or standing) decks.</p>
-
-          <h3>On the ground</h3>
+          <h3 id="rules-crits">Crits</h3>
+          <p>A crit does +{critPct}% damage. Blocks and parries never crit. A clean hit crits when:</p>
           <ul>
-            <li><strong>Ground and Pound</strong> — top fighter only.</li>
-            <li><strong>Submission</strong> — either fighter. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap and the fight is over. Running empty on the ground is how you lose.</li>
-            <li><strong>Pass</strong> — bottom fighter only; reverses top and bottom unless the opponent holds Block Pass.</li>
-            <li><strong>Getup</strong> — either fighter; back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
+            <li>the victim moved <em>into</em> the strike — stepped toward a straight, or moved against a sweep's arrow;</li>
+            <li>the victim is showing <strong>Head Movement</strong> and it isn't a head strike;</li>
+            <li>the victim is <strong>rocked</strong> and it's a punch ({punches}, Dirty Boxing, Ground and Pound);</li>
+            <li>it's <strong>Ground and Pound</strong> from <strong>mount</strong>;</li>
+            <li>it's a <strong>clinch strike by the dominant fighter</strong> on a fighter pinned against the cage.</li>
           </ul>
-          <p>Ground attacks always reach — you're locked together. Movement cards on the ground: {MOVEMENTS.filter((m) => m.phase === "ground").map((m) => m.name).join(", ")}, plus Rest.</p>
 
-          <h3>Stalemates</h3>
-          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns landing, both Subs landing clean, or a getup against a pass.</p>
+          <h3 id="rules-rounds">Rounds</h3>
+          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard; each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
 
-          <h3>Winning</h3>
-          <p>Knock the opponent's health to 0, submit them, or have more health after {cfg.maxTurns} turns. You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked (Glass Joe 20, Standard 30, Underdog 40).</p>
+          <h3 id="rules-areas">Body areas and knockdowns</h3>
+          <p>Alongside overall health, each fighter has <strong>head</strong>, <strong>body</strong> and <strong>legs</strong> health ({cfg.areaHealth} each). Head, body and leg strikes damage the matching area as well as health — blocked damage counts too; Ground and Pound goes to the head; takedowns, clinch entries, trips and submissions hit no area.</p>
+          <p>When an area hits <strong>0</strong> it breaks: it resets to {cfg.areaKnockdownReset}, and the fighter carries a debuff for the rest of the round:</p>
+          <ul>
+            <li><strong>Head → Rocked</strong> — every punch that lands on them crits.</li>
+            <li><strong>Body → Winded</strong> — no end-of-turn stamina regen; Rest is the only way to get stamina back.</li>
+            <li><strong>Legs → Hobbled</strong> — their attacks are 1 speed slower, and Lunge is off.</li>
+          </ul>
+          <p>Breaking an area standing or in the clinch is also a <strong>knockdown</strong> (a clinch knockdown breaks the clinch). On the ground there's nowhere to fall: the debuff applies, but no knockdown.</p>
+          <p><strong>While down</strong> you play no attacks or movement cards: you can <strong>Stand Up</strong> (a cardless movement slot, {cfg.standUpStamina} stamina, resolves with movement — before any attack), Rest, and guard. Your opponent may only <strong>punch</strong> you ({punches}) — kicking a downed fighter is illegal ({kicks}), and takedowns and clinches are off. A punch that reaches you while you stay down lands clean through any guard, and the puncher follows you to the ground <strong>in mount</strong>.</p>
+
+          <h3 id="rules-clinch">The clinch</h3>
+          <p>The standing <strong>Clinch</strong> card (speed {clinchCard.speed}, stopped by Sprawl) ties you up: you become <strong>dominant</strong> and drive them straight back until their back is on the <strong>cage</strong>. The pinned fighter always stays on the cage.</p>
+          <ul>
+            {clinchAttacks.map((a) => (
+              <li key={a.id}>
+                <strong>{a.name}</strong> — {a.target === "trip" ? "takes the fight to the ground with you on top; stopped by Defend Trip" : `${a.target}, ${a.damage} damage${a.strike === "punch" ? " (a punch)" : ""}`}
+                {a.id === "foot_stomp" ? " — free, fastest, no whiff: low damage, low risk" : ""}.
+              </li>
+            ))}
+          </ul>
+          <p>Either fighter can throw any clinch attack. They always reach and are thrown on their own. The <strong>dominant fighter's strikes crit</strong> — the pinned fighter is against the cage. Guards: {names("clinch", "defense")} (Defend Pass is dominant only).</p>
+          <ul>
+            <li><strong>Clinch Pass</strong> — pinned fighter only. Turn them: dominance swaps and so do your hexes, so they're now the one on the cage. Stopped by Defend Pass.</li>
+            <li><strong>Break Away</strong> — either fighter: back to standing. Nothing blocks it, but a break and a pass in the same turn is a stalemate.</li>
+          </ul>
+
+          <h3 id="rules-ground">The ground</h3>
+          <p>A landed <strong>Takedown</strong> (the fastest attack; Sprawl stops it) or <strong>Trip</strong> puts the fight on the ground with the attacker on <strong>top</strong>, in guard. Ground attacks always reach.</p>
+          <ul>
+            <li><strong>Ground and Pound</strong> — top fighter only. Crits from mount.</li>
+            <li><strong>Submission</strong> — either fighter, except from the bottom of mount. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
+            <li><strong>Pass</strong> ({card("pass").stamina} stamina) — from <strong>top</strong>: pass to <strong>mount</strong> (you can't pass further from there). From the <strong>bottom</strong> in guard: reverse and come out on top. From under <strong>mount</strong>: escape back to guard (they stay on top). Block Pass stops any of these.</li>
+            <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
+          </ul>
+          <p>Ground movement cards: {names("ground", "movement")}, plus Rest.</p>
+
+          <h3 id="rules-stalemates">Stalemates</h3>
+          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both Subs landing clean, both fighters passing, or a getup / break against a pass. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
+
+          <h3 id="rules-winning">Winning</h3>
+          <p>Knock the opponent's health to 0, submit them, or have more health when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked (Glass Joe 20, Standard 30, Underdog 40).</p>
         </div>
       </div>
     </div>

@@ -43,15 +43,16 @@ sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parri
 
 ## Tutorial
 
-The lessons also highlight what to click next — the card, then the hexes — recomputed from the half-built commit
-(`Lesson.highlight` in `src/ui/Tutorial.tsx`, rendered as `.card.hint` / `.hint-outline`).
+Tutorials come in three kinds (`TutorialKind`: striking / ground / clinch), chosen from the home menu's Tutorials
+picker or `?tutorial=ground|clinch` (any other value opens striking).
 
-`src/match/tutorialMatch.ts` deals both fighters fixed opening hands, starts them three hexes apart, and scripts
-Coach for three turns (step in · straight at the hex you're on · straight at your head), falling back to the
-heuristic bot if a scripted play is ever illegal. `src/ui/Tutorial.tsx` holds the matching lessons: coaching pages
-before the turn, a one-line task while the board is live, and a debrief after it resolves. Each lesson's `check`
-gates the Commit button, so the fight can only go the way the text describes — including requiring the strike to
-actually reach Coach, or the debrief would be describing a punch that missed. `?tutorial=1` opens it directly.
+- `src/match/tutorialMatch.ts` holds one `Script` per kind: `setup` fixes the start state (phase, top/mount, hexes,
+  fixed hands via `dealFixed`, and `stackDeck` to control what's drawn on a later phase change), and `coach` scripts
+  Coach's turns, falling back to the heuristic bot when the script runs out or a play is illegal.
+- `src/ui/Tutorial.tsx` holds each kind's lessons in `TUTORIALS`: coaching pages before the turn, a one-line task
+  while the board is live, and a debrief after it resolves. Each lesson's `check` gates the Commit button, so the fight
+  can only go the way the text describes (e.g. a strike must actually reach Coach, or the debrief would describe a
+  punch that missed). `Lesson.highlight` lights the next card / hex to click, recomputed from the half-built commit.
 
 ## Playing a friend
 
@@ -69,29 +70,34 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 ## Rules (v1)
 
 - **Board**: hex grid (radius set in `DEFAULT_CONFIG`). Outer ring is the cage.
-- **Phases**: `standing` and `ground`, each with its own decks. On a phase change both hands are discarded and redrawn from the new phase's piles, so you never hold a wrong-phase card.
+- **Phases**: `standing`, `clinch` and `ground`, each with its own decks. On a phase change both hands are discarded and redrawn from the new phase's piles, so you never hold a wrong-phase card. `state.top` is the top fighter on the ground and the dominant fighter in the clinch.
   A landed **Takedown** (fastest attack; cancels the opponent's strike; stopped by the **Sprawl** guard or by moving) takes the fight to the ground with the attacker on **top**.
-  A **Getup** (ground movement, either fighter) brings it back to standing unless the opponent holds a **Block Getup** guard.
-- **Top / bottom** (ground only): **Ground and Pound** is top-only. **Pass** (ground movement) is bottom-only and reverses position unless the opponent holds **Block Pass**. Submission and Getup work from either position.
-- **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns landing, both Subs landing clean, or a getup against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
+  A **Getup** (ground movement, either fighter, 1 stamina) brings it back to standing unless the opponent holds a **Block Getup** guard.
+- **Rounds** (`rounds` 3 or 5 × `turnsPerRound` 10): between rounds both fighters go back to their corners (their opening hexes, on opposite sides of the cage), standing, guards drop, each body area gets +`areaRoundRegen` (5, capped at 10) and debuffs clear. Overall health never regenerates; stamina carries over. `?rounds=5` pre-selects 5 rounds; in a friend match the host's choice is sent in the `hello` message.
+- **Body areas**: head / body / legs, `areaHealth` 10 each, separate from overall health. Head/body/leg strikes (GnP → head) damage the matching area too, blocked damage included; grapples and subs hit no area. An area at 0 resets to `areaKnockdownReset` (5) and sets `broken[area]` for the round: **rocked** (head — landed punches crit), **winded** (body — no end-of-turn regen, only Rest), **hobbled** (legs — -1 attack speed, no Lunge). Standing or in the clinch it's also a **knockdown** (a clinch knockdown returns to standing); on the ground only the debuff applies.
+- **Knockdown**: the downed fighter plays no attacks or movement cards — only the cardless **Stand Up** slot (`standUpStamina` 1, resolves with movement), Rest, and guards. The opponent may only use `strike: "punch"` attacks (kicks on a downed fighter are illegal; no takedown/clinch). A punch that reaches a fighter who stayed down lands clean through any guard and takes the fight to the ground with the puncher **in mount**.
+- **Top / bottom** (ground): **Ground and Pound** is top-only. **Pass** (1 stamina): top in guard → **mount** (GnP crits; the bottom fighter can't Sub; no further pass); bottom in guard → reversal; bottom under mount → escape back to guard. **Block Pass** stops any pass. Getup works from any position.
+- **Clinch**: the standing **Clinch** attack (stopped by Sprawl) makes the clincher dominant and drives the victim straight back until they're on the cage. Clinch attacks always reach and are solo: Dirty Boxing (punch, head), Elbow (head), Knee (body), Foot Stomp (legs; free, speed 9, no whiff, no stun), Trip (→ ground, tripper on top; stopped by Defend Trip). The dominant fighter's strikes crit on a fighter pinned against the cage. Guards: Defend Head / Defend Body / Defend Trip / Defend Pass (dominant only). Movement: **Clinch Pass** (pinned fighter only — dominance and hexes swap, so the newly pinned fighter is on the cage; stopped by Defend Pass) and **Break Away** (either, back to standing, unblockable).
+- **Head Movement** (standing guard `slip`): head strikes that reach you are slipped (the attacker whiffs and pays the whiff stamina), guard stays; anything else lands as a crit and drops it.
+- **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns / clinches / trips landing, both Subs landing clean, both fighters passing, or a getup / break against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
 - **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many hexes the arc covers, **starting at the anchor and sweeping across the attacker's front**: aimed right of the facing line (toward the opponent) it travels ccw, aimed left it travels cw, aimed straight ahead the player chooses. The board draws the strike's arrow.
   - **Caught passing**: a mover who crosses any arc hex while travelling *against* the sweep is hit even if they end outside the arc. Moving *with* the sweep and out of it escapes.
-  - **Crit** (`critMultiplier`, 1.5×): a clean hit on a fighter who moved *into* the strike — closed distance on the attacker, or moved against the sweep. Blocks/parries never crit.
-  - **Reach**: a card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. On the ground the fighters are locked together, so ground attacks always reach.
+  - **Crit** (`critMultiplier`, 1.5×) on a clean hit when: the victim moved *into* the strike (closed distance, or moved against the sweep); the victim shows Head Movement and it isn't a head strike; the victim is rocked and it's a punch; it's GnP from mount; or it's the dominant fighter's clinch strike on a fighter pinned to the cage. Blocks/parries never crit.
+  - **Reach**: a card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. In the clinch and on the ground the fighters are locked together, so those attacks always reach.
   - **Knockback** (`knockback`, hexes): a clean hit shoves the victim straight back, but **only from touching range** — the Push Kick reaches 2, and thrown at reach it just hits rather than opening up distance that's already there. The cage stops the shove; a fighter shoved before their own not-yet-resolved strike re-aims it from where they land.
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
 - **Rest**: always available, takes one movement slot, +1 stamina. Everyone also regains 1 stamina at the end of each turn.
 - **Commit** (both players, secretly, each turn): one of
-  - **Attack** — 1 attack card; your guard drops. Standing only: straights (`width: 1`) may add one movement slot of any kind; hooks and sweeps only a Circle. The move resolves first and the anchor is relative to the destination. Ground attacks are always solo.
+  - **Attack** — 1 attack card; your guard drops. Standing only: straights (`width: 1`) may add one movement slot of any kind; hooks and sweeps only a Circle. The move resolves first and the anchor is relative to the destination. Clinch and ground attacks are always solo.
   - **Move + Defend** — 1 movement slot (card or Rest) + 1 defense card.
   - **Double move** — 2 movement slots (two different cards, card + Rest, or Rest + Rest), resolved in order.
-- **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage → phase transitions. Every attack except the Jab has `stun`: a clean hit cancels the opponent's slower attack in the same turn.
+- **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage → phase transitions. Every attack except the Jab and Foot Stomp has `stun`: a clean hit cancels the opponent's slower attack in the same turn.
 - **Guard is a state**: a defense card sets your (public) guard, which persists until an attack reaches you, you attack, or the phase changes.
   - Existing matching guard → **block**: half damage, guard drops.
   - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
-  - Standing guards: High / Body / Check / Sprawl. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
+  - Standing guards: High / Body / Check / Sprawl / Head Movement. Clinch guards: Defend Head / Body / Trip / Pass. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
 - **Submission**: a clean Sub drains 3 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
-- **Win**: KO (health 0), submission, or higher health after `maxTurns` (decision).
+- **Win**: KO (health 0), submission, or higher health after the last round (decision).
 - **Difficulty** (bot health): Glass Joe 20 · Standard 30 · Underdog 40. `?difficulty=glass|standard|underdog` pre-selects it.
 
 ## Deploying to Hostinger
@@ -107,4 +113,4 @@ One-time setup in hPanel: Advanced → Git → add this repo (branch `main`, pat
 then add the webhook URL it gives you to the GitHub repo (Settings → Webhooks, push events).
 
 ## Not built yet
-Clinch phase, ground positional hierarchy (guard → mount etc.), deck building / fighter selection, fighter stats (reach, speed, chin), stance, multiplayer.
+Deeper ground positions (side control, back mount), clinch positions beyond dominant / pinned, deck building / fighter selection, fighter stats (reach, speed, chin), stance, multiplayer.

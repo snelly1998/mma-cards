@@ -2,16 +2,25 @@ import type { Hex } from "./hex";
 
 // ---------- Phases ----------
 
-export type Phase = "standing" | "ground";
+/** Standing: the hex game. Clinch: locked together against the cage. Ground: top / bottom. */
+export type Phase = "standing" | "clinch" | "ground";
+export const PHASES: readonly Phase[] = ["standing", "clinch", "ground"];
 
 // ---------- Cards ----------
 
 /** What an attack is aimed at; decides which guard can stop it. */
-export type Target = "head" | "body" | "legs" | "takedown" | "gnp" | "sub";
-export type GuardKind = "high" | "body" | "check" | "sprawl" | "gnp" | "sub" | "getup" | "pass";
-export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup" | "pass";
-/** Ground position a card needs; unset = either. */
+export type Target = "head" | "body" | "legs" | "takedown" | "clinch" | "trip" | "gnp" | "sub";
+/** `slip` is Head Movement: head strikes miss, everything else crits. */
+export type GuardKind = "high" | "body" | "check" | "sprawl" | "slip" | "trip" | "gnp" | "sub" | "getup" | "pass";
+export type MoveKind = "step" | "circle" | "retreat" | "lunge" | "getup" | "pass" | "break";
+/**
+ * Position a card needs; unset = either. On the ground top / bottom; in the clinch "top" is the dominant fighter
+ * (the one pinning) and "bottom" the one with their back to the cage.
+ */
 export type Position = "top" | "bottom";
+/** The three body areas that take damage separately from overall health. */
+export type Area = "head" | "body" | "legs";
+export const AREAS: readonly Area[] = ["head", "body", "legs"];
 export type Sweep = "cw" | "ccw";
 
 interface CardBase {
@@ -40,6 +49,8 @@ export interface AttackCard extends CardBase {
   stun?: boolean;
   /** Hexes the victim is shoved straight back on a clean hit — only from touching range (see `resolveTurn`). */
   knockback?: number;
+  /** What the strike is thrown with: punches crit on a rocked fighter and finish a knockdown; kicks can't hit a downed fighter. */
+  strike?: "punch" | "kick" | "knee" | "elbow";
 }
 
 export interface DefenseCard extends CardBase {
@@ -77,6 +88,18 @@ export interface FighterState {
   maxHealth: number;
   stamina: number;
   guard: GuardKind | null;
+  /**
+   * Per-area health (separate from `health`). An area that reaches 0 knocks the fighter down (standing / clinch) and
+   * refills to `areaKnockdownReset`; each round end adds `areaRoundRegen` to every area.
+   */
+  areas: Record<Area, number>;
+  /**
+   * Debuffs from an area hitting 0, cleared at the end of the round: head → rocked (punches crit),
+   * body → winded (no free regen, only Rest), legs → hobbled (-1 attack speed, no Lunge).
+   */
+  broken: Record<Area, boolean>;
+  /** Knocked down while standing: they must Stand Up (or eat a punch that takes the fight to the ground in mount). */
+  downed: boolean;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
   piles: Record<Phase, Record<CardKind, Pile>>;
@@ -84,11 +107,24 @@ export interface FighterState {
 
 // ---------- Commits (what a player secretly chooses each turn) ----------
 
-/** One movement slot: a movement card played on a hex, or a rest (always available, +stamina). */
-export type MovePlay = { rest: true } | { cardIndex: number; dest: Hex };
+/**
+ * One movement slot: a movement card played on a hex, a rest (always available, +stamina), or — only while knocked
+ * down — standing back up (no card needed).
+ */
+export type MovePlay = { rest: true } | { standUp: true } | { cardIndex: number; dest: Hex };
+export type CardMovePlay = Extract<MovePlay, { cardIndex: number }>;
 
 export function isRest(m: MovePlay): m is { rest: true } {
   return "rest" in m;
+}
+
+export function isStandUp(m: MovePlay): m is { standUp: true } {
+  return "standUp" in m;
+}
+
+/** A slot that plays a movement card (not Rest, not Stand Up). */
+export function isCardMove(m: MovePlay): m is CardMovePlay {
+  return "cardIndex" in m;
 }
 
 export type Commit =
@@ -110,7 +146,17 @@ export interface GameConfig {
   blockMultiplier: number;
   /** Damage multiplier for a clean hit on a fighter who moved into the strike. */
   critMultiplier: number;
-  maxTurns: number;
+  /** Rounds in the fight (3 or 5); the fight lasts rounds × turnsPerRound turns. */
+  rounds: number;
+  turnsPerRound: number;
+  /** Max (and starting) health of each body area: head / body / legs. */
+  areaHealth: number;
+  /** What a body area is set back to after it hits 0 and knocks the fighter down. */
+  areaKnockdownReset: number;
+  /** Added to every body area (up to the max) at the end of each round. Overall health never regenerates. */
+  areaRoundRegen: number;
+  /** Stamina cost of standing up from a knockdown. */
+  standUpStamina: number;
   handSize: Record<CardKind, number>;
 }
 
@@ -118,8 +164,10 @@ export interface GameState {
   config: GameConfig;
   turn: number;
   phase: Phase;
-  /** Who is on top while on the ground; null when standing. */
+  /** Who is on top on the ground, or dominant in the clinch; null when standing. */
   top: FighterId | null;
+  /** Ground only: the top fighter has passed to mount (ground and pound crits, the bottom fighter can't submit). */
+  mount: boolean;
   fighters: [FighterState, FighterState];
   rngState: number;
   winner: FighterId | "draw" | null;
@@ -130,23 +178,31 @@ export interface GameState {
 
 export type GameEvent =
   | { type: "turnStart"; turn: number }
+  | { type: "roundStart"; round: number }
+  | { type: "standUp"; fighter: FighterId }
   | { type: "move"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "moveBlocked"; fighter: FighterId; card: string; dest: Hex; reason: string }
   | { type: "rest"; fighter: FighterId; stamina: number }
   | { type: "guardSet"; fighter: FighterId; guard: GuardKind }
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
-  | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[] }
+  | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean }
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean; arc: Hex[]; at: Hex }
+  /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[] }
   /** Shoved back by a push kick. `to` is null when the cage stopped them and they didn't move. */
   | { type: "knockback"; fighter: FighterId; from: Hex; to: Hex | null }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
+  /** reason: takedown / trip / clinch / pass (reversal) / mount / escape (out of mount) / knockdown (punch on a downed fighter) */
   | { type: "positionChange"; top: FighterId; reason: string }
+  /** A body area hit 0: the fighter is knocked down (standing / clinch) and the area stays broken for the round. */
+  | { type: "areaBroken"; fighter: FighterId; area: Area; knockdown: boolean }
   /** Both fighters attempted conflicting state changes in the same turn; neither happens. */
   | { type: "stalemate"; what: "takedown" | "submission" | "position" }
+  /** Clinch entry / pass: the fighter now against the cage, and where both ended up. */
+  | { type: "pinned"; fighter: FighterId; hexes: [Hex, Hex] }
   | { type: "phaseChange"; phase: Phase; reason: string }
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string };

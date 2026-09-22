@@ -2,8 +2,8 @@ import { createGame, resolveTurn } from "../engine";
 import type { Bot } from "../ai";
 import type { Match } from "./types";
 
-export function botMatch(bot: Bot, label: string, botHealth: number, playerHealth: number): Match {
-  const newGame = () => createGame({ names: ["You", label], health: [playerHealth, botHealth] });
+export function botMatch(bot: Bot, label: string, botHealth: number, playerHealth: number, rounds = 3): Match {
+  const newGame = () => createGame({ names: ["You", label], health: [playerHealth, botHealth], config: { rounds } });
   return {
     label,
     playerId: 0,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } from "../engine";
-import { isRest } from "../engine";
+import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { CardKind, GameEvent, GameState } from "../engine";
 import { heuristicBot, randomBot } from "../ai";
 import type { Bot } from "../ai";
@@ -14,13 +14,27 @@ import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
-  describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
+  clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
-import { Coach, TUTORIAL_START, commitAllowed, lessonFor } from "./Tutorial";
-import type { TutorialState } from "./Tutorial";
+import { Coach, TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, commitAllowed, lessonFor } from "./Tutorial";
+import type { TutorialKind, TutorialState } from "./Tutorial";
+
+/** `?tutorial=ground|clinch` opens that tutorial; any other value (e.g. `?tutorial=1`) the striking one. */
+function tutorialParam(p: URLSearchParams): TutorialKind | null {
+  const t = p.get("tutorial");
+  if (t === null) return null;
+  return (TUTORIAL_KINDS as string[]).includes(t) ? (t as TutorialKind) : "striking";
+}
 
 const CONTACT_EMAIL = "dev@bigreddev.info";
+
+/** What breaking a body area (taking it to 0) does for the rest of the round. */
+const AREA_DEBUFF = {
+  head: "Head at 0 → knockdown, then ROCKED for the round: every punch that lands on you crits",
+  body: "Body at 0 → knockdown, then WINDED for the round: no stamina regen except from Rest",
+  legs: "Legs at 0 → knockdown, then HOBBLED for the round: -1 speed on your attacks, no Lunge",
+} as const;
 
 const DIFFICULTIES: { key: string; label: string; botHealth: number; blurb: string }[] = [
   { key: "glass", label: "Glass Joe", botHealth: 20, blurb: "Bot has 20 HP" },
@@ -37,19 +51,21 @@ export function App() {
   // `?vs=<index>` skips the opponent picker (handy for sharing links / testing).
   const [showRules, setShowRules] = useState(false);
   const params = new URLSearchParams(window.location.search);
+  const [rounds, setRounds] = useState(() => (params.get("rounds") === "5" ? 5 : 3));
   const [difficulty, setDifficulty] = useState(() => DIFFICULTIES.find((d) => d.key === params.get("difficulty")) ?? DIFFICULTIES[1]);
-  const [tutorial, setTutorial] = useState(() => params.get("tutorial") !== null);
+  const [tutorial, setTutorial] = useState<TutorialKind | null>(() => tutorialParam(params));
   /** Landing page: pick a mode, then that mode's own panel. */
-  const [screen, setScreen] = useState<"home" | "friend" | "cpu">("home");
+  const [screen, setScreen] = useState<"home" | "friend" | "cpu" | "tutorial">("home");
   const [match, setMatch] = useState<Match | null>(() => {
-    if (params.get("tutorial") !== null) return tutorialMatch();
+    const t = tutorialParam(params);
+    if (t) return tutorialMatch(t);
     const vs = params.get("vs");
     const o = vs !== null ? OPPONENTS[Number(vs)] : undefined;
-    return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth) : null;
+    return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds) : null;
   });
 
-  function startFight(m: Match, isTutorial = false) {
-    setTutorial(isTutorial);
+  function startFight(m: Match, tutorialKind: TutorialKind | null = null) {
+    setTutorial(tutorialKind);
     setMatch(m);
   }
 
@@ -73,7 +89,7 @@ export function App() {
     const ac = new AbortController();
     abortRef.current = ac;
     try {
-      startFight(await hostGame(setHostCode, ac.signal));
+      startFight(await hostGame(setHostCode, ac.signal, rounds));
     } catch (e) {
       if ((e as Error).message !== "cancelled") setNetError((e as Error).message);
     } finally {
@@ -107,9 +123,9 @@ export function App() {
         <div className="welcome">
           {screen === "home" && (
             <div className="menu">
-              <button className="menu-card tutorial" onClick={() => startFight(tutorialMatch(), true)}>
-                <strong>Tutorial</strong>
-                <span className="muted">Three coached rounds: step in and jab, circle and strike, parry a punch.</span>
+              <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
+                <strong>Tutorials</strong>
+                <span className="muted">Coached lessons: striking, the ground game, and the clinch.</span>
               </button>
               <button className="menu-card" onClick={() => setScreen("friend")}>
                 <strong>Play a friend</strong>
@@ -122,9 +138,24 @@ export function App() {
             </div>
           )}
 
+          {screen === "tutorial" && (
+            <>
+              <h2>Tutorials</h2>
+              <div className="menu">
+                {TUTORIAL_KINDS.map((k) => (
+                  <button key={k} className="menu-card tutorial" onClick={() => startFight(tutorialMatch(k), k)}>
+                    <strong>{TUTORIALS[k].title}</strong>
+                    <span className="muted">{TUTORIALS[k].blurb}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           {screen === "friend" && (
             <>
               <h2>Play a friend</h2>
+              <RoundsPicker rounds={rounds} onChange={setRounds} note="The host's choice is used." />
               <div className="lobby">
                 {busy === "host" ? (
                   <div className="lobby-card">
@@ -173,6 +204,7 @@ export function App() {
           {screen === "cpu" && (
             <>
               <h2>Fight the computer</h2>
+              <RoundsPicker rounds={rounds} onChange={setRounds} />
               <div className="difficulties">
                 {DIFFICULTIES.map((d) => (
                   <button key={d.key} className={`difficulty ${difficulty.key === d.key ? "selected" : ""}`} onClick={() => setDifficulty(d)}>
@@ -183,7 +215,7 @@ export function App() {
               </div>
               <div className="opponents">
                 {OPPONENTS.map((o) => (
-                  <button key={o.label} className="opponent" onClick={() => startFight(botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth))}>
+                  <button key={o.label} className="opponent" onClick={() => startFight(botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds))}>
                     <strong>{o.label}</strong>
                     <span className="muted">{o.blurb}</span>
                   </button>
@@ -213,14 +245,28 @@ export function App() {
     <Fight
       key={match.label + match.playerId}
       match={match}
-      subtitle={tutorial ? "Tutorial" : match.sendChat ? "vs a friend" : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : difficulty.label}
       tutorial={tutorial}
       onQuit={() => {
         match.close();
         setMatch(null);
-        setTutorial(false);
+        setTutorial(null);
       }}
     />
+  );
+}
+
+function RoundsPicker({ rounds, onChange, note }: { rounds: number; onChange: (n: number) => void; note?: string }) {
+  const tpr = DEFAULT_CONFIG.turnsPerRound;
+  return (
+    <div className="difficulties rounds">
+      {[3, 5].map((n) => (
+        <button key={n} className={`difficulty ${rounds === n ? "selected" : ""}`} onClick={() => onChange(n)}>
+          <strong>{n} rounds</strong>
+          <span className="muted">{n * tpr} turns{note ? ` · ${note}` : ""}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -232,7 +278,7 @@ function Footer() {
   );
 }
 
-function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: string; tutorial?: boolean; onQuit: () => void }) {
+function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: string; tutorial?: TutorialKind | null; onQuit: () => void }) {
   const PLAYER = match.playerId;
   const OTHER = PLAYER === 0 ? 1 : 0;
   const [state, setState] = useState<GameState>(match.initial);
@@ -249,7 +295,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
   const [unread, setUnread] = useState(0);
   const [tut, setTut] = useState<TutorialState>(TUTORIAL_START);
   const [coachDone, setCoachDone] = useState(false);
-  const lesson = tutorial && !coachDone ? lessonFor(tut) : undefined;
+  const lesson = tutorial && !coachDone ? lessonFor(tutorial, tut) : undefined;
   /** All lessons played and the player hasn't dismissed the wrap-up yet. */
   const tutorialOver = tutorial && !coachDone && !lesson;
 
@@ -288,7 +334,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
   const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
   // In the tutorial the cards are only live during the "act" step, and only the lesson's own play may be committed.
   const tutorialLocked = lesson !== undefined && tut.mode !== "act";
-  const offTask = lesson !== undefined && tut.mode === "act" && commit !== null && !commitAllowed(state, tut, commit);
+  const offTask = lesson !== undefined && tut.mode === "act" && commit !== null && !commitAllowed(state, tutorial!, tut, commit);
   const tutorialBlocks = tutorialLocked || offTask;
   // What the current lesson wants clicked next, recomputed as the commit is built up.
   const hint = lesson && tut.mode === "act" ? lesson.highlight(state, builder) : null;
@@ -297,7 +343,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
     attack: builder.attack ? [builder.attack.cardIndex] : [],
     defense: builder.defenseIndex !== null ? [builder.defenseIndex] : [],
     movement: [
-      ...builder.moves.flatMap((m) => (isRest(m) ? [] : [m.cardIndex])),
+      ...builder.moves.flatMap((m) => (isCardMove(m) ? [m.cardIndex] : [])),
       ...(builder.pendingMoveCard !== null ? [builder.pendingMoveCard] : []),
     ],
   };
@@ -346,14 +392,25 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
     setOpponentReady(false);
   }
 
-  const phaseText = state.phase === "ground" ? `GROUND · ${state.top === PLAYER ? "top" : "bottom"}` : "STANDING";
+  const phaseText =
+    state.phase === "ground"
+      ? `GROUND · ${state.top === PLAYER ? (state.mount ? "mount" : "top") : state.mount ? "mounted" : "bottom"}`
+      : state.phase === "clinch"
+        ? `CLINCH · ${state.top === PLAYER ? "dominant" : "on the cage"}`
+        : me.downed
+          ? "STANDING · you're down"
+          : "STANDING";
+  const cfg = state.config;
+  const turnInRound = (state.turn % cfg.turnsPerRound) + 1;
 
   return (
     <div className="app fight">
       <header>
         <div className="title-row">
           <h1>King of the Hexagon</h1>
-          <span className="muted turn">T{state.turn + 1}/{state.config.maxTurns}</span>
+          <span className="muted turn" title={`Turn ${state.turn + 1} of ${totalTurns(cfg)}`}>
+            R{Math.min(roundOf(cfg, state.turn), cfg.rounds)}/{cfg.rounds} · T{turnInRound}/{cfg.turnsPerRound}
+          </span>
           <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
           <span className="spacer" />
@@ -369,11 +426,29 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
                 <strong>{f.name}</strong>
                 <span className="muted">
                   {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
-                  {state.phase === "ground" && ` · ${state.top === f.id ? "top" : "bottom"}`}
+                  {state.phase === "ground" && ` · ${state.top === f.id ? (state.mount ? "mount" : "top") : "bottom"}`}
+                  {state.phase === "clinch" && ` · ${state.top === f.id ? "dominant" : "on the cage"}`}
                 </span>
               </div>
               <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
-              <Bar label="STA" value={f.stamina} max={state.config.maxStamina} cls="sta" />
+              <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" />
+              <div className="areas">
+                {(["head", "body", "legs"] as const).map((a) => (
+                  <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
+                    <span className="area-label">{a}</span>
+                    <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / cfg.areaHealth}%` }} /></div>
+                    <span className="bar-num">{f.areas[a]}</span>
+                  </div>
+                ))}
+              </div>
+              {(f.downed || f.broken.head || f.broken.body || f.broken.legs) && (
+                <div className="conditions">
+                  {f.downed && <span className="cond down" title="Knocked down: must Stand Up; a punch while down takes them to mount">DOWN</span>}
+                  {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
+                  {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
+                  {f.broken.legs && <span className="cond" title={AREA_DEBUFF.legs}>HOBBLED</span>}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -387,7 +462,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
             clickable={clickable}
             clickableRole={role}
             attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
-            plannedMoves={builder.moves.flatMap((m) => (isRest(m) ? [] : [m.dest]))}
+            plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
             hintHexes={hint?.hexes}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
             effects={lastEvents.length ? { key: state.turn, events: lastEvents } : null}
@@ -416,6 +491,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
         <div className={`side ${logOpen ? "open" : ""}`}>
           {lesson && (
             <Coach
+              kind={tutorial!}
               lesson={lesson}
               tut={tut}
               offTask={offTask}
@@ -468,6 +544,7 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
           disabled={disabled}
           restCount={builder.moves.filter(isRest).length}
           restDisabled={gameOver || waiting || tutorialLocked}
+          standUp={me.downed ? { selected: builder.moves.some(isStandUp), cost: cfg.standUpStamina, disabled: gameOver || waiting || tutorialLocked || me.stamina < cfg.standUpStamina, onClick: () => setBuilder((b) => clickStandUp(state, PLAYER, b)) } : undefined}
           hint={hint?.cards}
           onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(state, PLAYER, b, kind, i)))}
           onRest={() => setBuilder((b) => clickRest(state, PLAYER, b))}

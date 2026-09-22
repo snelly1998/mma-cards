@@ -2,7 +2,9 @@ import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
 import { shuffle } from "./rng";
-import type { CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
+import { AREAS, PHASES } from "./types";
+import type { Area, CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
+import type { Hex } from "./hex";
 
 export const DEFAULT_CONFIG: GameConfig = {
   boardRadius: 2,
@@ -12,9 +14,34 @@ export const DEFAULT_CONFIG: GameConfig = {
   restStamina: 1,
   blockMultiplier: 0.5,
   critMultiplier: 1.5,
-  maxTurns: 40,
+  rounds: 3,
+  turnsPerRound: 10,
+  areaHealth: 10,
+  areaKnockdownReset: 5,
+  areaRoundRegen: 5,
+  standUpStamina: 1,
   handSize: { attack: 3, defense: 3, movement: 2 },
 };
+
+/** Total turns in the fight. */
+export function totalTurns(config: GameConfig): number {
+  return config.rounds * config.turnsPerRound;
+}
+
+/** 1-based round a turn index falls in. */
+export function roundOf(config: GameConfig, turn: number): number {
+  return Math.floor(turn / config.turnsPerRound) + 1;
+}
+
+/** Each fighter's corner: where they stand at the opening bell and at the start of every round. */
+export function startHexes(config: GameConfig): [Hex, Hex] {
+  const r = Math.min(2, config.boardRadius);
+  return [{ q: 0, r: -r }, { q: 0, r }];
+}
+
+export function freshAreas(config: GameConfig): Record<Area, number> {
+  return Object.fromEntries(AREAS.map((a) => [a, config.areaHealth])) as Record<Area, number>;
+}
 
 export interface NewGameOptions {
   seed?: number;
@@ -30,16 +57,12 @@ export function createGame(opts: NewGameOptions = {}): GameState {
   let rng = opts.seed ?? Date.now() >>> 0;
   const names = opts.names ?? ["Player", "Computer"];
   const decks = opts.decks ?? [DEFAULT_DECK, DEFAULT_DECK];
-  const r = config.boardRadius;
-  const startHexes = [
-    { q: 0, r: -Math.min(2, r) },
-    { q: 0, r: Math.min(2, r) },
-  ];
+  const starts = startHexes(config);
 
   const fighters = ([0, 1] as FighterId[]).map((id): FighterState => {
     const piles = {} as Record<Phase, Record<CardKind, Pile>>;
     const hand = {} as Record<CardKind, string[]>;
-    for (const phase of ["standing", "ground"] as const) {
+    for (const phase of PHASES) {
       piles[phase] = {} as Record<CardKind, Pile>;
       for (const kind of ["attack", "defense", "movement"] as const) {
         const s = shuffle(expandDeck(decks[id][phase][kind]), rng);
@@ -51,17 +74,20 @@ export function createGame(opts: NewGameOptions = {}): GameState {
     return {
       id,
       name: names[id],
-      hex: startHexes[id],
+      hex: starts[id],
       health: opts.health?.[id] ?? config.maxHealth,
       maxHealth: opts.health?.[id] ?? config.maxHealth,
       stamina: config.maxStamina,
       guard: null,
+      areas: freshAreas(config),
+      broken: { head: false, body: false, legs: false },
+      downed: false,
       hand,
       piles,
     };
   }) as [FighterState, FighterState];
 
-  const state: GameState = { config, turn: 0, phase: "standing", top: null, fighters, rngState: rng, winner: null, log: [] };
+  const state: GameState = { config, turn: 0, phase: "standing", top: null, mount: false, fighters, rngState: rng, winner: null, log: [] };
   for (const fs of state.fighters) {
     for (const kind of ["attack", "defense", "movement"] as const) {
       const d = drawUpTo(fs.hand[kind], fs.piles.standing[kind], config.handSize[kind], state.rngState, { distinct: kind !== "attack" });

@@ -1,29 +1,35 @@
 // Turn resolution: takes both commits and produces the next state. Pure.
 
-import { DEFENSES, getCard } from "./cards";
+import { getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { directionTo, hexAdd, hexDistance, hexEquals, hexSub, neighbour, onBoard } from "./hex";
+import { roundOf, startHexes, totalTurns } from "./game";
+import { directionTo, hexAdd, hexDistance, hexEquals, hexRing, hexSub, neighbour, onBoard } from "./hex";
 import type { Hex } from "./hex";
-import { GUARD_FOR_TARGET, attackArc, attackOrigin, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
-import { isRest } from "./types";
+import {
+  GUARD_FOR_TARGET, attackArc, attackOrigin, effectiveSpeed, isLocked, legalMoveDests, movementVsStrike, opponentOf, validateCommit,
+} from "./rules";
+import { AREAS, isRest, isStandUp } from "./types";
 import type {
-  AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, GuardKind, MovementCard, MovePlay, Phase, Sweep,
+  Area, AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, MovementCard, MovePlay, Phase, Sweep, Target,
 } from "./types";
 
 interface PendingAttack {
   fighter: FighterId;
   card: AttackCard;
+  /** Speed after conditions (hobbled legs are -1). */
+  speed: number;
   /** Direction index of the aimed hex from the strike origin; the arc is rebuilt after movement. */
   dir: number;
   sweep: Sweep;
   arc: Hex[];
-  cancelled: boolean;
+  cancelled: string | null;
   /** Set once this strike has been worked out, so a later knockback doesn't rewrite a finished arc. */
   resolved: boolean;
 }
 
 type PendingMove =
   | { rest: true }
+  | { standUp: true }
   | {
       card: MovementCard;
       /** Destination as committed (used for step 1) */
@@ -32,9 +38,13 @@ type PendingMove =
       delta: Hex;
     };
 
-function isRestMove(m: PendingMove): m is { rest: true } {
-  return "rest" in m;
-}
+/** Which body area a target damages; null for grapples and submissions. Ground and pound is to the head. */
+const AREA_FOR_TARGET: Record<Target, Area | null> = {
+  head: "head", body: "body", legs: "legs", gnp: "head", takedown: null, clinch: null, trip: null, sub: null,
+};
+
+/** Attacks that change position when they land clean. */
+const GRAPPLES: Partial<Record<Target, true>> = { takedown: true, clinch: true, trip: true };
 
 export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameState {
   if (input.winner !== null) throw new Error("Game is over");
@@ -46,18 +56,31 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   const state: GameState = structuredClone(input);
   const events: GameEvent[] = [{ type: "turnStart", turn: state.turn }];
   const f = state.fighters;
-  const guardPlayedThisTurn: (GuardKind | null)[] = [null, null];
+  const radius = state.config.boardRadius;
+  /** The phase the cards were played in; position changes from movement cards only count if it's unchanged. */
+  const startPhase = state.phase;
+  /** The defense card each fighter played this turn (a matching one parries). */
+  const timedGuard: (DefenseCard | null)[] = [null, null];
   const attacks: PendingAttack[] = [];
   const moves: PendingMove[][] = [[], []];
   const wantsUp: boolean[] = [false, false];
+  const wantsPass: boolean[] = [false, false];
+  const wantsBreak: boolean[] = [false, false];
   /** Every hex each fighter occupies this turn, start first (lunges include the hex they pass over). */
   const paths: Hex[][] = [[f[0].hex], [f[1].hex]];
-  const wantsPass: boolean[] = [false, false];
 
   const dropGuard = (id: FighterId, reason: string) => {
     if (f[id].guard) {
       f[id].guard = null;
       events.push({ type: "guardDropped", fighter: id, reason });
+    }
+  };
+  /** Re-aim a fighter's not-yet-resolved strikes from where they now stand (after a shove or a pin). */
+  const reaim = (id: FighterId) => {
+    for (const other of attacks) {
+      if (other.fighter !== id || other.resolved) continue;
+      const anchor = isLocked(state) ? f[opponentOf(id)].hex : neighbour(f[id].hex, other.dir);
+      other.arc = attackArc(f[id].hex, anchor, other.card.width, other.sweep, other.card.range);
     }
   };
   /**
@@ -74,26 +97,40 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     let to = from;
     for (let i = 0; i < hexes; i++) {
       const next = neighbour(to, dir);
-      if (!onBoard(next, state.config.boardRadius)) break; // backed into the cage
+      if (!onBoard(next, radius)) break; // backed into the cage
       to = next;
     }
     const moved = !hexEquals(to, from);
     events.push({ type: "knockback", fighter: victimId, from, to: moved ? to : null });
     if (!moved) return;
     victim.hex = to;
-    // They throw from where they end up: re-aim any strike of theirs still waiting to resolve.
-    for (const other of attacks) {
-      if (other.fighter !== victimId || other.resolved) continue;
-      const anchor = state.phase === "ground" ? f[byId].hex : neighbour(to, other.dir);
-      other.arc = attackArc(to, anchor, other.card.width, other.sweep, other.card.range);
+    reaim(victimId);
+  };
+  /** Clinch entry: drive the victim straight back until their back is on the cage; the clincher follows. */
+  const pinToCage = (domId: FighterId) => {
+    const vicId = opponentOf(domId);
+    const dom = f[domId];
+    const vic = f[vicId];
+    const dir = directionTo(dom.hex, vic.hex);
+    if (dir >= 0) {
+      let to = vic.hex;
+      while (hexRing(to) < radius && onBoard(neighbour(to, dir), radius)) to = neighbour(to, dir);
+      if (!hexEquals(to, vic.hex)) {
+        vic.hex = to;
+        dom.hex = neighbour(to, dir + 3);
+      }
     }
+    events.push({ type: "pinned", fighter: vicId, hexes: [f[0].hex, f[1].hex] });
   };
   const changePhase = (phase: Phase, reason: string) => {
     if (state.phase === phase) return;
     const old = state.phase;
     state.phase = phase;
+    state.top = null;
+    state.mount = false;
     dropGuard(0, "phase change");
     dropGuard(1, "phase change");
+    for (const me of f) me.downed = false;
     // Hands are phase-specific: discard everything into the old phase's piles and draw fresh from the new one.
     for (const me of f) {
       for (const kind of ["attack", "defense", "movement"] as const) {
@@ -113,14 +150,20 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         moves[id].push({ rest: true });
         return prev;
       }
+      if (isStandUp(play)) {
+        me.stamina -= state.config.standUpStamina;
+        moves[id].push({ standUp: true });
+        return prev;
+      }
       const card = getCard(me.hand.movement[play.cardIndex]) as MovementCard;
       me.stamina -= card.stamina;
       if (card.move === "getup") wantsUp[id] = true;
       if (card.move === "pass") wantsPass[id] = true;
+      if (card.move === "break") wantsBreak[id] = true;
       moves[id].push({ card, dest: play.dest, delta: hexSub(play.dest, prev) });
       return play.dest;
     };
-    const cardIndices = (plays: MovePlay[]) => plays.flatMap((p) => (isRest(p) ? [] : [p.cardIndex]));
+    const cardIndices = (plays: MovePlay[]) => plays.flatMap((p) => ("cardIndex" in p ? [p.cardIndex] : []));
 
     switch (commit.type) {
       case "attack": {
@@ -128,8 +171,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
         const origin = attackOrigin(state, id, commit.move);
-        const dir = state.phase === "ground" ? 0 : directionTo(origin, commit.anchor);
-        attacks.push({ fighter: id, card, dir, sweep: commit.sweep, arc: [], cancelled: false, resolved: false });
+        const dir = isLocked(state) ? 0 : directionTo(origin, commit.anchor);
+        attacks.push({ fighter: id, card, speed: effectiveSpeed(state, id, card), dir, sweep: commit.sweep, arc: [], cancelled: null, resolved: false });
         if (commit.move) {
           queueMove(commit.move, me.hex);
           discard(me, "movement", cardIndices([commit.move]));
@@ -142,7 +185,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
         me.stamina -= def.stamina;
         me.guard = def.guard;
-        guardPlayedThisTurn[id] = def.guard;
+        timedGuard[id] = def;
         events.push({ type: "guardSet", fighter: id, guard: def.guard });
         discard(me, "movement", cardIndices([commit.move]));
         discard(me, "defense", [commit.defenseIndex]);
@@ -164,9 +207,14 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const mv = moves[id][step];
       if (!mv) continue;
       const me = f[id];
-      if (isRestMove(mv)) {
+      if ("rest" in mv) {
         me.stamina = Math.min(state.config.maxStamina, me.stamina + state.config.restStamina);
         events.push({ type: "rest", fighter: id, stamina: state.config.restStamina });
+        continue;
+      }
+      if ("standUp" in mv) {
+        me.downed = false;
+        events.push({ type: "standUp", fighter: id });
         continue;
       }
       const opp = f[opponentOf(id)];
@@ -176,20 +224,20 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         events.push({ type: "moveBlocked", fighter: id, card: mv.card.id, dest: intended, reason: "no longer legal" });
         continue;
       }
-      if (hexEquals(intended, me.hex)) continue; // non-spatial move (getup / pass)
+      if (hexEquals(intended, me.hex)) continue; // non-spatial move (getup / pass / break)
       intents[id] = intended;
     }
     if (intents[0] && intents[1] && hexEquals(intents[0], intents[1])) {
       for (const id of [0, 1] as FighterId[]) {
         const mv = moves[id][step];
-        if (!isRestMove(mv)) events.push({ type: "moveBlocked", fighter: id, card: mv.card.id, dest: intents[id]!, reason: "collision" });
+        if ("card" in mv) events.push({ type: "moveBlocked", fighter: id, card: mv.card.id, dest: intents[id]!, reason: "collision" });
       }
       continue;
     }
     for (const id of [0, 1] as FighterId[]) {
       const to = intents[id];
       const mv = moves[id][step];
-      if (!to || isRestMove(mv)) continue;
+      if (!to || !("card" in mv)) continue;
       events.push({ type: "move", fighter: id, card: mv.card.id, from: f[id].hex, to });
       if (mv.card.move === "lunge") paths[id].push(hexAdd(f[id].hex, { q: (to.q - f[id].hex.q) / 2, r: (to.r - f[id].hex.r) / 2 }));
       paths[id].push(to);
@@ -198,16 +246,37 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
-  // Arcs are built now, from wherever the attacker actually ended up (on the ground: the opponent's hex).
+  // Arcs are built now, from wherever the attacker actually ended up (clinch / ground: the opponent's hex).
   for (const atk of attacks) {
     const me = f[atk.fighter];
-    const anchor = state.phase === "ground" ? f[opponentOf(atk.fighter)].hex : neighbour(me.hex, atk.dir);
+    const anchor = isLocked(state) ? f[opponentOf(atk.fighter)].hex : neighbour(me.hex, atk.dir);
     atk.arc = attackArc(me.hex, anchor, atk.card.width, atk.sweep, atk.card.range);
   }
-  attacks.sort((a, b) => b.card.speed - a.card.speed);
-  const takedownBy: FighterId[] = [];
+  attacks.sort((a, b) => b.speed - a.speed);
+  const grapples: { by: FighterId; target: Target }[] = [];
   const cleanSubs: { by: FighterId; drain: number }[] = [];
   const submittedBy: FighterId[] = [];
+  /** Punched a downed opponent who stayed down: follow them to the ground, into mount. */
+  let finishedDowned: FighterId | null = null;
+
+  /** Damage to a body area; at 0 the area breaks (a debuff for the round) and a standing / clinched fighter goes down. */
+  const hurtArea = (victimId: FighterId, target: Target, dmg: number) => {
+    const area = AREA_FOR_TARGET[target];
+    const victim = f[victimId];
+    if (!area || dmg <= 0) return;
+    victim.areas[area] = Math.max(0, victim.areas[area] - dmg);
+    if (victim.areas[area] > 0) return;
+    victim.areas[area] = state.config.areaKnockdownReset;
+    victim.broken[area] = true;
+    const knockdown = state.phase !== "ground" && !victim.downed;
+    events.push({ type: "areaBroken", fighter: victimId, area, knockdown });
+    if (!knockdown) return;
+    if (state.phase === "clinch") changePhase("standing", "knockdown");
+    victim.downed = true;
+    dropGuard(victimId, "knocked down");
+    for (const other of attacks) if (other.fighter === victimId && !other.resolved) other.cancelled = "knocked down";
+  };
+
   for (const atk of attacks) {
     const me = f[atk.fighter];
     const oppId = opponentOf(atk.fighter);
@@ -215,7 +284,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
     if (atk.cancelled) {
       atk.resolved = true;
-      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned", arc: atk.arc });
+      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: atk.cancelled, arc: atk.arc });
       continue;
     }
 
@@ -228,37 +297,60 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       continue;
     }
 
-    const needed = GUARD_FOR_TARGET[atk.card.target];
-    if (needed && guardPlayedThisTurn[oppId] === needed) {
-      // Timed parry: no damage, counter, attacker eats a whiff penalty, guard stays.
-      const def = findGuardCard(needed);
+    const downed = opp.downed;
+    // Head movement: head strikes slip past (a whiff for the attacker); the guard stays up.
+    if (!downed && opp.guard === "slip" && atk.card.target === "head") {
       me.stamina -= atk.card.whiffStamina;
-      me.health -= def.counter;
-      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: def.counter, arc: atk.arc, at: opp.hex });
+      events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc, slipped: true });
+      continue;
+    }
+
+    const needed = GUARD_FOR_TARGET[atk.card.target];
+    const parry = timedGuard[oppId];
+    if (!downed && needed && parry?.guard === needed) {
+      // Timed parry: no damage, counter, attacker eats a whiff penalty, guard stays.
+      me.stamina -= atk.card.whiffStamina;
+      me.health -= parry.counter;
+      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: parry.counter, arc: atk.arc, at: opp.hex });
       continue;
     }
 
     let landedClean = false;
-    if (needed && opp.guard === needed) {
+    if (!downed && needed && opp.guard === needed) {
       const dmg = Math.floor(atk.card.damage * state.config.blockMultiplier);
       opp.health -= dmg;
       events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, arc: atk.arc, at: opp.hex });
+      dropGuard(oppId, "hit");
+      hurtArea(oppId, atk.card.target, dmg);
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
-      const crit = mvs.intoStrike;
+      const critWhy = mvs.intoStrike
+        ? "they walked into it"
+        : opp.guard === "slip"
+            ? "head movement leaves the body open"
+            : opp.broken.head && atk.card.strike === "punch"
+              ? "they're rocked"
+              : state.phase === "ground" && state.mount && state.top === atk.fighter && atk.card.target === "gnp"
+                ? "from mount"
+                : state.phase === "clinch" && state.top === atk.fighter && hexRing(opp.hex) === radius
+                  ? "pinned against the cage"
+                  : undefined;
+      const crit = critWhy !== undefined;
       const damage = crit ? Math.round(atk.card.damage * state.config.critMultiplier) : atk.card.damage;
       opp.health -= damage;
       landedClean = true;
-      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
-      if (atk.card.target === "takedown") takedownBy.push(atk.fighter);
+      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
+      if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target });
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
+      dropGuard(oppId, "hit");
+      if (downed) finishedDowned = atk.fighter;
+      hurtArea(oppId, atk.card.target, damage);
     }
-    dropGuard(oppId, "hit");
-    if (landedClean && atk.card.knockback) pushBack(atk.fighter, oppId, atk.card.knockback);
+    if (landedClean && atk.card.knockback && !isLocked(state)) pushBack(atk.fighter, oppId, atk.card.knockback);
     if (landedClean && atk.card.stun) {
       for (const other of attacks) {
-        if (other.fighter === oppId && other.card.speed < atk.card.speed) other.cancelled = true;
+        if (other.fighter === oppId && other.speed < atk.speed && !other.cancelled) other.cancelled = "stunned";
       }
     }
   }
@@ -268,7 +360,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
   // Submissions: the drain (and tap) only applies if exactly one fighter landed a clean Sub.
   if (cleanSubs.length === 2) {
-    for (const e of events) if (e.type === "attackLanded" && getCard(e.card).kind === "attack" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
+    for (const e of events) if (e.type === "attackLanded" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
     events.push({ type: "stalemate", what: "submission" });
   } else if (cleanSubs.length === 1) {
     // The drain applies first; if it leaves the victim at 0 (before end-of-turn regen), they tap.
@@ -278,33 +370,48 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (victim.stamina <= 0) submittedBy.push(by);
   }
 
-  // Takedowns
-  if (takedownBy.length === 2) {
+  if (finishedDowned !== null) {
+    // Punching a fighter who stayed down follows them to the canvas — straight into mount.
+    changePhase("ground", "knockdown");
+    state.top = finishedDowned;
+    state.mount = true;
+    events.push({ type: "positionChange", top: finishedDowned, reason: "knockdown" });
+  } else if (grapples.length === 2) {
     events.push({ type: "stalemate", what: "takedown" });
-  } else if (takedownBy.length === 1) {
-    changePhase("ground", "takedown");
-    state.top = takedownBy[0];
-    events.push({ type: "positionChange", top: takedownBy[0], reason: "takedown" });
+  } else if (grapples.length === 1) {
+    const { by, target } = grapples[0];
+    if (target === "clinch") {
+      changePhase("clinch", "clinch");
+      state.top = by;
+      events.push({ type: "positionChange", top: by, reason: "clinch" });
+      pinToCage(by);
+    } else {
+      changePhase("ground", target);
+      state.top = by;
+      events.push({ type: "positionChange", top: by, reason: target });
+    }
   }
 
-  // Getups and passes: first see which attempts get past the opponent's guard, then reconcile.
-  if (state.phase === "ground") {
-    const getupOk: boolean[] = [false, false];
+  // Getups, passes and breaks: only if the phase they were played in still holds. First see which attempts get past
+  // the opponent's guard, then reconcile.
+  if (state.phase === startPhase && isLocked(state)) {
+    const upOk: boolean[] = [false, false];
     const passOk: boolean[] = [false, false];
     for (const id of [0, 1] as FighterId[]) {
       const oppId = opponentOf(id);
       if (wantsUp[id]) {
-        if (guardPlayedThisTurn[oppId] === "getup") {
-          f[id].stamina -= findGuardCard("getup").counterStamina ?? 0;
+        if (timedGuard[oppId]?.guard === "getup") {
+          f[id].stamina -= timedGuard[oppId]!.counterStamina ?? 0;
           events.push({ type: "getupBlocked", fighter: id, timed: true });
         } else if (f[oppId].guard === "getup") {
           events.push({ type: "getupBlocked", fighter: id, timed: false });
           dropGuard(oppId, "used");
-        } else getupOk[id] = true;
+        } else upOk[id] = true;
       }
+      if (wantsBreak[id]) upOk[id] = true; // nothing holds a break
       if (wantsPass[id]) {
-        if (guardPlayedThisTurn[oppId] === "pass") {
-          f[id].stamina -= findGuardCard("pass").counterStamina ?? 0;
+        if (timedGuard[oppId]?.guard === "pass") {
+          f[id].stamina -= timedGuard[oppId]!.counterStamina ?? 0;
           events.push({ type: "passBlocked", fighter: id, timed: true });
         } else if (f[oppId].guard === "pass") {
           events.push({ type: "passBlocked", fighter: id, timed: false });
@@ -312,30 +419,39 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         } else passOk[id] = true;
       }
     }
-    const anyUp = getupOk[0] || getupOk[1];
-    const passer = passOk[0] ? 0 : passOk[1] ? 1 : null;
-    if (anyUp && passer !== null) {
+    const anyUp = upOk[0] || upOk[1];
+    const passers = ([0, 1] as FighterId[]).filter((id) => passOk[id]);
+    if ((anyUp && passers.length) || passers.length === 2) {
       events.push({ type: "stalemate", what: "position" });
     } else if (anyUp) {
-      changePhase("standing", "getup");
-      state.top = null;
-    } else if (passer !== null) {
-      state.top = passer;
-      events.push({ type: "positionChange", top: passer, reason: "pass" });
+      changePhase("standing", state.phase === "clinch" ? "break" : "getup");
+    } else if (passers.length === 1) {
+      const passer = passers[0];
+      if (state.phase === "clinch") {
+        // Turned: dominance swaps, and so do the hexes — the newly pinned fighter is the one on the cage.
+        state.top = passer;
+        [f[0].hex, f[1].hex] = [f[1].hex, f[0].hex];
+        events.push({ type: "positionChange", top: passer, reason: "pass" });
+        events.push({ type: "pinned", fighter: opponentOf(passer), hexes: [f[0].hex, f[1].hex] });
+      } else if (state.top === passer) {
+        state.mount = true;
+        events.push({ type: "positionChange", top: passer, reason: "mount" });
+      } else if (state.mount) {
+        state.mount = false;
+        events.push({ type: "positionChange", top: state.top!, reason: "escape" });
+      } else {
+        state.top = passer;
+        events.push({ type: "positionChange", top: passer, reason: "pass" });
+      }
     }
   }
 
   // ---- 8. Cleanup ----
-  for (const id of [0, 1] as FighterId[]) {
-    const me = f[id];
-    me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + state.config.staminaRegen));
+  for (const me of f) {
+    // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
+    const regen = me.broken.body ? 0 : state.config.staminaRegen;
+    me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + regen));
     me.health = Math.max(0, me.health);
-    for (const kind of ["attack", "defense", "movement"] as const) {
-      const d = drawUpTo(me.hand[kind], me.piles[state.phase][kind], state.config.handSize[kind], state.rngState, { distinct: kind !== "attack" });
-      me.hand[kind] = d.hand;
-      me.piles[state.phase][kind] = d.pile;
-      state.rngState = d.rngState;
-    }
   }
   state.turn += 1;
 
@@ -345,11 +461,36 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   else if (dead[0]) (state.winner = 1), (reason = "KO");
   else if (dead[1]) (state.winner = 0), (reason = "KO");
   else if (submittedBy.length === 1) (state.winner = submittedBy[0]), (reason = "submission");
-  else if (state.turn >= state.config.maxTurns) {
+  else if (state.turn >= totalTurns(state.config)) {
     state.winner = f[0].health === f[1].health ? "draw" : f[0].health > f[1].health ? 0 : 1;
     reason = "decision";
   }
-  if (state.winner !== null) events.push({ type: "gameOver", winner: state.winner, reason });
+  if (state.winner !== null) {
+    events.push({ type: "gameOver", winner: state.winner, reason });
+  } else if (state.turn % state.config.turnsPerRound === 0) {
+    // Between rounds: back to their corners standing, body areas recover some, debuffs clear. Overall health doesn't.
+    changePhase("standing", "round");
+    const starts = startHexes(state.config);
+    for (const me of f) {
+      me.hex = starts[me.id];
+      me.downed = false;
+      dropGuard(me.id, "round over");
+      for (const a of AREAS) {
+        me.areas[a] = Math.min(state.config.areaHealth, me.areas[a] + state.config.areaRoundRegen);
+        me.broken[a] = false;
+      }
+    }
+    events.push({ type: "roundStart", round: roundOf(state.config, state.turn) });
+  }
+
+  for (const me of f) {
+    for (const kind of ["attack", "defense", "movement"] as const) {
+      const d = drawUpTo(me.hand[kind], me.piles[state.phase][kind], state.config.handSize[kind], state.rngState, { distinct: kind !== "attack" });
+      me.hand[kind] = d.hand;
+      me.piles[state.phase][kind] = d.pile;
+      state.rngState = d.rngState;
+    }
+  }
 
   state.log = [...state.log, ...events];
   return state;
@@ -361,10 +502,4 @@ function discard(me: FighterState, kind: "attack" | "defense" | "movement", indi
     const [card] = me.hand[kind].splice(i, 1);
     me.piles[getCard(card).phase][kind].discard.push(card);
   }
-}
-
-function findGuardCard(guard: GuardKind): DefenseCard {
-  const c = DEFENSES.find((d) => d.guard === guard);
-  if (!c) throw new Error(`No defense card for guard ${guard}`);
-  return c;
 }

@@ -8,8 +8,10 @@ interface Props {
   disabled: Record<CardKind, number[]>;
   restCount: number;
   restDisabled: boolean;
-  /** Tutorial: the cards to tap next ("rest" means the Rest button). */
-  hint?: { kind: CardKind | "rest"; index: number }[];
+  /** Tutorial: the cards to tap next ("rest" / "standUp" mean those buttons). */
+  hint?: { kind: CardKind | "rest" | "standUp"; index: number }[];
+  /** Present only while knocked down: the cardless Stand Up slot. */
+  standUp?: { selected: boolean; cost: number; disabled: boolean; onClick: () => void };
   onClick: (kind: CardKind, index: number) => void;
   onRest: () => void;
 }
@@ -35,7 +37,7 @@ function describe(c: Card): string {
       return bits.join(" · ");
     }
     case "movement":
-      return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing", pass: "bottom only · reverse to top" }[c.move];
+      return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing", pass: c.phase === "clinch" ? "pinned only · turn them" : "top: mount · bottom: reverse / escape", break: "back to standing" }[c.move];
   }
 }
 
@@ -47,13 +49,13 @@ function canHover(): boolean {
 
 /** Every detail of a card, one line each, for the hover / tap popover. */
 export function cardDetails(c: Card): string[] {
-  const lines: string[] = [`${c.phase === "ground" ? "Ground" : "Standing"} ${c.kind}`, `Costs ${c.stamina} stamina`];
-  if (c.requires) lines.push(`Only from ${c.requires} position`);
+  const lines: string[] = [`${{ standing: "Standing", clinch: "Clinch", ground: "Ground" }[c.phase]} ${c.kind}`, `Costs ${c.stamina} stamina`];
+  if (c.requires) lines.push(`Only from ${c.phase === "clinch" ? (c.requires === "top" ? "the dominant" : "the pinned") : c.requires} position`);
   switch (c.kind) {
     case "attack": {
       const shape = c.width === 1 ? "Straight: hits the aimed hex" : c.width === 2 ? "Hook: sweeps the aimed hex + 1 more across your front" : "Sweep: sweeps the aimed hex + 2 more across your front";
       lines.push(shape);
-      if (c.phase === "ground") lines.push("Thrown on its own — no movement");
+      if (c.phase !== "standing") lines.push("Thrown on its own — no movement; always reaches (you're locked together)");
       else lines.push(c.width === 1 ? "Can be thrown with any movement (move first, then strike)" : "Can be thrown while circling (Circle first, then strike)");
       if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
       lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${GUARD_FOR_TARGET[c.target] ? ` (stopped by ${GUARD_LABELS[GUARD_FOR_TARGET[c.target]!]} guard)` : ""}`);
@@ -62,12 +64,22 @@ export function cardDetails(c: Card): string[] {
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
       lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
       if (c.knockback) lines.push(`Clean hit shoves them back ${c.knockback} hex — only if you're already touching, and the cage stops it`);
-      if (c.target === "takedown") lines.push("Lands → fight goes to the ground, you on top");
-      if (c.target === "sub") lines.push("Taps them if the drain leaves them at 0 stamina");
+      if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; can finish a downed one (→ you in mount)");
+      if (c.strike === "kick") lines.push("Kick: illegal against a downed opponent");
+      if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
+      if (c.target === "takedown" || c.target === "trip") lines.push("Lands → fight goes to the ground, you on top");
+      if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
+      if (c.target === "gnp") lines.push("Crits from mount");
+      if (c.target === "sub") lines.push("Taps them if the drain leaves them at 0 stamina. Not from the bottom of mount");
       break;
     }
     case "defense":
       lines.push(`Guards ${GUARD_LABELS[c.guard]}`);
+      if (c.guard === "slip") {
+        lines.push("Every head strike that reaches you misses — the guard stays up");
+        lines.push("Anything else (body, legs, takedown, clinch) lands as a CRIT, and the guard drops");
+        break;
+      }
       lines.push("Already up when hit: half damage, no stun, guard drops");
       lines.push(`Played the turn they attack: parry — no damage${c.counter ? `, counter for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
       lines.push("Drops when you attack or the phase changes");
@@ -79,14 +91,17 @@ export function cardDetails(c: Card): string[] {
         retreat: "Move to an adjacent hex further from the opponent",
         lunge: "Move 2 hexes in a straight line",
         getup: "Return to standing unless they hold Block Getup",
-        pass: "Reverse position (bottom → top) unless they hold Block Pass",
+        pass: c.phase === "clinch"
+          ? "Pinned fighter only: turn them — you become dominant and they go to the cage — unless they hold Defend Pass"
+          : "Top: pass to mount (ground and pound crits, no subs from under you). Bottom: reverse to top — or, under mount, escape back to guard. Stopped by Block Pass",
+        break: "Break the clinch: back to standing (a pass the same turn makes it a stalemate)",
       }[c.move]);
       break;
   }
   return lines;
 }
 
-export function Hand({ fighter, selected, disabled, restCount, restDisabled, hint, onClick, onRest }: Props) {
+export function Hand({ fighter, selected, disabled, restCount, restDisabled, hint, standUp, onClick, onRest }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   // Touch: a long press shows a card's details; a tap just selects it.
   const pressTimer = useRef<number | null>(null);
@@ -169,6 +184,15 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, hin
                 </div>
               );
             })}
+            {kind === "movement" && standUp && (
+              <button className={`card rest standup ${standUp.selected ? "selected" : ""} ${hint?.some((x) => x.kind === "standUp") ? "hint" : ""}`} disabled={standUp.disabled} onClick={standUp.onClick}>
+                <div className="card-head">
+                  <span className="card-name">Stand Up</span>
+                  <span className="card-cost">{standUp.cost}⚡</span>
+                </div>
+                <div className="card-desc">you're down · uses a movement slot</div>
+              </button>
+            )}
             {kind === "movement" && (
               <button className={`card rest ${restCount ? "selected" : ""} ${hint?.some((x) => x.kind === "rest") ? "hint" : ""}`} disabled={restDisabled} onClick={onRest}>
                 <div className="card-head">

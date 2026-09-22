@@ -13,7 +13,7 @@ type Role = "host" | "guest";
 const CONNECT_TIMEOUT_MS = 15000;
 
 /** Host: register a game code and wait for a friend. `onCode` fires as soon as the code is ready to share. */
-export function hostGame(onCode: (code: string) => void, signal?: AbortSignal): Promise<Match> {
+export function hostGame(onCode: (code: string) => void, signal?: AbortSignal, rounds = 3): Promise<Match> {
   return new Promise((resolve, reject) => {
     const code = generateCode();
     const peer = new Peer(peerIdForCode(code));
@@ -35,8 +35,8 @@ export function hostGame(onCode: (code: string) => void, signal?: AbortSignal): 
         }
         settled = true;
         const seed = (Math.random() * 0xffffffff) >>> 0;
-        const match = new PeerMatch(peer, conn, "host", seed);
-        conn.send({ t: "hello", seed } satisfies NetMessage);
+        const match = new PeerMatch(peer, conn, "host", seed, rounds);
+        conn.send({ t: "hello", seed, rounds } satisfies NetMessage);
         resolve(match);
       });
     });
@@ -70,7 +70,7 @@ export function joinGame(rawCode: string, signal?: AbortSignal): Promise<Match> 
           conn.off("data", onFirst);
           clearTimeout(timer);
           settled = true;
-          resolve(new PeerMatch(peer, conn, "guest", msg.seed));
+          resolve(new PeerMatch(peer, conn, "guest", msg.seed, msg.rounds ?? 3));
         };
         conn.on("data", onFirst);
       });
@@ -105,7 +105,7 @@ class PeerMatch implements Match {
   private pendingTurn: { resolve: (s: GameState) => void } | null = null;
   private pendingRestart: { resolve: (s: GameState) => void } | null = null;
 
-  constructor(private peer: Peer, private conn: DataConnection, private role: Role, seed: number) {
+  constructor(private peer: Peer, private conn: DataConnection, private role: Role, seed: number, private rounds = 3) {
     this.playerId = role === "host" ? 0 : 1;
     this.label = "Friend";
     this.initial = this.newGame(seed);
@@ -117,7 +117,7 @@ class PeerMatch implements Match {
 
   private newGame(seed: number): GameState {
     const names: [string, string] = this.role === "host" ? ["You", "Friend"] : ["Friend", "You"];
-    return createGame({ seed, names });
+    return createGame({ seed, names, config: { rounds: this.rounds } });
   }
 
   private send(msg: NetMessage) {
@@ -156,7 +156,7 @@ class PeerMatch implements Match {
     if (this.role === "host") {
       const seed = (Math.random() * 0xffffffff) >>> 0;
       this.resetTurn();
-      this.send({ t: "hello", seed });
+      this.send({ t: "hello", seed, rounds: this.rounds });
       return Promise.resolve(this.newGame(seed));
     }
     this.send({ t: "rematch" });
@@ -181,6 +181,7 @@ class PeerMatch implements Match {
       case "hello": {
         // Host started a new game (rematch, or one we asked for).
         this.resetTurn();
+        this.rounds = msg.rounds ?? 3;
         const state = this.newGame(msg.seed);
         if (this.pendingRestart) {
           this.pendingRestart.resolve(state);

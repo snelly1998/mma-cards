@@ -1,9 +1,10 @@
+import { PHASES } from "../engine";
 import type { Commit, GameState } from "../engine";
 
 /** Messages exchanged between the two browsers. The host is fighter 0, the guest fighter 1. */
 export type NetMessage =
   /** Host → guest: start (or restart) a game from this seed. */
-  | { t: "hello"; seed: number }
+  | { t: "hello"; seed: number; rounds?: number }
   /** Either side: my commit for this turn, with a digest of the state I'm committing from. */
   | { t: "commit"; turn: number; commit: Commit; digest: string }
   /** Guest → host: please start a new game. */
@@ -15,10 +16,10 @@ export type NetMessage =
 
 /** Digest of everything that must match between peers (names and log are local-only). */
 export function stateDigest(s: GameState): string {
-  const parts: unknown[] = [s.turn, s.phase, s.top, s.rngState, s.winner];
+  const parts: unknown[] = [s.turn, s.phase, s.top, s.mount, s.rngState, s.winner];
   for (const f of s.fighters) {
-    parts.push(f.hex.q, f.hex.r, f.health, f.stamina, f.guard, f.hand.attack, f.hand.defense, f.hand.movement);
-    for (const phase of ["standing", "ground"] as const) {
+    parts.push(f.hex.q, f.hex.r, f.health, f.stamina, f.guard, f.areas, f.broken, f.downed, f.hand.attack, f.hand.defense, f.hand.movement);
+    for (const phase of PHASES) {
       for (const kind of ["attack", "defense", "movement"] as const) {
         parts.push(f.piles[phase][kind].deck.length, f.piles[phase][kind].discard.length);
       }

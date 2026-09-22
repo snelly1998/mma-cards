@@ -73,7 +73,7 @@ function bloodSplatters(state: GameState): { x: number; y: number; r: number; ke
 
 /** Short guard names that fit under a token even when fighters are adjacent. */
 const GUARD_SHORT: Record<GuardKind, string> = {
-  high: "HIGH", body: "BODY", check: "LEGS", sprawl: "SPRAWL", gnp: "BLOCK", sub: "SUB BLK", getup: "HOLD", pass: "PIN",
+  high: "HIGH", body: "BODY", check: "LEGS", sprawl: "SPRAWL", slip: "SLIP", trip: "TRIP", gnp: "BLOCK", sub: "SUB BLK", getup: "HOLD", pass: "PIN",
 };
 
 /** Timing of the turn replay: tokens slide first, then attacks play one after another. */
@@ -97,6 +97,8 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
   const out: AttackFx[] = [];
   for (const e of events) {
     if (e.type !== "attackLanded" && e.type !== "attackBlocked" && e.type !== "attackParried" && e.type !== "attackWhiff" && e.type !== "attackCancelled") continue;
+    // Board animations use end-of-turn hexes; a round reset moves everyone, so skip replay for that turn's strikes.
+    if (events.some((x) => x.type === "roundStart")) continue;
     const delayMs = MOVE_MS + out.length * ATTACK_GAP_MS;
     const attackerHex = state.fighters[e.fighter].hex;
     const opp: FighterId = e.fighter === 0 ? 1 : 0;
@@ -111,10 +113,10 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "PARRY", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
         break;
       case "attackWhiff":
-        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: "whiff", cls: "whiff", hitFighter: null, delayMs });
+        out.push({ fighter: e.fighter, arc: e.arc, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, delayMs });
         break;
       case "attackCancelled":
-        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
+        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
         break;
     }
   }
@@ -240,9 +242,13 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
                 {f.id === playerId ? "P" : f.name.charAt(0).toUpperCase()}
               </text>
             </g>
-            {state.phase === "ground" && (
+            {(state.phase !== "standing" || f.downed) && (
               <text x={0} y={-SIZE * 0.72} className="guard-label">
-                {state.top === f.id ? "TOP" : "BOTTOM"}
+                {f.downed
+                  ? "DOWN"
+                  : state.phase === "clinch"
+                    ? state.top === f.id ? "DOMINANT" : "CAGED"
+                    : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
               </text>
             )}
             {f.guard && (

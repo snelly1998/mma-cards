@@ -5,7 +5,7 @@ import {
   directionTo, hexAdd, hexDistance, hexEquals, hexSub, hexToPixel, neighbour, neighbours, onBoard,
 } from "./hex";
 import type { Hex } from "./hex";
-import { isRest } from "./types";
+import { isCardMove, isRest, isStandUp } from "./types";
 import type { AttackCard, Card, Commit, FighterId, GameState, GuardKind, MovementCard, MovePlay, Sweep, Target } from "./types";
 
 export function opponentOf(id: FighterId): FighterId {
@@ -14,15 +14,39 @@ export function opponentOf(id: FighterId): FighterId {
 
 /** Which guard stops an attack aimed at `target`. */
 export const GUARD_FOR_TARGET: Record<Target, GuardKind | null> = {
-  head: "high", body: "body", legs: "check", takedown: "sprawl", gnp: "gnp", sub: "sub",
+  head: "high", body: "body", legs: "check", takedown: "sprawl", clinch: "sprawl", trip: "trip", gnp: "gnp", sub: "sub",
 };
 
-/** A card's phase and top/bottom requirement against the current state. */
+/** Clinch and ground: the fighters are locked together, so attacks always reach and nobody moves hexes. */
+export function isLocked(state: GameState): boolean {
+  return state.phase !== "standing";
+}
+
+/** "top" / "bottom" for the ground and clinch (top = dominant in the clinch); null when standing. */
+export function positionOf(state: GameState, id: FighterId): "top" | "bottom" | null {
+  return state.top === null ? null : state.top === id ? "top" : "bottom";
+}
+
+/** Attack speed after conditions: a hobbled fighter (legs broken this round) is 1 slower. */
+export function effectiveSpeed(state: GameState, id: FighterId, card: AttackCard): number {
+  return card.speed - (state.fighters[id].broken.legs ? 1 : 0);
+}
+
+/**
+ * A card's phase and position requirement against the current state, plus the situational bans: a downed fighter
+ * plays no attacks or movement cards (they Stand Up or Rest), the bottom of mount can't submit, the top of mount has
+ * nowhere further to pass.
+ */
 export function cardUsable(state: GameState, id: FighterId, card: Card): boolean {
   if (card.phase !== state.phase) return false;
-  if (!card.requires) return true;
-  const mine = state.top === id ? "top" : state.top === null ? null : "bottom";
-  return mine === card.requires;
+  const pos = positionOf(state, id);
+  if (card.requires && pos !== card.requires) return false;
+  if (state.fighters[id].downed && card.kind !== "defense") return false;
+  if (state.phase === "ground" && state.mount) {
+    if (card.kind === "attack" && card.target === "sub" && pos === "bottom") return false;
+    if (card.kind === "movement" && card.move === "pass" && pos === "top") return false;
+  }
+  return true;
 }
 
 /**
@@ -108,12 +132,14 @@ export function legalMoveDests(state: GameState, id: FighterId, card: MovementCa
     case "retreat":
       return neighbours(from).filter((h) => free(h) && hexDistance(h, opp) > dist);
     case "lunge":
+      if (state.fighters[id].broken.legs) return []; // hobbled
       return neighbours(from)
         .filter(free)
         .map((mid) => hexAdd(mid, hexSub(mid, from)))
         .filter(free);
     case "getup":
     case "pass":
+    case "break":
       // Non-spatial: you stay on your hex; the phase / position change is resolved by the engine.
       return [from];
   }
@@ -132,19 +158,19 @@ export interface AttackOption {
  * hooks and sweeps only with a Circle — you swing as you come around. On the ground attacks are always solo.
  */
 export function canMoveWith(card: AttackCard, move: MovementCard | "rest" | null): boolean {
-  if (card.phase === "ground") return false;
+  if (card.phase !== "standing") return false;
   if (card.width === 1) return true;
   return move !== null && move !== "rest" && move.move === "circle";
 }
 
-/** The movement card behind a movement slot, or "rest". */
+/** The movement card behind a movement slot, or "rest" for a cardless slot (Rest / Stand Up). */
 export function movePlayCard(state: GameState, id: FighterId, play: MovePlay): MovementCard | "rest" {
-  return isRest(play) ? "rest" : (getCard(state.fighters[id].hand.movement[play.cardIndex]) as MovementCard);
+  return isCardMove(play) ? (getCard(state.fighters[id].hand.movement[play.cardIndex]) as MovementCard) : "rest";
 }
 
 /** Where an attack commit strikes from: after its own movement slot, if any. */
 export function attackOrigin(state: GameState, id: FighterId, move: MovePlay | undefined): Hex {
-  return move && !isRest(move) ? move.dest : state.fighters[id].hex;
+  return move && isCardMove(move) ? move.dest : state.fighters[id].hex;
 }
 
 /**
@@ -161,8 +187,10 @@ export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, stam
     const card = getCard(cardId) as AttackCard;
     if (!cardUsable(state, id, card) || stamina < card.stamina) return;
     if (withMove !== null && !canMoveWith(card, withMove)) return;
-    // On the ground the fighters are locked together: the only anchor is the opponent's hex.
-    const anchors = state.phase === "ground" ? [opp.hex] : neighbours(from).filter((h) => onBoard(h, state.config.boardRadius));
+    // A downed opponent can only be punched: kicking a grounded fighter is illegal, and they're already down.
+    if (opp.downed && card.strike !== "punch") return;
+    // Clinch / ground: the fighters are locked together, so the only anchor is the opponent's hex.
+    const anchors = isLocked(state) ? [opp.hex] : neighbours(from).filter((h) => onBoard(h, state.config.boardRadius));
     for (const anchor of anchors) {
       const sweeps: Sweep[] = card.width > 1 ? naturalSweeps(from, opp.hex, anchor) : ["cw"];
       for (const sweep of sweeps) {
@@ -203,7 +231,9 @@ export function legalDefenses(state: GameState, id: FighterId, staminaLeft: numb
 }
 
 export function moveCost(state: GameState, id: FighterId, play: MovePlay): number {
-  return isRest(play) ? 0 : getCard(state.fighters[id].hand.movement[play.cardIndex]).stamina;
+  if (isRest(play)) return 0;
+  if (isStandUp(play)) return state.config.standUpStamina;
+  return getCard(state.fighters[id].hand.movement[play.cardIndex]).stamina;
 }
 
 export function validateCommit(state: GameState, id: FighterId, commit: Commit): string | null {
@@ -218,7 +248,7 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
         left -= moveCost(state, id, commit.move);
         const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard | undefined;
         if (card && !canMoveWith(card, movePlayCard(state, id, commit.move))) {
-          return card.phase === "ground" ? "Ground attacks can't be paired with a movement" : "Hooks and sweeps can only be thrown while circling";
+          return card.phase !== "standing" ? "Clinch and ground attacks can't be paired with a movement" : "Hooks and sweeps can only be thrown while circling";
         }
       }
       const ok = legalAttacks(state, id, attackOrigin(state, id, commit.move), left, commit.move ? movePlayCard(state, id, commit.move) : null).some(
@@ -235,10 +265,11 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
     }
     case "doubleMove": {
       const [a, b] = commit.moves;
-      if (!isRest(a) && !isRest(b) && a.cardIndex === b.cardIndex) return "Cannot play the same movement card twice";
+      if (isCardMove(a) && isCardMove(b) && a.cardIndex === b.cardIndex) return "Cannot play the same movement card twice";
+      if (isStandUp(a) && isStandUp(b)) return "You only need to stand up once";
       const err = validateMove(state, id, a, me.hex, opp, me.stamina);
       if (err) return err;
-      const from = isRest(a) ? me.hex : a.dest;
+      const from = isCardMove(a) ? a.dest : me.hex;
       return validateMove(state, id, b, from, opp, me.stamina - moveCost(state, id, a));
     }
   }
@@ -247,6 +278,10 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
 function validateMove(state: GameState, id: FighterId, play: MovePlay, from: Hex, opp: Hex, stamina: number): string | null {
   if (isRest(play)) return null;
   const me = state.fighters[id];
+  if (isStandUp(play)) {
+    if (!me.downed) return "You're not down";
+    return stamina < state.config.standUpStamina ? "Not enough stamina to stand up" : null;
+  }
   const cardId = me.hand.movement[play.cardIndex];
   if (!cardId) return "No such movement card";
   const card = getCard(cardId) as MovementCard;
@@ -267,6 +302,9 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
   const firsts: { play: MovePlay; from: Hex; left: number; exclude?: number }[] = [
     { play: { rest: true }, from: me.hex, left: me.stamina },
   ];
+  if (me.downed && me.stamina >= state.config.standUpStamina) {
+    firsts.push({ play: { standUp: true }, from: me.hex, left: me.stamina - state.config.standUpStamina });
+  }
   for (const m of legalMoves(state, id, me.hex, me.stamina)) {
     for (const dest of m.dests) {
       firsts.push({ play: { cardIndex: m.cardIndex, dest }, from: dest, left: me.stamina - m.card.stamina, exclude: m.cardIndex });
@@ -282,6 +320,7 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
       out.push({ type: "moveDefend", move: f.play, defenseIndex });
     }
     out.push({ type: "doubleMove", moves: [f.play, { rest: true }] });
+    if (me.downed && isRest(f.play) && f.left >= state.config.standUpStamina) out.push({ type: "doubleMove", moves: [f.play, { standUp: true }] });
     for (const m2 of legalMoves(state, id, f.from, f.left, f.exclude)) {
       for (const dest2 of m2.dests) {
         out.push({ type: "doubleMove", moves: [f.play, { cardIndex: m2.cardIndex, dest: dest2 }] });
