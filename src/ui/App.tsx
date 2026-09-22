@@ -243,10 +243,14 @@ export function App() {
   }
   return (
     <Fight
-      key={match.label + match.playerId}
+      key={`${match.label}${match.playerId}${tutorial ?? ""}`}
       match={match}
       subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : difficulty.label}
       tutorial={tutorial}
+      onNextTutorial={(k) => {
+        match.close();
+        startFight(tutorialMatch(k), k);
+      }}
       onQuit={() => {
         match.close();
         setMatch(null);
@@ -278,7 +282,16 @@ function Footer() {
   );
 }
 
-function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: string; tutorial?: TutorialKind | null; onQuit: () => void }) {
+/** The tutorials run as a course: striking → clinch → ground, then a real fight against Coach. */
+const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { striking: "clinch", clinch: "ground", ground: null };
+
+function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
+  match: Match;
+  subtitle: string;
+  tutorial?: TutorialKind | null;
+  onNextTutorial?: (kind: TutorialKind) => void;
+  onQuit: () => void;
+}) {
   const PLAYER = match.playerId;
   const OTHER = PLAYER === 0 ? 1 : 0;
   const [state, setState] = useState<GameState>(match.initial);
@@ -472,19 +485,36 @@ function Fight({ match, subtitle, tutorial, onQuit }: { match: Match; subtitle: 
               {disconnected}
               <button className="primary" onClick={onQuit}>Back</button>
             </div>
+          ) : gameOver && tutorial ? (
+            // The graduation fight is over: that's the end of the course.
+            <div className="result">
+              {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You beat Coach!" : `${match.label} wins.`}
+              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Tutorial complete — you're ready for a real opponent.</span>
+              <button className="primary" onClick={onQuit}>Back to main menu</button>
+            </div>
           ) : gameOver ? (
             <div className="result">
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : `${match.label} wins.`}
               <button className="primary" onClick={onNewGame} disabled={waiting}>{waiting ? "Waiting…" : "Rematch"}</button>
             </div>
-          ) : tutorialOver ? (
+          ) : tutorialOver && NEXT_TUTORIAL[tutorial] ? (
             <div className="result">
-              Tutorial complete.
-              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Coach is fighting back from here.</span>
+              {TUTORIALS[tutorial].title} tutorial complete.
+              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
+                Next up: the {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title.toLowerCase()} — {TUTORIALS[NEXT_TUTORIAL[tutorial]!].blurb}
+              </span>
               <div className="coach-foot">
                 <button className="small" onClick={onQuit}>Back to menu</button>
-                <button className="primary" onClick={() => setCoachDone(true)}>Keep sparring</button>
+                <button className="primary" onClick={() => onNextTutorial?.(NEXT_TUTORIAL[tutorial]!)}>
+                  Start {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title.toLowerCase()} tutorial
+                </button>
               </div>
+            </div>
+          ) : tutorialOver ? (
+            <div className="result">
+              That's every lesson.
+              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Now finish the fight — Coach fights back for real from here.</span>
+              <button className="primary" onClick={() => setCoachDone(true)}>Finish the fight</button>
             </div>
           ) : null}
         </div>

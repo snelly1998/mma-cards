@@ -44,7 +44,10 @@ sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parri
 ## Tutorial
 
 Tutorials come in three kinds (`TutorialKind`: striking / ground / clinch), chosen from the home menu's Tutorials
-picker or `?tutorial=ground|clinch` (any other value opens striking).
+picker or `?tutorial=ground|clinch` (any other value opens striking). They run as a course (`NEXT_TUTORIAL` in `src/ui/App.tsx`):
+finishing striking offers the clinch tutorial, finishing the clinch offers the ground tutorial, and after the ground
+lessons the player finishes the fight against Coach for real; when that fight ends, the only way on is back to the
+main menu.
 
 - `src/match/tutorialMatch.ts` holds one `Script` per kind: `setup` fixes the start state (phase, top/mount, hexes,
   fixed hands via `dealFixed`, and `stackDeck` to control what's drawn on a later phase change), and `coach` scripts
