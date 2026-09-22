@@ -12,6 +12,8 @@ interface Props {
   /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
   attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null; origin: Hex } | null;
   plannedMoves: Hex[];
+  /** Tutorial: the hexes to click next, drawn with a pulsing outline. */
+  hintHexes?: Hex[];
   onHexClick: (h: Hex) => void;
   /** Events of the turn that just resolved, replayed as animations. `key` changes per turn to restart them. */
   effects?: { key: number; events: GameEvent[] } | null;
@@ -119,7 +121,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
   return out;
 }
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick, effects }: Props) {
+export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, hintHexes, onHexClick, effects }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
@@ -153,6 +155,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           isClickable && `clickable ${clickableRole}`,
           inArc && "arc",
           planIndex >= 0 && "planned",
+          hintHexes?.some((c) => hexEquals(c, h)) && "hint",
         ]
           .filter(Boolean)
           .join(" ");
@@ -170,6 +173,11 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       {bloodSplatters(state).map((b) => (
         <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
       ))}
+      {/* Same as the arc outline below: redraw on top, or the next hex's border cuts through it */}
+      {hintHexes?.map((h) => {
+        const { x, y } = hexToPixel(h, SIZE);
+        return <polygon key={`hint-${hexKey(h)}`} className="hint-outline" points={hexPoints(x, y)} pointerEvents="none" />;
+      })}
       {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
       {arc.map((h) => {
         const { x, y } = hexToPixel(h, SIZE);

@@ -32,13 +32,26 @@ src/ai/       Bots. Depend only on src/engine.
 
 src/ui/       React renderer. Knows nothing about rules beyond calling the engine.
   commitBuilder.ts  turns clicks into a Commit (pure, testable)
+  Tutorial.tsx      the lesson script (text + the check each lesson's commit must pass) and the coaching card
   Board.tsx / Hand.tsx / EventLog.tsx / App.tsx
 
-src/match/    The Match interface the fight screen plays against: a bot (botMatch) or a friend.
+src/match/    The Match interface the fight screen plays against: a bot (botMatch), a friend, or the tutorial coach.
 src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format; peerMatch.ts hosts/joins.
 
 sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parried per game)
 ```
+
+## Tutorial
+
+The lessons also highlight what to click next — the card, then the hexes — recomputed from the half-built commit
+(`Lesson.highlight` in `src/ui/Tutorial.tsx`, rendered as `.card.hint` / `.hint-outline`).
+
+`src/match/tutorialMatch.ts` deals both fighters fixed opening hands, starts them three hexes apart, and scripts
+Coach for three turns (step in · straight at the hex you're on · straight at your head), falling back to the
+heuristic bot if a scripted play is ever illegal. `src/ui/Tutorial.tsx` holds the matching lessons: coaching pages
+before the turn, a one-line task while the board is live, and a debrief after it resolves. Each lesson's `check`
+gates the Commit button, so the fight can only go the way the text describes — including requiring the strike to
+actually reach Coach, or the debrief would be describing a punch that missed. `?tutorial=1` opens it directly.
 
 ## Playing a friend
 
@@ -65,6 +78,7 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - **Caught passing**: a mover who crosses any arc hex while travelling *against* the sweep is hit even if they end outside the arc. Moving *with* the sweep and out of it escapes.
   - **Crit** (`critMultiplier`, 1.5×): a clean hit on a fighter who moved *into* the strike — closed distance on the attacker, or moved against the sweep. Blocks/parries never crit.
   - **Reach**: a card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. On the ground the fighters are locked together, so ground attacks always reach.
+  - **Knockback** (`knockback`, hexes): a clean hit shoves the victim straight back, but **only from touching range** — the Push Kick reaches 2, and thrown at reach it just hits rather than opening up distance that's already there. The cage stops the shove; a fighter shoved before their own not-yet-resolved strike re-aims it from where they land.
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
 - **Rest**: always available, takes one movement slot, +1 stamina. Everyone also regains 1 stamina at the end of each turn.
 - **Commit** (both players, secretly, each turn): one of

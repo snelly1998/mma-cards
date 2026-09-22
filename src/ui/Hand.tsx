@@ -8,6 +8,8 @@ interface Props {
   disabled: Record<CardKind, number[]>;
   restCount: number;
   restDisabled: boolean;
+  /** Tutorial: the cards to tap next ("rest" means the Rest button). */
+  hint?: { kind: CardKind | "rest"; index: number }[];
   onClick: (kind: CardKind, index: number) => void;
   onRest: () => void;
 }
@@ -20,6 +22,7 @@ function describe(c: Card): string {
       if (c.range && c.range > 1) bits.splice(2, 0, `reach ${c.range}`);
       if (c.requires) bits.unshift(`${c.requires} only`);
       if (c.staminaDamage) bits.push(`-${c.staminaDamage} sta`);
+      if (c.knockback) bits.push("pushes back");
       bits.push(`spd ${c.speed}`);
       if (c.stun) bits.push("stun");
       if (c.whiffStamina) bits.push(`whiff -${c.whiffStamina}`);
@@ -58,6 +61,7 @@ export function cardDetails(c: Card): string[] {
       lines.push(`Speed ${c.speed} (higher resolves first)`);
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
       lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
+      if (c.knockback) lines.push(`Clean hit shoves them back ${c.knockback} hex — only if you're already touching, and the cage stops it`);
       if (c.target === "takedown") lines.push("Lands → fight goes to the ground, you on top");
       if (c.target === "sub") lines.push("Taps them if the drain leaves them at 0 stamina");
       break;
@@ -82,7 +86,7 @@ export function cardDetails(c: Card): string[] {
   return lines;
 }
 
-export function Hand({ fighter, selected, disabled, restCount, restDisabled, onClick, onRest }: Props) {
+export function Hand({ fighter, selected, disabled, restCount, restDisabled, hint, onClick, onRest }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   // Touch: a long press shows a card's details; a tap just selects it.
   const pressTimer = useRef<number | null>(null);
@@ -130,11 +134,12 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
               const c = getCard(id);
               const isSel = selected[kind].includes(i);
               const isDis = disabled[kind].includes(i);
+              const isHint = !!hint?.some((x) => x.kind === kind && x.index === i);
               const key = `${kind}-${i}`;
               return (
                 <div key={key} className={`card-wrap ${info === key ? "info-open" : ""}`}>
                   <button
-                    className={`card ${kind} ${isSel ? "selected" : ""}`}
+                    className={`card ${kind} ${isSel ? "selected" : ""} ${isHint ? "hint" : ""}`}
                     disabled={isDis}
                     onClick={() => {
                       // A long press only shows details; it must not also select the card.
@@ -165,7 +170,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, onC
               );
             })}
             {kind === "movement" && (
-              <button className={`card rest ${restCount ? "selected" : ""}`} disabled={restDisabled} onClick={onRest}>
+              <button className={`card rest ${restCount ? "selected" : ""} ${hint?.some((x) => x.kind === "rest") ? "hint" : ""}`} disabled={restDisabled} onClick={onRest}>
                 <div className="card-head">
                   <span className="card-name">Rest{restCount > 1 ? ` ×${restCount}` : ""}</span>
                   <span className="card-cost">+1⚡</span>

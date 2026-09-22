@@ -2,7 +2,7 @@
 
 import { DEFENSES, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { directionTo, hexAdd, hexEquals, hexSub, neighbour } from "./hex";
+import { directionTo, hexAdd, hexDistance, hexEquals, hexSub, neighbour, onBoard } from "./hex";
 import type { Hex } from "./hex";
 import { GUARD_FOR_TARGET, attackArc, attackOrigin, legalMoveDests, movementVsStrike, opponentOf, validateCommit } from "./rules";
 import { isRest } from "./types";
@@ -18,6 +18,8 @@ interface PendingAttack {
   sweep: Sweep;
   arc: Hex[];
   cancelled: boolean;
+  /** Set once this strike has been worked out, so a later knockback doesn't rewrite a finished arc. */
+  resolved: boolean;
 }
 
 type PendingMove =
@@ -56,6 +58,34 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (f[id].guard) {
       f[id].guard = null;
       events.push({ type: "guardDropped", fighter: id, reason });
+    }
+  };
+  /**
+   * Shove a fighter straight back along the line from the attacker. Only lands from touching range: a push kick
+   * thrown at reach just hits, it doesn't open more distance. The cage stops the shove.
+   */
+  const pushBack = (byId: FighterId, victimId: FighterId, hexes: number) => {
+    const by = f[byId];
+    const victim = f[victimId];
+    if (hexDistance(by.hex, victim.hex) !== 1) return;
+    const dir = directionTo(by.hex, victim.hex);
+    if (dir < 0) return;
+    const from = victim.hex;
+    let to = from;
+    for (let i = 0; i < hexes; i++) {
+      const next = neighbour(to, dir);
+      if (!onBoard(next, state.config.boardRadius)) break; // backed into the cage
+      to = next;
+    }
+    const moved = !hexEquals(to, from);
+    events.push({ type: "knockback", fighter: victimId, from, to: moved ? to : null });
+    if (!moved) return;
+    victim.hex = to;
+    // They throw from where they end up: re-aim any strike of theirs still waiting to resolve.
+    for (const other of attacks) {
+      if (other.fighter !== victimId || other.resolved) continue;
+      const anchor = state.phase === "ground" ? f[byId].hex : neighbour(to, other.dir);
+      other.arc = attackArc(to, anchor, other.card.width, other.sweep, other.card.range);
     }
   };
   const changePhase = (phase: Phase, reason: string) => {
@@ -99,7 +129,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         dropGuard(id, "attacked");
         const origin = attackOrigin(state, id, commit.move);
         const dir = state.phase === "ground" ? 0 : directionTo(origin, commit.anchor);
-        attacks.push({ fighter: id, card, dir, sweep: commit.sweep, arc: [], cancelled: false });
+        attacks.push({ fighter: id, card, dir, sweep: commit.sweep, arc: [], cancelled: false, resolved: false });
         if (commit.move) {
           queueMove(commit.move, me.hex);
           discard(me, "movement", cardIndices([commit.move]));
@@ -184,12 +214,14 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     const opp = f[oppId];
 
     if (atk.cancelled) {
+      atk.resolved = true;
       events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: "stunned", arc: atk.arc });
       continue;
     }
 
     const mvs = movementVsStrike(me.hex, atk.arc, atk.card.width, atk.sweep, paths[oppId]);
     const reaches = atk.arc.some((h) => hexEquals(h, opp.hex)) || mvs.caughtPassing;
+    atk.resolved = true;
     if (!reaches) {
       me.stamina -= atk.card.whiffStamina;
       events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc });
@@ -223,6 +255,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       else opp.stamina -= staminaDamage;
     }
     dropGuard(oppId, "hit");
+    if (landedClean && atk.card.knockback) pushBack(atk.fighter, oppId, atk.card.knockback);
     if (landedClean && atk.card.stun) {
       for (const other of attacks) {
         if (other.fighter === oppId && other.card.speed < atk.card.speed) other.cancelled = true;

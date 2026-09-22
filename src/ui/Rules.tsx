@@ -2,6 +2,11 @@ import { ATTACKS, DEFAULT_CONFIG, DEFENSES, MOVEMENTS } from "../engine";
 
 const sub = ATTACKS.find((a) => a.id === "sub")!;
 const cfg = DEFAULT_CONFIG;
+const list = (names: string[]) => names.join(", ");
+const standing = ATTACKS.filter((a) => a.phase === "standing");
+const straights = list(standing.filter((a) => a.width === 1).map((a) => a.name));
+const reachy = list(standing.filter((a) => (a.range ?? 1) > 1).map((a) => `${a.name} reaches ${a.range}`));
+const pushers = standing.filter((a) => a.knockback);
 
 export function Rules({ onClose }: { onClose: () => void }) {
   return (
@@ -15,7 +20,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3>The turn</h3>
           <p>Both fighters secretly commit, then everything resolves at once. Each turn you pick <strong>one</strong> of:</p>
           <ul>
-            <li><strong>Attack</strong> — one attack card; your guard drops. Standing, you may add <strong>one movement slot</strong> to it: a <strong>straight</strong> (Jab, Cross, Uppercut, Straight to Body, Takedown) goes with any movement or Rest; a <strong>hook or sweep</strong> only with a <strong>Circle</strong> — you swing as you come around. The move happens first and you throw from where you land, so pick the move, then aim from your destination. On the ground, attacks are always thrown on their own.</li>
+            <li><strong>Attack</strong> — one attack card; your guard drops. Standing, you may add <strong>one movement slot</strong> to it: a <strong>straight</strong> ({straights}) goes with any movement or Rest; a <strong>hook or sweep</strong> only with a <strong>Circle</strong> — you swing as you come around. The move happens first and you throw from where you land, so pick the move, then aim from your destination. On the ground, attacks are always thrown on their own.</li>
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>
@@ -36,7 +41,14 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Caught in the sweep</strong> — if you move <em>against</em> the arrow through any hex of the arc, the strike hits you even if you end up outside it. Moving <em>with</em> the arrow and out of the arc escapes.</li>
             <li><strong>Crit (+{Math.round((cfg.critMultiplier - 1) * 100)}%)</strong> — a clean hit on someone who moved <em>into</em> the strike does extra damage: stepping toward a straight, jab or uppercut, or moving against a sweep's arrow. Blocks and parries never crit.</li>
           </ul>
-          <p>Most attacks reach one hex. A few have longer <strong>reach</strong> (the Jab reaches 2): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
+          <p>Most attacks reach one hex. A few have longer <strong>reach</strong> ({reachy}): the arc extends outward, so a reach-2 straight covers the aimed hex and the one behind it.</p>
+          {pushers.length > 0 && (
+            <p>
+              <strong>Knockback</strong> — a clean {list(pushers.map((a) => a.name))} shoves them straight back a hex, but <em>only</em> when you're
+              already touching. Thrown at reach it just hits: you can't open up distance that's already there. The cage stops the shove, and a
+              fighter shoved before their own slower strike resolves ends up throwing it from further away.
+            </p>
+          )}
           <p>If the opponent isn't in the arc after all movement resolves (and wasn't caught passing through it), you <strong>whiff</strong> and lose the card's whiff stamina.</p>
 
           <h3>Order of resolution</h3>

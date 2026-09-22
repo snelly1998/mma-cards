@@ -38,6 +38,8 @@ export interface AttackCard extends CardBase {
   whiffStamina: number;
   /** A clean hit cancels the opponent's slower attack this turn (everything but the Jab). */
   stun?: boolean;
+  /** Hexes the victim is shoved straight back on a clean hit — only from touching range (see `resolveTurn`). */
+  knockback?: number;
 }
 
 export interface DefenseCard extends CardBase {
@@ -139,6 +141,8 @@ export type GameEvent =
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
   | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; caughtPassing: boolean; arc: Hex[]; at: Hex }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[] }
+  /** Shoved back by a push kick. `to` is null when the cage stopped them and they didn't move. */
+  | { type: "knockback"; fighter: FighterId; from: Hex; to: Hex | null }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
   | { type: "positionChange"; top: FighterId; reason: string }

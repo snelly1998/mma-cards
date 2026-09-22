@@ -9,6 +9,8 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 2, speed: 7, whiffStamina: 1, stun: true },
   { kind: "attack", phase: "standing", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 3, speed: 5, whiffStamina: 2, stun: true },
   { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 1, speed: 8, whiffStamina: 1, stun: true },
+  /** Teep: long, and shoves them out of the pocket — but only if you're already touching (see `resolveTurn`). */
+  { kind: "attack", phase: "standing", id: "push_kick", name: "Push Kick", width: 1, range: 2, target: "body", damage: 3, stamina: 2, speed: 7, whiffStamina: 1, stun: true, knockback: 1 },
   { kind: "attack", phase: "standing", id: "hook", name: "Hook", width: 2, target: "head", damage: 4, stamina: 2, speed: 6, whiffStamina: 2, stun: true },
   { kind: "attack", phase: "standing", id: "body_hook", name: "Body Hook", width: 2, target: "body", damage: 4, stamina: 2, speed: 6, whiffStamina: 2, stun: true },
   { kind: "attack", phase: "standing", id: "overhand", name: "Overhand", width: 2, target: "head", damage: 6, stamina: 3, speed: 4, whiffStamina: 3, stun: true },
@@ -69,7 +71,7 @@ export type DeckList = Record<Phase, Record<Card["kind"], Record<string, number>
 export const DEFAULT_DECK: DeckList = {
   standing: {
     attack: {
-      jab: 3, cross: 2, uppercut: 1, body_straight: 2, hook: 2, body_hook: 1,
+      jab: 3, cross: 2, uppercut: 1, body_straight: 2, push_kick: 2, hook: 2, body_hook: 1,
       overhand: 1, leg_kick: 2, body_kick: 1, head_kick: 1, takedown: 2,
     },
     defense: { high_guard: 4, body_guard: 3, check: 3, sprawl: 3 },
