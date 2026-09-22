@@ -53,7 +53,7 @@ function coachCommit(state: GameState): Commit {
 }
 
 export function tutorialMatch(): Match {
-  const label = "Coach";
+  const label = "Coach Davis";
   const newGame = () => {
     const state = createGame({ names: ["You", label], health: [30, 20] });
     state.fighters[0].hex = START_HEXES[0];
