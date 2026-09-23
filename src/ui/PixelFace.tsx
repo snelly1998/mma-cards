@@ -1,22 +1,19 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
+import { composeBody, composeLimb } from "../sprites/body";
 import type { FighterState, GameConfig } from "../engine";
 
 const cache = new Map<string, string>();
 
-/** A fighter's face as the fight has left it: their look, marked up by the damage to their head. */
-export function fighterFace(f: FighterState, config: GameConfig): string {
-  return faceDataUrl(f.look, faceDamage(f.areas.head, config.areaHealth, f.broken.head));
-}
-
-/** A look rendered once to a PNG data URL, for <img> and SVG <image> alike. */
-export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0): string {
-  const key = `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${damage}`;
+/** A colour grid rendered once (per key) to a PNG data URL, for <img> and SVG <image> alike. */
+function gridDataUrl(key: string, make: () => (string | null)[][]): string {
   let url = cache.get(key);
   if (!url) {
+    const grid = make();
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = FACE_SIZE;
+    canvas.width = grid[0].length;
+    canvas.height = grid.length;
     const ctx = canvas.getContext("2d")!;
-    composeFace(look, damage).forEach((row, y) =>
+    grid.forEach((row, y) =>
       row.forEach((c, x) => {
         if (!c) return;
         ctx.fillStyle = c;
@@ -27,6 +24,33 @@ export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0): string {
     cache.set(key, url);
   }
   return url;
+}
+
+const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}`;
+
+function headDamage(f: FighterState, config: GameConfig): FaceDamage {
+  return faceDamage(f.areas.head, config.areaHealth, f.broken.head);
+}
+
+/** A fighter's face as the fight has left it: their look, marked up by the damage to their head. */
+export function fighterFace(f: FighterState, config: GameConfig): string {
+  return faceDataUrl(f.look, headDamage(f, config));
+}
+
+export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0): string {
+  return gridDataUrl(`face/${lookKey(look)}/${damage}`, () => composeFace(look, damage));
+}
+
+/** The pieces of a fighter's full-body sprite, in their corner's colours. */
+export function fighterSprites(f: FighterState, config: GameConfig, corner: string) {
+  const damage = headDamage(f, config);
+  const key = `${lookKey(f.look)}/${corner}`;
+  return {
+    body: gridDataUrl(`body/${key}/${damage}`, () => composeBody(f.look, damage, corner)),
+    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", f.look, corner)),
+    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", f.look, corner)),
+    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", f.look, corner)),
+  };
 }
 
 /** A fighter's pixel-art face, drawn at FACE_SIZE and scaled up crisply. */

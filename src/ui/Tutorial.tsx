@@ -85,7 +85,7 @@ const STRIKING_LESSONS: Lesson[] = [
     turn: 0,
     title: "1 · Close the distance, then punch",
     brief: [
-      "Welcome to the cage. You're the blue token; Coach is red. Three hexes of empty canvas sit between you, and punches only reach the six hexes next to you — so right now neither of you can touch the other.",
+      "Welcome to the cage. You're in the blue corner; Coach wears red. Three hexes of empty canvas sit between you, and punches only reach the six hexes next to you — so right now neither of you can touch the other.",
       "Every turn you commit to ONE of three things, in secret, and both fighters' choices then resolve together:\n\n• an attack (plus, for a straight punch, one movement)\n• a movement + a guard\n• two movements",
       `Movement resolves before punches. That's what makes \"step in and throw\" work: you close the gap, then the punch leaves from where you land.\n\nThe Jab is the fastest punch in the deck and has reach ${atk("jab").range} — it hits the hex you aim at AND the hex behind it. Cheap, quick, and long: the perfect card to enter on.`,
       "Do it now:\n\n1. Tap the Step card, then tap the green hex directly toward Coach.\n2. Tap the Jab.\n3. Tap the orange hex you want to aim at — the one Coach is walking into.\n4. Hit Commit.",
