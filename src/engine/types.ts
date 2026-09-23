@@ -1,3 +1,4 @@
+import type { FaceLook } from "../sprites/face";
 import type { Hex } from "./hex";
 
 // ---------- Phases ----------
@@ -82,6 +83,8 @@ export interface Pile {
 export interface FighterState {
   id: FighterId;
   name: string;
+  /** Pixel-art face, rolled from the match seed so both peers draw the same fighters. */
+  look: FaceLook;
   hex: Hex;
   health: number;
   /** This fighter's starting health (may differ per fighter, e.g. difficulty handicaps). */

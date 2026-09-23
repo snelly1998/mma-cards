@@ -23,6 +23,7 @@ import {
   clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
+import { PixelFace, fighterFace } from "./PixelFace";
 import { Coach, TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, commitAllowed, lessonFor } from "./Tutorial";
 import type { TutorialKind, TutorialState } from "./Tutorial";
 
@@ -558,33 +559,36 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
         <div className="status">
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
-              <div className="fighter-name">
-                <strong>{f.name}</strong>
-                <span className="muted">
-                  {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
-                  {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
-                  {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : "on the cage"}`}
-                </span>
-              </div>
-              <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
-              <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" />
-              <div className="areas">
-                {(["head", "body", "legs"] as const).map((a) => (
-                  <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
-                    <span className="area-label">{a}</span>
-                    <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / cfg.areaHealth}%` }} /></div>
-                    <span className="bar-num">{f.areas[a]}</span>
-                  </div>
-                ))}
-              </div>
-              {(f.downed || f.broken.head || f.broken.body || f.broken.legs) && (
-                <div className="conditions">
-                  {f.downed && <span className="cond down" title="On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it">DOWN</span>}
-                  {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
-                  {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
-                  {f.broken.legs && <span className="cond" title={AREA_DEBUFF.legs}>HOBBLED</span>}
+              <PixelFace src={fighterFace(f, cfg)} scale={2} className="portrait" />
+              <div className="fighter-info">
+                <div className="fighter-name">
+                  <strong>{f.name}</strong>
+                  <span className="muted">
+                    {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
+                    {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
+                    {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : "on the cage"}`}
+                  </span>
                 </div>
-              )}
+                <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
+                <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" />
+                <div className="areas">
+                  {(["head", "body", "legs"] as const).map((a) => (
+                    <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
+                      <span className="area-label">{a}</span>
+                      <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / cfg.areaHealth}%` }} /></div>
+                      <span className="bar-num">{f.areas[a]}</span>
+                    </div>
+                  ))}
+                </div>
+                {(f.downed || f.broken.head || f.broken.body || f.broken.legs) && (
+                  <div className="conditions">
+                    {f.downed && <span className="cond down" title="On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it">DOWN</span>}
+                    {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
+                    {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
+                    {f.broken.legs && <span className="cond" title={AREA_DEBUFF.legs}>HOBBLED</span>}
+                  </div>
+                )}
+              </div>
             </div>
           ))}
         </div>

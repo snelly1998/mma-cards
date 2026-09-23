@@ -5,9 +5,12 @@
  *   o outline   S skin   s skin shadow   h skin highlight
  *   w white     k black  m mouth         r tongue
  *   H hair      d hair shadow            t tattoo ink
+ *   b bruise    B deep bruise    y swelling    x blood   (bruises and swelling are tinted from the skin tone)
  *
  * Pure data + compose (no DOM), so it works in React and in node scripts alike.
  */
+
+import { nextRandom } from "../engine/rng";
 
 export const FACE_SIZE = 32;
 
@@ -31,13 +34,21 @@ export const HAIR_COLORS = {
   blue: { H: "#3f74e0", d: "#2a4fa3" },
 } as const;
 
-const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f" };
+const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f", x: "#c62828" };
+
+/** `a` moved `amount` of the way toward `b` (both #rrggbb). */
+function mix(a: string, b: string, amount: number): string {
+  const ch = (c: string, i: number) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * amount).toString(16).padStart(2, "0")).join("");
+}
 
 export type SkinTone = keyof typeof SKIN_TONES;
 export type HairColor = keyof typeof HAIR_COLORS;
 export type HairStyle = keyof typeof HAIR;
 export type Tattoo = keyof typeof TATTOOS;
 export type FaceLook = { skin: SkinTone; hair: HairStyle; hairColor: HairColor; tattoo: Tattoo };
+/** 0 fresh · 1 marked up · 2 black eye and a cut · 3 eye swollen shut, bloody nose. */
+export type FaceDamage = 0 | 1 | 2 | 3;
 
 /** Rows not listed are blank; `at` is the row the first string sits on. */
 function rows(at: number, ...lines: string[]): Grid {
@@ -153,6 +164,52 @@ export const TATTOOS = {
   neck: rows(27, ".............t..t", "..............tt", ".............t..t"),
 } satisfies Record<string, Grid>;
 
+/**
+ * Head damage stages, drawn over the features and each including the one before. Coordinates line up with FEATURES:
+ * the wide eye sits at cols 8-13, the small eye at cols 17-21, the nose at cols 12-17.
+ */
+const DAMAGE: Record<Exclude<FaceDamage, 0>, Grid> = {
+  1: rows(16,
+    "..................bBb",
+    "...................b.x",
+  ),
+  2: rows(10,
+    "....................xx",
+    "........bbbbbb.......x",
+    ".......B.............x",
+    ".......B...............x",
+    ".......B........",
+    ".......B..............x",
+    "........B....B....bbb",
+    ".........bbbb......b",
+  ),
+  3: rows(10,
+    "....................xx",
+    "........bbbbbb.......x",
+    ".......B........yyyyy",
+    ".......B.......yyyyyyy",
+    ".......B.......yoooooy",
+    ".......B.......yyyyyyy",
+    "........B....B..bbbbb",
+    ".........bbbb",
+    "",
+    "",
+    "..............x.x",
+    "..............x",
+    "..................k",
+  ),
+};
+
+/**
+ * How beaten up a face looks from the fighter's head health. Rocked (the head was knocked to 0 this round) keeps
+ * the worst stage until the bell, even after the knockdown resets the head's health.
+ */
+export function faceDamage(head: number, max: number, rocked: boolean): FaceDamage {
+  if (rocked) return 3;
+  const left = head / max;
+  return left > 0.75 ? 0 : left > 0.5 ? 1 : left > 0.25 ? 2 : 3;
+}
+
 /** Skin pixels on the right edge of the head (next to outline or empty) get shaded. */
 function autoShade(g: Grid): Grid {
   return g.map((row, y) =>
@@ -163,11 +220,29 @@ function autoShade(g: Grid): Grid {
 const SHADED_HEAD = autoShade(HEAD);
 
 /** A FACE_SIZE × FACE_SIZE grid of CSS colours (null = transparent). */
-export function composeFace(look: FaceLook): (string | null)[][] {
-  const palette: Record<string, string> = { ...FIXED, ...SKIN_TONES[look.skin], ...HAIR_COLORS[look.hairColor] };
-  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, HAIR[look.hair]];
+export function composeFace(look: FaceLook, damage: FaceDamage = 0): (string | null)[][] {
+  const skin = SKIN_TONES[look.skin];
+  const wounds = { b: mix(skin.S, "#7b2f86", 0.6), B: mix(skin.S, "#3a1640", 0.75), y: mix(skin.S, "#b0507a", 0.4) };
+  const palette: Record<string, string> = { ...FIXED, ...skin, ...wounds, ...HAIR_COLORS[look.hairColor] };
+  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES];
+  if (damage >= 1) layers.push(DAMAGE[1]);
+  if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
+  layers.push(HAIR[look.hair]);
   const out: (string | null)[][] = Array.from({ length: FACE_SIZE }, () => Array(FACE_SIZE).fill(null));
   for (const layer of layers)
     layer.forEach((row, y) => [...row].forEach((c, x) => c !== "." && (out[y][x] = palette[c])));
   return out;
+}
+
+/** A random look from `rngState`; returns the advanced state so a second fighter can be drawn from the same stream. */
+export function randomLook(rngState: number): { look: FaceLook; state: number } {
+  let state = rngState;
+  const pick = <T extends string>(options: Record<T, unknown>): T => {
+    const keys = Object.keys(options) as T[];
+    const r = nextRandom(state);
+    state = r.state;
+    return keys[Math.floor(r.value * keys.length)];
+  };
+  const look = { skin: pick(SKIN_TONES), hair: pick(HAIR), hairColor: pick(HAIR_COLORS), tattoo: pick(TATTOOS) };
+  return { look, state };
 }
