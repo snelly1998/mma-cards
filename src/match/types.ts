@@ -15,6 +15,8 @@ export interface Match {
   close(): void;
   /** Present only when the opponent can receive messages (network games). */
   sendChat?(text: string): void;
+  /** Tutorial only: stop following the lesson script, so the opponent fights for real. */
+  endScript?(): void;
 }
 
 export type MatchEvent =

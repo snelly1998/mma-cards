@@ -89,7 +89,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <ul>
             <li><strong>Block</strong> — the matching guard was already up: {blockPct}% damage, no stun, guard drops.</li>
             <li><strong>Counter</strong> — you played the matching guard <em>this turn</em>: no damage, you hit back for the card's counter value, the attacker pays a whiff penalty, and your guard stays up.</li>
-            <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
+            <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Slip a strike and you're set up to <strong>counter</strong>: next turn, every clean hit you land is a crit. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
           </ul>
           <p>Standing guards: {names("standing", "defense")}. Clinch guards: {names("clinch", "defense")}. Ground guards: {names("ground", "defense")}.</p>
 
@@ -97,6 +97,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>A crit does +{critPct}% damage. Blocks and counters never crit. A clean hit crits when:</p>
           <ul>
             <li>the victim moved <em>into</em> the strike — stepped toward a straight, or moved against a sweep's arrow;</li>
+            <li>the attacker <strong>slipped</strong> a strike last turn — a free counter;</li>
             <li>the victim is showing <strong>Head Movement</strong> and it isn't a head strike;</li>
             <li>the victim is <strong>rocked</strong> and it's a punch ({punches}, Dirty Boxing, Ground and Pound);</li>
             <li>it's <strong>Ground and Pound</strong> from <strong>mount</strong>;</li>

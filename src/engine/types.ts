@@ -103,6 +103,8 @@ export interface FighterState {
   broken: Record<Area, boolean>;
   /** Knocked down while standing: they must Stand Up (or eat a punch that takes the fight to the ground, in mount unless they guarded it). */
   downed: boolean;
+  /** Slipped a strike with Head Movement last turn: this turn, their clean hits crit. */
+  counterReady: boolean;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
   piles: Record<Phase, Record<CardKind, Pile>>;

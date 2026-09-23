@@ -24,14 +24,15 @@ import {
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 import { PixelFace, fighterFace } from "./PixelFace";
-import { Coach, TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, commitAllowed, lessonFor } from "./Tutorial";
-import type { TutorialKind, TutorialState } from "./Tutorial";
+import { Spotlight } from "./Tutorial";
+import { TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, actTip, lessonStart, prepareLesson } from "./lessons";
+import type { Tip, TutorialKind, TutorialState } from "./lessons";
 
-/** `?tutorial=ground|clinch` opens that tutorial; any other value (e.g. `?tutorial=1`) the striking one. */
+/** `?tutorial=advanced` opens that course; any other value (e.g. `?tutorial=1`) the basics. */
 function tutorialParam(p: URLSearchParams): TutorialKind | null {
   const t = p.get("tutorial");
   if (t === null) return null;
-  return (TUTORIAL_KINDS as string[]).includes(t) ? (t as TutorialKind) : "striking";
+  return (TUTORIAL_KINDS as string[]).includes(t) ? (t as TutorialKind) : "basic";
 }
 
 const CONTACT_EMAIL = "dev@bigreddev.info";
@@ -149,7 +150,7 @@ export function App() {
             <div className="menu">
               <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
                 <strong>Tutorials</strong>
-                <span className="muted">Coached lessons: striking, the ground game, and the clinch.</span>
+                <span className="muted">Learn to fight one click at a time, then pick up the tricks.</span>
               </button>
               <button className="menu-card" onClick={() => setScreen("friend")}>
                 <strong>Online</strong>
@@ -305,8 +306,8 @@ function Footer() {
   );
 }
 
-/** The tutorials run as a course: striking → clinch → ground, then a real fight against Coach. */
-const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { striking: "clinch", clinch: "ground", ground: null };
+/** The basics lead into the advanced drills. */
+const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
 
 /** A career fight: no rematches, and the result goes on your record. */
 interface CareerFight {
@@ -337,7 +338,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
   const [chat, setChat] = useState<{ from: "me" | "them"; text: string }[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [tut, setTut] = useState<TutorialState>(TUTORIAL_START);
+  const [tut, setTut] = useState<TutorialState>(() => (tutorial ? lessonStart(tutorial, match.initial, 0) : TUTORIAL_START));
   const [coachDone, setCoachDone] = useState(false);
   /** The stats sheet: opened from the header, or automatically between rounds (with a title). */
   const [statsSheet, setStatsSheet] = useState<{ round: number; title?: string } | null>(null);
@@ -355,7 +356,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
     rang.current = true;
     playBell(1);
   }, []);
-  const lesson = tutorial && !coachDone ? lessonFor(tutorial, tut) : undefined;
+  const lessons = tutorial ? TUTORIALS[tutorial].lessons : [];
+  const lesson = tutorial && !coachDone ? lessons[tut.lesson] : undefined;
   /** All lessons played and the player hasn't dismissed the wrap-up yet. */
   const tutorialOver = tutorial && !coachDone && !lesson;
 
@@ -423,10 +425,17 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
   const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
   // In the tutorial the cards are only live during the "act" step, and only the lesson's own play may be committed.
   const tutorialLocked = lesson !== undefined && tut.mode !== "act";
-  const offTask = lesson !== undefined && tut.mode === "act" && commit !== null && !commitAllowed(state, tutorial!, tut, commit);
+  const offTask = lesson !== undefined && tut.mode === "act" && commit !== null && !lesson.check(state, commit);
   const tutorialBlocks = tutorialLocked || offTask;
-  // What the current lesson wants clicked next, recomputed as the commit is built up.
-  const hint = lesson && tut.mode === "act" ? lesson.highlight(state, builder) : null;
+  const introTips = useMemo(() => lesson?.intro?.(state) ?? [], [lesson, tut.lesson]);
+  const outroTips = useMemo(() => (lesson && tut.mode === "outro" ? lesson.outro(state) : []), [lesson, tut.mode]);
+  // The spotlight: a reading tip, or — while acting — what the lesson wants clicked next as the commit is built up.
+  const tip: Tip | null = !lesson || showRules || statsSheet
+    ? null
+    : tut.mode === "intro" ? introTips[tut.page] ?? null
+    : tut.mode === "outro" ? outroTips[tut.page] ?? null
+    : tut.mode === "act" ? actTip(lesson, state, builder)
+    : null;
 
   const selected: Record<CardKind, number[]> = {
     attack: builder.attack ? [builder.attack.cardIndex] : [],
@@ -454,25 +463,45 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
     const events = next.log.slice(before);
     setLastEvents(events);
     setState(next);
-    afterTurnSounds(next, events);
+    const replayEnd = afterTurnSounds(next, events);
     setBuilder(EMPTY_BUILDER);
     setWaiting(false);
     setOpponentReady(false);
-    if (tutorial) setTut((t) => ({ ...t, mode: "debrief", page: 0 }));
-    if (isMobile()) setLogOpen(true);
+    if (lesson) {
+      // Let the turn replay play out undimmed, then explain it.
+      setTut((t) => ({ ...t, mode: "wait" }));
+      later(replayEnd + 500, () => setTut((t) => ({ ...t, mode: "outro", page: 0 })));
+    } else if (isMobile()) {
+      // Not during lessons: on a phone the log squeezes the board, and the tutorial explains each turn itself.
+      setLogOpen(true);
+    }
   }
 
-  /** Next / Back through the coaching pages; the last debrief page moves on to the next lesson. */
+  /** Next through the reading tips; the end of the intro hands over the cards, the end of the outro starts the next lesson. */
   function coachNext() {
     if (!lesson) return;
-    const pages = tut.mode === "brief" ? lesson.brief : lesson.debrief;
+    const pages = tut.mode === "intro" ? introTips : outroTips;
     if (tut.page < pages.length - 1) return setTut({ ...tut, page: tut.page + 1 });
-    if (tut.mode === "brief") return setTut({ ...tut, mode: "act" });
-    setTut({ turn: tut.turn + 1, mode: "brief", page: 0 });
+    if (tut.mode === "intro") return setTut({ ...tut, mode: "act", page: 0 });
+    toLesson(tut.lesson + 1);
   }
 
-  /** Impacts in time with the replay; then the bell at a round's end (and the stats sheet), or the clapper before the last turn. */
-  function afterTurnSounds(next: GameState, events: GameEvent[]) {
+  function toLesson(index: number) {
+    const next = lessons[index] && state.winner === null ? prepareLesson(state, tutorial!, index) : null;
+    if (next) setState(next);
+    setBuilder(EMPTY_BUILDER);
+    // A lesson with nothing to read first goes straight to the cards.
+    setTut(next ? lessonStart(tutorial!, next, index) : { lesson: index, mode: "intro", page: 0 });
+  }
+
+  /** Stop coaching: Coach fights for real from here. */
+  function endTutorial() {
+    setCoachDone(true);
+    match.endScript?.();
+  }
+
+  /** Impacts in time with the replay; then the bell at a round's end (and the stats sheet), or the clapper before the last turn. Returns when the replay ends (ms). */
+  function afterTurnSounds(next: GameState, events: GameEvent[]): number {
     const end = playTurn(events, MOVE_MS, ATTACK_GAP_MS);
     const tpr = next.config.turnsPerRound;
     const roundEnded = events.some((e) => e.type === "roundStart");
@@ -486,6 +515,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
     } else if (next.turn % tpr === tpr - 1) {
       playClapper(end + 300); // ten seconds left: the last turn of the round is next
     }
+    return end;
   }
 
   function closeStats() {
@@ -503,7 +533,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
     setState(next);
     setBuilder(EMPTY_BUILDER);
     setLastEvents([]);
-    setTut(TUTORIAL_START);
+    setTut(tutorial ? lessonStart(tutorial, next, 0) : TUTORIAL_START);
     setRoundBreak(false);
     setStatsSheet(null);
     playBell(1);
@@ -528,14 +558,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
       <header>
         <div className="title-row">
           <h1>King of the Hexagon</h1>
-          <span className={`fight-clock ${clock.seconds <= 30 && !gameOver ? "low" : ""}`} title={`Turn ${turnInRound} of ${cfg.turnsPerRound} this round · turn ${state.turn + 1} of ${totalTurns(cfg)} · each turn is ${secondsPerTurn(state)}s`}>
+          <span data-tut="clock" className={`fight-clock ${clock.seconds <= 30 && !gameOver ? "low" : ""}`} title={`Turn ${turnInRound} of ${cfg.turnsPerRound} this round · turn ${state.turn + 1} of ${totalTurns(cfg)} · each turn is ${secondsPerTurn(state)}s`}>
             <span className="muted">R{clock.round}/{cfg.rounds}</span> {formatClock(clock.seconds)}
           </span>
-          <span className={`phase-badge ${view.phase}`}>{phaseText}</span>
+          <span data-tut="phase" className={`phase-badge ${view.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
           <span className="spacer" />
           <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
-          <button className="small" onClick={() => setShowRules(true)}>Rules</button>
+          <button className="small" data-tut="rules" onClick={() => setShowRules(true)}>Rules</button>
           <button
             className="small"
             aria-label={muted ? "Unmute sound" : "Mute sound"}
@@ -558,20 +588,20 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
         {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
         <div className="status">
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
-            <div key={f.id} className={`fighter-card f${f.id}`}>
+            <div key={f.id} className={`fighter-card f${f.id}`} data-tut={`fighter-${f.id}`}>
               <PixelFace src={fighterFace(f, cfg)} scale={2} className="portrait" />
               <div className="fighter-info">
                 <div className="fighter-name">
                   <strong>{f.name}</strong>
-                  <span className="muted">
+                  <span className="muted" data-tut={`guard-${f.id}`}>
                     {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                     {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
                     {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : "on the cage"}`}
                   </span>
                 </div>
-                <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
-                <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" />
-                <div className="areas">
+                <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" tut={`hp-${f.id}`} />
+                <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" tut={`sta-${f.id}`} />
+                <div className="areas" data-tut={`areas-${f.id}`}>
                   {(["head", "body", "legs"] as const).map((a) => (
                     <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
                       <span className="area-label">{a}</span>
@@ -580,9 +610,10 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
                     </div>
                   ))}
                 </div>
-                {(f.downed || f.broken.head || f.broken.body || f.broken.legs) && (
-                  <div className="conditions">
+                {(f.downed || f.counterReady || f.broken.head || f.broken.body || f.broken.legs) && (
+                  <div className="conditions" data-tut={`cond-${f.id}`}>
                     {f.downed && <span className="cond down" title="On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it">DOWN</span>}
+                    {f.counterReady && <span className="cond counter" title="Just slipped a strike: this turn, every clean hit they land is a crit">COUNTER</span>}
                     {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
                     {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
                     {f.broken.legs && <span className="cond" title={AREA_DEBUFF.legs}>HOBBLED</span>}
@@ -595,7 +626,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
       </header>
 
       <div className="main">
-        <div className="board-wrap">
+        <div className="board-wrap" data-tut="board">
           <Board
             state={view}
             playerId={PLAYER}
@@ -603,7 +634,6 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
             clickableRole={role}
             attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
             plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
-            hintHexes={hint?.hexes}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
             effects={replay ? { key: state.turn, events: lastEvents } : null}
           />
@@ -638,41 +668,25 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : `${match.label} wins.`}
               <button className="primary" onClick={onNewGame} disabled={waiting}>{waiting ? "Waiting…" : "Rematch"}</button>
             </div>
-          ) : tutorialOver && NEXT_TUTORIAL[tutorial] ? (
-            <div className="result">
-              {TUTORIALS[tutorial].title} tutorial complete.
-              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
-                Next up: the {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title.toLowerCase()} — {TUTORIALS[NEXT_TUTORIAL[tutorial]!].blurb}
-              </span>
-              <div className="coach-foot">
-                <button className="small" onClick={onQuit}>Back to menu</button>
-                <button className="primary" onClick={() => onNextTutorial?.(NEXT_TUTORIAL[tutorial]!)}>
-                  Start {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title.toLowerCase()} tutorial
-                </button>
-              </div>
-            </div>
           ) : tutorialOver ? (
             <div className="result">
-              That's every lesson.
-              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Now finish the fight — Coach fights back for real from here.</span>
-              <button className="primary" onClick={() => setCoachDone(true)}>Finish the fight</button>
+              {TUTORIALS[tutorial].title} complete.
+              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
+                {NEXT_TUTORIAL[tutorial] ? `Next: ${TUTORIALS[NEXT_TUTORIAL[tutorial]!].title} — ${TUTORIALS[NEXT_TUTORIAL[tutorial]!].blurb}` : "Finish the fight: Coach fights back for real from here."}
+              </span>
+              <div className="result-actions">
+                <button className="small" onClick={endTutorial}>Finish the fight</button>
+                {NEXT_TUTORIAL[tutorial] && (
+                  <button className="primary" onClick={() => onNextTutorial?.(NEXT_TUTORIAL[tutorial]!)}>
+                    Start {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title}
+                  </button>
+                )}
+              </div>
             </div>
           ) : null}
         </div>
         <div className={`side ${logOpen ? "open" : ""}`}>
-          {lesson && (
-            <Coach
-              kind={tutorial!}
-              lesson={lesson}
-              tut={tut}
-              offTask={offTask}
-              onBack={() => setTut({ ...tut, page: Math.max(0, tut.page - 1) })}
-              onNext={coachNext}
-              onReread={() => setTut({ ...tut, mode: "brief", page: 0 })}
-              onSkip={() => setCoachDone(true)}
-            />
-          )}
-          <button className="log-toggle small" onClick={() => setLogOpen((o) => !o)}>
+          <button className="log-toggle small" data-tut="log-toggle" onClick={() => setLogOpen((o) => !o)}>
             Last turn {logOpen ? "▾" : "▸"}
           </button>
           <EventLog state={state} events={lastEvents} />
@@ -691,7 +705,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
         </div>
       </div>
 
-      <div className={`hand-dock ${handOpen ? "open" : "collapsed"}`}>
+      <div className={`hand-dock ${handOpen || lesson ? "open" : "collapsed"}`}>
         <div className="commit-bar">
           <button className="small hand-toggle" onClick={() => setHandOpen((o) => !o)}>
             {handOpen ? "Cards ▾" : "Cards ▴"}
@@ -702,8 +716,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
               {builder.attack?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
             </button>
           )}
-          <button className="small" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
-          <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || roundBreak || tutorialBlocks}>
+          <button className="small" data-tut="clear" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
+          <button className="primary" data-tut="commit" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || roundBreak || tutorialBlocks}>
             {waiting ? "Waiting for opponent…" : "Commit"}
           </button>
           {commitError && <span className="error">{commitError}</span>}
@@ -716,11 +730,27 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
           restCount={builder.moves.filter(isRest).length}
           restDisabled={gameOver || waiting || tutorialLocked}
           standUp={me.downed ? { selected: builder.moves.some(isStandUp), cost: cfg.standUpStamina, disabled: gameOver || waiting || tutorialLocked || me.stamina < cfg.standUpStamina, onClick: () => setBuilder((b) => clickStandUp(state, PLAYER, b)) } : undefined}
-          hint={hint?.cards}
           onClick={(kind, i) => setBuilder((b) => autoCompleteMove(state, PLAYER, clickCard(state, PLAYER, b, kind, i)))}
           onRest={() => setBuilder((b) => clickRest(state, PLAYER, b))}
         />
       </div>
+      {tip && lesson && (
+        <Spotlight
+          key={`${tut.lesson}-${tut.mode}-${tut.page}`}
+          tip={tip}
+          heading={`${TUTORIALS[tutorial!].title} ${tut.lesson + 1}/${lessons.length} · ${lesson.title}`}
+          reading={tut.mode !== "act"}
+          page={tut.mode === "act" ? undefined : { index: tut.page, count: (tut.mode === "intro" ? introTips : outroTips).length }}
+          nextLabel={
+            tut.mode === "intro" && tut.page === introTips.length - 1 ? "Let's go"
+            : tut.mode === "outro" && tut.page === outroTips.length - 1 ? (tut.lesson === lessons.length - 1 ? "Finish" : "Next lesson")
+            : "Next"
+          }
+          onNext={coachNext}
+          onBack={tut.page > 0 ? () => setTut({ ...tut, page: tut.page - 1 }) : undefined}
+          onSkip={endTutorial}
+        />
+      )}
     </div>
   );
 }
@@ -818,9 +848,9 @@ function isMobile(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(max-width: 800px)").matches;
 }
 
-function Bar({ label, value, max, cls }: { label: string; value: number; max: number; cls: string }) {
+function Bar({ label, value, max, cls, tut }: { label: string; value: number; max: number; cls: string; tut?: string }) {
   return (
-    <div className="bar">
+    <div className="bar" data-tut={tut}>
       <span className="bar-label">{label}</span>
       <div className="bar-track">
         <div className={`bar-fill ${cls}`} style={{ width: `${(100 * value) / max}%` }} />

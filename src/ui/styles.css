@@ -250,45 +250,36 @@ footer a:hover { text-decoration: underline; }
 .menu-card.tutorial { border-color: var(--p0); }
 .welcome .back { margin-top: 8px; }
 
-/* Tutorial: pulse whatever the lesson wants clicked next. */
-.card.hint { border-color: var(--p0); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); animation: hint-card 1.4s ease-out infinite; }
-@keyframes hint-card {
-  0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
-  70% { box-shadow: 0 0 0 9px rgba(59, 130, 246, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+/* Tutorial spotlight: everything dims except the lit elements; a tip floats beside them. */
+.spotlight { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.spotlight-mask { position: fixed; inset: 0; display: block; }
+.spotlight-dim { fill: rgba(5, 6, 9, 0.74); }
+.spotlight-ring { fill: none; stroke: var(--p0); stroke-width: 2; }
+.spotlight-ring.live { stroke: #fff; stroke-width: 3; animation: spot-ring 1.3s ease-in-out infinite; }
+@keyframes spot-ring { 0%, 100% { stroke-opacity: 0.45; } 50% { stroke-opacity: 1; } }
+.spotlight-bubble {
+  position: fixed; pointer-events: auto; width: min(320px, calc(100vw - 16px));
+  background: #0f1114; border: 1px solid var(--p0); border-radius: 10px; padding: 10px 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); font-size: 14px; line-height: 1.45;
+  display: flex; flex-direction: column; gap: 8px;
 }
-/* Scoped to .board so this beats the .hex.clickable.dest / .anchor stroke rules above. */
-.board .hex.hint { stroke: #fff; stroke-width: 5; animation: hint-hex 1.4s ease-in-out infinite; }
-.hint-outline { fill: none; stroke: #fff; stroke-width: 5; animation: hint-hex 1.4s ease-in-out infinite; }
-@keyframes hint-hex { 0%, 100% { stroke-opacity: 0.55; } 50% { stroke-opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .card.hint { animation: none; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.55); }
-  .board .hex.hint, .hint-outline { animation: none; stroke-opacity: 1; }
-}
-
-/* Coaching card: lives in the side column on desktop, overlays the board on a phone. */
-.coach {
-  background: rgba(15, 17, 20, 0.97); border: 1px solid var(--p0); border-radius: 10px;
-  padding: 12px 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 10px;
-  font-size: 13px; line-height: 1.5; max-height: 60%; overflow-y: auto; flex: none;
-}
-.coach p { margin: 0; white-space: pre-line; }
-.coach-head { display: flex; align-items: center; gap: 8px; }
-.coach-step { flex: 1; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.06em; color: var(--p0); }
-.coach-foot { display: flex; align-items: center; gap: 8px; }
-.coach-dots { flex: 1; display: flex; gap: 5px; }
-.coach-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
-.coach-dots .dot.on { background: var(--p0); }
-.coach.act { gap: 6px; }
-
-@media (max-width: 800px) {
-  /* Reading pages float over the board (the hand is locked anyway); the one-line task stays in the flow. */
-  .coach {
-    position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 5; margin: 0;
-    max-height: 60dvh; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
-  }
-  .coach.act { position: static; flex-basis: 100%; padding: 6px 10px; box-shadow: none; }
-}
+.spotlight-bubble.settled { transition: left 0.15s, top 0.15s; }
+.spotlight-bubble p { margin: 0; white-space: pre-line; }
+.spotlight-bubble strong { color: #fff; }
+.spotlight-arrow { position: absolute; width: 12px; height: 12px; background: #0f1114; border: 1px solid var(--p0); }
+.spotlight-bubble.below .spotlight-arrow { top: -7px; transform: translateX(-50%) rotate(45deg); border-right: none; border-bottom: none; }
+.spotlight-bubble.above .spotlight-arrow { bottom: -7px; transform: translateX(-50%) rotate(45deg); border-left: none; border-top: none; }
+.spotlight-bubble.right .spotlight-arrow { left: -7px; transform: translateY(-50%) rotate(45deg); border-right: none; border-top: none; }
+.spotlight-bubble.left .spotlight-arrow { right: -7px; transform: translateY(-50%) rotate(45deg); border-left: none; border-bottom: none; }
+.sb-head { display: flex; align-items: center; gap: 8px; }
+.sb-title { flex: 1; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.06em; color: var(--p0); }
+.sb-skip { background: none; border: none; padding: 0; font-size: 11px; color: var(--muted); text-decoration: underline; }
+.sb-foot { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.sb-dots { flex: 1; display: flex; gap: 5px; }
+.sb-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.sb-dots span.on { background: var(--p0); }
+@media (prefers-reduced-motion: reduce) { .spotlight-ring.live { animation: none; stroke-opacity: 1; } .spotlight-bubble { transition: none; } }
+.result-actions { display: flex; gap: 8px; }
 
 /* Per-area health (head / body / legs) and round debuffs */
 .areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; font-size: 10px; }
@@ -301,6 +292,7 @@ footer a:hover { text-decoration: underline; }
 .conditions { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
 .cond { font-size: 10px; font-weight: bold; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 3px; background: #4a1f1f; color: #fca5a5; }
 .cond.down { background: #7f1d1d; color: #fff; }
+.cond.counter { background: #14532d; color: #bbf7d0; }
 .phase-badge.clinch { background: #1f3a4a; color: #7dd3fc; }
 .difficulties.rounds { margin-bottom: 12px; }
 .card.standup { border-color: #f87171; }

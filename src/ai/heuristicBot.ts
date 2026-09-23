@@ -193,6 +193,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       // Head movement is public: head strikes slip, everything else crits.
       if (opp.guard === "slip" && !opp.downed) factor = card.target === "head" ? 0 : 1.5;
       if (card.strike === "punch" && opp.broken.head) factor *= 1.5;
+      if (me.counterReady && !(needed && opp.guard === needed)) factor *= 1.5; // slipped last turn: clean hits crit
       if (mount && onTop && card.target === "gnp") factor *= 1.5;
       if (clinch && onTop) factor *= 1.5;
       const dmg = card.damage * factor;

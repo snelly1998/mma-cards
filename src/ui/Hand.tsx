@@ -8,8 +8,6 @@ interface Props {
   disabled: Record<CardKind, number[]>;
   restCount: number;
   restDisabled: boolean;
-  /** Tutorial: the cards to tap next ("rest" / "standUp" mean those buttons). */
-  hint?: { kind: CardKind | "rest" | "standUp"; index: number }[];
   /** Present only while knocked down: the cardless Stand Up slot. */
   standUp?: { selected: boolean; cost: number; disabled: boolean; onClick: () => void };
   onClick: (kind: CardKind, index: number) => void;
@@ -77,6 +75,7 @@ export function cardDetails(c: Card): string[] {
       lines.push(`Guards ${GUARD_LABELS[c.guard]}`);
       if (c.guard === "slip") {
         lines.push("Every head strike that reaches you misses — the guard stays up");
+        lines.push("Slip one and your clean hits crit next turn");
         lines.push("Anything else (body, legs, takedown, clinch) lands as a CRIT, and the guard drops");
         break;
       }
@@ -101,7 +100,7 @@ export function cardDetails(c: Card): string[] {
   return lines;
 }
 
-export function Hand({ fighter, selected, disabled, restCount, restDisabled, hint, standUp, onClick, onRest }: Props) {
+export function Hand({ fighter, selected, disabled, restCount, restDisabled, standUp, onClick, onRest }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   // Touch: a long press shows a card's details; a tap just selects it.
   const pressTimer = useRef<number | null>(null);
@@ -140,7 +139,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, hin
     { kind: "movement", title: "Movement" },
   ];
   return (
-    <div className="hand">
+    <div className="hand" data-tut="hand">
       {groups.map(({ kind, title }) => (
         <div key={kind} className={`hand-group ${kind}`}>
           <h3>{title}</h3>
@@ -149,12 +148,11 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, hin
               const c = getCard(id);
               const isSel = selected[kind].includes(i);
               const isDis = disabled[kind].includes(i);
-              const isHint = !!hint?.some((x) => x.kind === kind && x.index === i);
               const key = `${kind}-${i}`;
               return (
-                <div key={key} className={`card-wrap ${info === key ? "info-open" : ""}`}>
+                <div key={key} className={`card-wrap ${info === key ? "info-open" : ""}`} data-tut={key}>
                   <button
-                    className={`card ${kind} ${isSel ? "selected" : ""} ${isHint ? "hint" : ""}`}
+                    className={`card ${kind} ${isSel ? "selected" : ""}`}
                     disabled={isDis}
                     onClick={() => {
                       // A long press only shows details; it must not also select the card.
@@ -185,7 +183,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, hin
               );
             })}
             {kind === "movement" && standUp && (
-              <button className={`card rest standup ${standUp.selected ? "selected" : ""} ${hint?.some((x) => x.kind === "standUp") ? "hint" : ""}`} disabled={standUp.disabled} onClick={standUp.onClick}>
+              <button className={`card rest standup ${standUp.selected ? "selected" : ""}`} data-tut="standup" disabled={standUp.disabled} onClick={standUp.onClick}>
                 <div className="card-head">
                   <span className="card-name">Stand Up</span>
                   <span className="card-cost">{standUp.cost}⚡</span>
@@ -194,7 +192,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, hin
               </button>
             )}
             {kind === "movement" && (
-              <button className={`card rest ${restCount ? "selected" : ""} ${hint?.some((x) => x.kind === "rest") ? "hint" : ""}`} disabled={restDisabled} onClick={onRest}>
+              <button className={`card rest ${restCount ? "selected" : ""}`} data-tut="rest" disabled={restDisabled} onClick={onRest}>
                 <div className="card-head">
                   <span className="card-name">Rest{restCount > 1 ? ` ×${restCount}` : ""}</span>
                   <span className="card-cost">+1⚡</span>

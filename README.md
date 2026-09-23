@@ -33,7 +33,8 @@ src/ai/       Bots. Depend only on src/engine.
 
 src/ui/       React renderer. Knows nothing about rules beyond calling the engine.
   commitBuilder.ts  turns clicks into a Commit (pure, testable)
-  Tutorial.tsx      the lesson script (text + the check each lesson's commit must pass) and the coaching card
+  lessons.ts        the tutorial courses: per-lesson setup, Coach's scripted play, spotlight tips, and the commit check
+  Tutorial.tsx      the spotlight overlay: dims everything but the element a tip points at, and swallows other clicks
   Board.tsx / Hand.tsx / App.tsx
   EventLog.tsx      the fight log, written as commentary ("the cutman patches everyone up: +5 head, body and legs"); Rules.tsx keeps the precise version
 
@@ -45,19 +46,22 @@ sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/count
 
 ## Tutorial
 
-Tutorials come in three kinds (`TutorialKind`: striking / ground / clinch), chosen from the home menu's Tutorials
-picker or `?tutorial=ground|clinch` (any other value opens striking). They run as a course (`NEXT_TUTORIAL` in `src/ui/App.tsx`):
-finishing striking offers the clinch tutorial, finishing the clinch offers the ground tutorial, and after the ground
-lessons the player finishes the fight against Coach for real; when that fight ends, the only way on is back to the
-main menu.
+Two courses (`TutorialKind`), chosen from the home menu's Tutorials picker or `?tutorial=advanced` (any other value
+opens the basics). **Basics** is one continuous fight — step and jab, circle, counter, clinch, knee on the cage, trip,
+pass to mount, ground and pound, block the getup — after which the player can finish the fight or start **Advanced**:
+standalone drills for the quirks (head movement, speed and stun, sweeps and walking into them, lunge + takedown,
+knockdowns and debuffs, punching a downed fighter, standing up, a submission finish).
 
-- `src/match/tutorialMatch.ts` holds one `Script` per kind: `setup` fixes the start state (phase, top/mount, hexes,
-  fixed hands via `dealFixed`, and `stackDeck` to control what's drawn on a later phase change), and `coach` scripts
-  Coach's turns, falling back to the heuristic bot when the script runs out or a play is illegal.
-- `src/ui/Tutorial.tsx` holds each kind's lessons in `TUTORIALS`: coaching pages before the turn, a one-line task
-  while the board is live, and a debrief after it resolves. Each lesson's `check` gates the Commit button, so the fight
-  can only go the way the text describes (e.g. a strike must actually reach Coach, or the debrief would describe a
-  punch that missed). `Lesson.highlight` lights the next card / hex to click, recomputed from the half-built commit.
+- `src/ui/lessons.ts`: one `Lesson` per turn. `setup` deals fixed hands (drills also reset hexes, phase and
+  conditions via `scene`), `coach` is Coach's scripted play, `intro` / `outro` are short read-and-Next tips, and `act`
+  returns the next thing to click given the half-built commit (`actTip` adds the Commit step). `check` gates Commit,
+  so a lesson can only go the way its tips describe. Tips point at elements by their `data-tut` key (`attack-0`,
+  `rest`, `hex-0,-1`, `token-1`, `hp-1`, `areas-1`, `commit`…).
+- `src/ui/Tutorial.tsx`: the `Spotlight` overlay. It tracks the lit elements every frame, cuts hex-shaped holes for
+  board hexes, places the bubble on whichever side covers least of the target and the fighters, and blocks clicks on
+  everything else.
+- `src/match/tutorialMatch.ts`: plays `lesson.coach` for `state.turn`, falling back to the heuristic bot once the
+  lessons run out, the player skips (`Match.endScript`), or a scripted play is illegal.
 
 ## Playing a friend
 
@@ -84,11 +88,11 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Knockdown**: the downed fighter plays no attacks or movement cards — only the cardless **Stand Up** slot (`standUpStamina` 2, resolves with movement), Rest, and guards. The opponent may only use `strike: "punch"` attacks (kicks on a downed fighter are illegal; no takedown/clinch). A punch that reaches a fighter who stayed down takes the fight to the ground with the puncher on top: **in mount** if it landed clean, just on top if it was countered or blocked (guards work on the canvas; Head Movement doesn't).
 - **Top / bottom** (ground): **Ground and Pound** is top-only. **Pass** (2 stamina): top in guard → **mount** (GnP crits; the bottom fighter can't Sub; no further pass); bottom in guard → reversal; bottom under mount → escape back to guard. **Block Pass** stops any pass. Getup works from any position.
 - **Clinch**: the standing **Clinch** attack (stopped by Sprawl) makes the clincher dominant and drives the victim straight back until they're on the cage. Clinch attacks always reach and are solo: Dirty Boxing (punch, head), Elbow (head), Knee (body), Foot Stomp (legs; free, speed 9, no whiff, no stun), Trip (→ ground, tripper on top; stopped by Defend Trip). The dominant fighter's strikes crit on a fighter pinned against the cage. Guards: Defend Head / Defend Body / Defend Trip / Defend Pass (dominant only). Movement: **Clinch Pass** (pinned fighter only — dominance and hexes swap, so the newly pinned fighter is on the cage; stopped by Defend Pass) and **Break Away** (either, back to standing, unblockable).
-- **Head Movement** (standing guard `slip`): head strikes that reach you are slipped (the attacker whiffs and pays the whiff stamina), guard stays; anything else lands as a crit and drops it.
+- **Head Movement** (standing guard `slip`): head strikes that reach you are slipped (the attacker whiffs and pays the whiff stamina), guard stays; anything else lands as a crit and drops it. Slipping a strike sets `counterReady`: the next turn, the slipper's clean hits crit (cleared after that turn, and at the bell).
 - **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Damage still trades; nothing else happens. Both Subs landing clean is a struggle: instead of the drain, both lose `subStruggleStamina` (3), and nobody taps. (Movement into the same hex works the same way: both stop.)
 - **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many hexes the arc covers, **starting at the anchor and sweeping across the attacker's front**: aimed right of the facing line (toward the opponent) it travels ccw, aimed left it travels cw, aimed straight ahead the player chooses. The board draws the strike's arrow.
   - **Caught passing**: a mover who crosses any arc hex while travelling *against* the sweep is hit even if they end outside the arc. Moving *with* the sweep and out of it escapes.
-  - **Crit** (`critMultiplier`, 1.5×) on a clean hit when: the victim moved *into* the strike (closed distance, or moved against the sweep); the victim shows Head Movement and it isn't a head strike; the victim is rocked and it's a punch; it's GnP from mount; or it's the dominant fighter's clinch strike on a fighter pinned to the cage. Blocks/counters never crit.
+  - **Crit** (`critMultiplier`, 1.5×) on a clean hit when: the victim moved *into* the strike (closed distance, or moved against the sweep); the attacker slipped a strike last turn; the victim shows Head Movement and it isn't a head strike; the victim is rocked and it's a punch; it's GnP from mount; or it's the dominant fighter's clinch strike on a fighter pinned to the cage. Blocks/counters never crit.
   - **Reach**: a card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. In the clinch and on the ground the fighters are locked together, so those attacks always reach.
   - **Knockback** (`knockback`, hexes): a clean hit shoves the victim straight back, but **only from touching range** — the Push Kick reaches 2, and thrown at reach it just hits rather than opening up distance that's already there. The cage stops the shove; a fighter shoved before their own not-yet-resolved strike re-aims it from where they land.
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.

@@ -89,6 +89,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       areas: freshAreas(config),
       broken: { head: false, body: false, legs: false },
       downed: false,
+      counterReady: false,
       hand,
       piles,
     };

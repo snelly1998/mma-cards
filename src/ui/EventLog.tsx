@@ -50,6 +50,7 @@ const CRIT_LINES: Record<string, string> = {
   "they're rocked": "still wobbly from earlier",
   "from mount": "raining down from mount",
   "pinned against the cage": "nowhere to go against the cage",
+  "a counter off the slip": "making them pay for the miss",
   "head movement leaves the body open": "so busy slipping that the body was wide open",
 };
 
@@ -188,7 +189,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
 export function EventLog({ state, events }: { state: GameState; events: GameEvent[] }) {
   const lines = events.map((e) => describeEvent(state, e)).filter((s): s is string => !!s);
   return (
-    <div className="log">
+    <div className="log" data-tut="log">
       <h3>Last turn</h3>
       {lines.length === 0 ? <p className="muted">Nothing yet — make your first commit.</p> : lines.map((l, i) => <p key={i}>{l}</p>)}
     </div>

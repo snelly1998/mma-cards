@@ -246,6 +246,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
+  // A slip last turn primes this turn's counter; a slip this turn primes the next one.
+  const countering = [f[0].counterReady, f[1].counterReady];
+  for (const me of f) me.counterReady = false;
   // Arcs are built now, from wherever the attacker actually ended up (clinch / ground: the opponent's hex).
   for (const atk of attacks) {
     const me = f[atk.fighter];
@@ -301,6 +304,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     // Head movement: head strikes slip past (a whiff for the attacker); the guard stays up. Not from the canvas.
     if (!downed && opp.guard === "slip" && atk.card.target === "head") {
       me.stamina -= atk.card.whiffStamina;
+      opp.counterReady = true;
       events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc, slipped: true });
       continue;
     }
@@ -328,7 +332,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const staminaDamage = atk.card.staminaDamage ?? 0;
       const critWhy = mvs.intoStrike
         ? "they walked into it"
-        : opp.guard === "slip"
+        : countering[atk.fighter]
+          ? "a counter off the slip"
+          : opp.guard === "slip"
             ? "head movement leaves the body open"
             : opp.broken.head && atk.card.strike === "punch"
               ? "they're rocked"
@@ -488,6 +494,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     for (const me of f) {
       me.hex = starts[me.id];
       me.downed = false;
+      me.counterReady = false;
       dropGuard(me.id, "round over");
       for (const a of AREAS) {
         me.areas[a] = Math.min(state.config.areaHealth, me.areas[a] + state.config.areaRoundRegen);

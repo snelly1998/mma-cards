@@ -13,8 +13,6 @@ interface Props {
   /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
   attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null; origin: Hex } | null;
   plannedMoves: Hex[];
-  /** Tutorial: the hexes to click next, drawn with a pulsing outline. */
-  hintHexes?: Hex[];
   onHexClick: (h: Hex) => void;
   /** Events of the turn that just resolved, replayed as animations. `key` changes per turn to restart them. */
   effects?: { key: number; events: GameEvent[] } | null;
@@ -115,14 +113,15 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         out.push({ fighter: e.fighter, arc: e.arc, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, delayMs });
         break;
       case "attackCancelled":
-        out.push({ fighter: e.fighter, arc: e.arc, at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
+        // A cancelled attack is never thrown, so there's no arc to flash — just the label.
+        out.push({ fighter: e.fighter, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
         break;
     }
   }
   return out;
 }
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, hintHexes, onHexClick, effects }: Props) {
+export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick, effects }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
@@ -156,12 +155,11 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           isClickable && `clickable ${clickableRole}`,
           inArc && "arc",
           planIndex >= 0 && "planned",
-          hintHexes?.some((c) => hexEquals(c, h)) && "hint",
         ]
           .filter(Boolean)
           .join(" ");
         return (
-          <g key={hexKey(h)} onClick={() => isClickable && onHexClick(h)} onMouseEnter={() => setHover(h)} onMouseLeave={() => setHover(null)}>
+          <g key={hexKey(h)} data-tut={`hex-${hexKey(h)}`} onClick={() => isClickable && onHexClick(h)} onMouseEnter={() => setHover(h)} onMouseLeave={() => setHover(null)}>
             <polygon className={cls} points={hexPoints(x, y)} />
             {planIndex >= 0 && (
               <text x={x} y={y + 5} className="plan-label">
@@ -174,11 +172,6 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       {bloodSplatters(state).map((b) => (
         <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
       ))}
-      {/* Same as the arc outline below: redraw on top, or the next hex's border cuts through it */}
-      {hintHexes?.map((h) => {
-        const { x, y } = hexToPixel(h, SIZE);
-        return <polygon key={`hint-${hexKey(h)}`} className="hint-outline" points={hexPoints(x, y)} pointerEvents="none" />;
-      })}
       {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
       {arc.map((h) => {
         const { x, y } = hexToPixel(h, SIZE);
@@ -202,7 +195,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       {/* Turn replay: arc flashes with the strike arrow, then floating labels. Remounts per turn via `key`. */}
       {fx.length > 0 && (
         <g key={`fx-${effects!.key}`} className="fx" pointerEvents="none">
-          {fx.map((a, i) => (
+          {fx.map((a, i) => a.arc.length > 0 && (
             <g key={i} className={`fx-attack f${a.fighter} ${a.cls}`} style={{ animationDelay: `${a.delayMs}ms` }}>
               {a.arc.filter((h) => onBoard(h, radius)).map((h) => {
                 const { x, y } = hexToPixel(h, SIZE);
@@ -238,7 +231,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         const { x, y } = hexToPixel(f.hex, SIZE);
         const shakes = fx.filter((a) => a.hitFighter === f.id);
         return (
-          <g key={f.id} className={`fighter f${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` }}>
+          <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` }}>
             <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
               <circle cx={0} cy={0} r={SIZE * 0.55} />
               <image href={fighterFace(f, state.config)} x={-SIZE * 0.62} y={-SIZE * 0.62} width={SIZE * 1.24} height={SIZE * 1.24} clipPath="url(#token-clip)" className="token-face" />
