@@ -1,9 +1,15 @@
 import { useState } from "react";
-import { fighterFace } from "./PixelFace";
+import { FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
+import { strikePose } from "./poses";
 import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
 import type { Hex, GameState, GameEvent, FighterId, GuardKind } from "../engine";
 
 const SIZE = 34;
+/** The floor is squashed vertically by this much to tip it back into a 3/4 view; fighters stand upright on it. */
+const TILT = 0.6;
+/** Height of the cage fence and thickness of the mat under it, in board units. */
+const FENCE_H = 46;
+const SLAB = 10;
 
 interface Props {
   state: GameState;
@@ -63,7 +69,7 @@ function bloodSplatters(state: GameState): { x: number; y: number; r: number; ke
   for (const [k, { hex, hits }] of perHex) {
     const c = hexToPixel(hex, SIZE);
     for (let i = 0; i < hits; i++) {
-      // Bias toward the rim so drops show around the fighter token rather than under it
+      // Bias toward the rim so drops show around the fighter rather than under their feet
       const ang = noise(k, i * 3) * Math.PI * 2;
       const dist = (0.45 + 0.45 * noise(k, i * 3 + 1)) * SIZE;
       out.push({ x: c.x + Math.cos(ang) * dist, y: c.y + Math.sin(ang) * dist, r: 2 + noise(k, i * 3 + 2) * 3.5, key: `${k}-${i}` });
@@ -72,17 +78,18 @@ function bloodSplatters(state: GameState): { x: number; y: number; r: number; ke
   return out;
 }
 
-/** Short guard names that fit under a token even when fighters are adjacent. */
+/** Short guard names that fit under a fighter even when they are adjacent. */
 const GUARD_SHORT: Record<GuardKind, string> = {
   high: "HIGH", body: "BODY", check: "LEGS", sprawl: "SPRAWL", slip: "SLIP", trip: "TRIP", gnp: "BLOCK", sub: "SUB BLK", getup: "HOLD", pass: "PIN",
 };
 
-/** Timing of the turn replay: tokens slide first, then attacks play one after another. */
+/** Timing of the turn replay: fighters slide first, then attacks play one after another. */
 export const MOVE_MS = 380;
 export const ATTACK_GAP_MS = 600;
 
 interface AttackFx {
   fighter: FighterId;
+  card: string;
   arc: Hex[];
   /** Where the floating label sits: the victim's hex, or the attacker's for whiffs/cancels. */
   at: Hex;
@@ -101,30 +108,64 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     const delayMs = MOVE_MS + out.length * ATTACK_GAP_MS;
     const attackerHex = state.fighters[e.fighter].hex;
     const opp: FighterId = e.fighter === 0 ? 1 : 0;
+    const card = e.card;
     switch (e.type) {
       case "attackLanded":
-        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `${e.crit ? "CRIT " : ""}-${e.damage}`, cls: e.crit ? "crit" : "hit", hitFighter: opp, delayMs });
+        out.push({ fighter: e.fighter, card, arc: e.arc, at: e.at, label: `${e.crit ? "CRIT " : ""}-${e.damage}`, cls: e.crit ? "crit" : "hit", hitFighter: opp, delayMs });
         break;
       case "attackBlocked":
-        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: opp, delayMs });
+        out.push({ fighter: e.fighter, card, arc: e.arc, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: opp, delayMs });
         break;
       case "attackParried":
         if (e.mounted) {
-          out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "BLOCK", cls: "block", hitFighter: null, delayMs });
+          out.push({ fighter: e.fighter, card, arc: e.arc, at: e.at, label: "BLOCK", cls: "block", hitFighter: null, delayMs });
           break;
         }
-        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
+        out.push({ fighter: e.fighter, card, arc: e.arc, at: e.at, label: "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
         break;
       case "attackWhiff":
-        out.push({ fighter: e.fighter, arc: e.arc, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, delayMs });
+        out.push({ fighter: e.fighter, card, arc: e.arc, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, delayMs });
         break;
       case "attackCancelled":
         // A cancelled attack is never thrown, so there's no arc to flash — just the label.
-        out.push({ fighter: e.fighter, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
+        out.push({ fighter: e.fighter, card, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
         break;
     }
   }
   return out;
+}
+
+/** Corners of the hexagonal cage around a board of `radius`, on the (untilted) floor, clockwise from +x. */
+function cageCorners(radius: number): { x: number; y: number }[] {
+  // Clear the ring's outermost hex points (1.5 * radius + 1 sizes out, across a flat side) with a little room.
+  const apothem = (1.5 * radius + 1) * SIZE + 10;
+  const r = apothem / Math.cos(Math.PI / 6);
+  return Array.from({ length: 6 }, (_, i) => ({ x: r * Math.cos((Math.PI / 3) * i), y: r * Math.sin((Math.PI / 3) * i) }));
+}
+
+const pts = (ps: { x: number; y: number }[]) => ps.map((q) => `${q.x},${q.y}`).join(" ");
+
+/** One side of the fence, from corner i to i + 1, standing on the tilted floor. */
+function FencePanel({ a, b }: { a: { x: number; y: number }; b: { x: number; y: number } }) {
+  const [ax, ay, bx, by] = [a.x, a.y * TILT, b.x, b.y * TILT];
+  const panel = [{ x: ax, y: ay }, { x: bx, y: by }, { x: bx, y: by - FENCE_H }, { x: ax, y: ay - FENCE_H }];
+  return (
+    <g>
+      <polygon className="fence-mesh" points={pts(panel)} />
+      <line className="fence-rail" x1={ax} y1={ay - FENCE_H} x2={bx} y2={by - FENCE_H} />
+      <line className="fence-rail low" x1={ax} y1={ay - 2} x2={bx} y2={by - 2} />
+    </g>
+  );
+}
+
+function FencePost({ at }: { at: { x: number; y: number } }) {
+  const y = at.y * TILT;
+  return (
+    <g>
+      <rect className="fence-post" x={at.x - 3} y={y - FENCE_H - 4} width={6} height={FENCE_H + 6} rx={1.5} />
+      <rect className="fence-pad" x={at.x - 4.5} y={y - FENCE_H - 6} width={9} height={12} rx={2} />
+    </g>
+  );
 }
 
 export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects }: Props) {
@@ -132,8 +173,14 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
   const fx = effects ? attackEffects(state, effects.events) : [];
-  const extent = SIZE * Math.sqrt(3) * (radius + 0.6);
-  const viewBox = `${-extent} ${-extent} ${extent * 2} ${extent * 2}`;
+  const corners = cageCorners(radius);
+  const cageR = corners[0].x;
+  const backY = corners[4].y * TILT;
+  const top = Math.min(backY - FENCE_H - 10, -1.5 * radius * SIZE * TILT - FIGURE_HEIGHT - 16);
+  const bottom = -backY + SLAB + 4;
+  const viewBox = `${-cageR - 8} ${top} ${2 * cageR + 16} ${bottom - top}`;
+  // Fence sides whose middle is behind the centre are drawn before the fighters; the rest in front of them.
+  const sides = corners.map((a, i) => ({ a, b: corners[(i + 1) % 6], back: a.y + corners[(i + 1) % 6].y < 0 }));
 
   // Arc preview: the anchor actually chosen, otherwise the hovered clickable anchor.
   let arc: Hex[] = [];
@@ -146,87 +193,160 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       arc = attackArc(o, anchor, attackPreview.width, sweep, attackPreview.range).filter((h) => onBoard(h, radius));
     }
   }
+
   // Highlighted hexes: the arc being aimed plus any locked-in one. The strike arrow follows the aimed arc only.
   const shownArc = lockedArc ? [...arc, ...lockedArc.filter((h) => onBoard(h, radius) && !arc.some((a) => hexEquals(a, h)))] : arc;
+  const screen = (h: Hex) => {
+    const { x, y } = hexToPixel(h, SIZE);
+    return { x, y: y * TILT };
+  };
+  const moveStyle = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` });
 
   return (
     <svg viewBox={viewBox} className="board">
-      {board.map((h) => {
-        const { x, y } = hexToPixel(h, SIZE);
-        const isCage = hexRing(h) === radius;
-        const isClickable = clickable.some((c) => hexEquals(c, h));
-        const inArc = shownArc.some((a) => hexEquals(a, h));
-        const planIndex = plannedMoves.findIndex((p) => hexEquals(p, h));
-        const cls = [
-          "hex",
-          isCage && "cage",
-          isClickable && `clickable ${clickableRole}`,
-          inArc && "arc",
-          planIndex >= 0 && "planned",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return (
-          <g key={hexKey(h)} data-tut={`hex-${hexKey(h)}`} onClick={() => isClickable && onHexClick(h)} onMouseEnter={() => setHover(h)} onMouseLeave={() => setHover(null)}>
-            <polygon className={cls} points={hexPoints(x, y)} />
-            {planIndex >= 0 && (
-              <text x={x} y={y + 5} className="plan-label">
-                {planIndex + 1}
-              </text>
-            )}
-          </g>
-        );
-      })}
-      {bloodSplatters(state).map((b) => (
-        <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
-      ))}
-      {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
-      {shownArc.map((h) => {
-        const { x, y } = hexToPixel(h, SIZE);
-        return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
-      })}
-      {/* Direction of the strike: straights point outward from the attacker, sweeps travel along the arc */}
       <defs>
+        {/* Direction of the strike: straights point outward from the attacker, sweeps travel along the arc */}
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
         </marker>
-        {/* Fighter faces sit inside their token ring; each token is its own translated group, so one clip fits both */}
-        <clipPath id="token-clip">
-          <circle cx={0} cy={0} r={SIZE * 0.55 - 1} />
-        </clipPath>
+        <pattern id="chainlink" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path d="M 0 0 H 6 M 0 0 V 6" className="chainlink" />
+        </pattern>
       </defs>
-      {arc.length > 0 && attackPreview && (
-        <>
-          <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(attackPreview.origin, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
-        </>
-      )}
-      {/* Turn replay: arc flashes with the strike arrow, then floating labels. Remounts per turn via `key`. */}
-      {fx.length > 0 && (
-        <g key={`fx-${effects!.key}`} className="fx" pointerEvents="none">
-          {fx.map((a, i) => a.arc.length > 0 && (
-            <g key={i} className={`fx-attack f${a.fighter} ${a.cls}`} style={{ animationDelay: `${a.delayMs}ms` }}>
-              {a.arc.filter((h) => onBoard(h, radius)).map((h) => {
-                const { x, y } = hexToPixel(h, SIZE);
-                return <polygon key={hexKey(h)} className="fx-arc" points={hexPoints(x, y)} style={{ animationDelay: `${a.delayMs}ms` }} />;
-              })}
-              <polyline
-                className="fx-arrow"
-                markerEnd="url(#arrow)"
-                style={{ animationDelay: `${a.delayMs}ms` }}
-                points={[state.fighters[a.fighter].hex, ...a.arc.filter((h) => onBoard(h, radius))].map((h) => hexToPixel(h, SIZE)).map((q) => `${q.x},${q.y}`).join(" ")}
-              />
+      {/* The mat's front edge, so the floor reads as a raised platform */}
+      {sides
+        .filter((s) => !s.back)
+        .map(({ a, b }, i) => (
+          <polygon key={`slab-${i}`} className="mat-edge" points={pts([{ x: a.x, y: a.y * TILT }, { x: b.x, y: b.y * TILT }, { x: b.x, y: b.y * TILT + SLAB }, { x: a.x, y: a.y * TILT + SLAB }])} />
+        ))}
+      {/* Everything lying on the floor is drawn flat and squashed into the tilt together */}
+      <g transform={`scale(1 ${TILT})`}>
+        <polygon className="mat" points={pts(corners)} />
+        {board.map((h) => {
+          const { x, y } = hexToPixel(h, SIZE);
+          const isCage = hexRing(h) === radius;
+          const isClickable = clickable.some((c) => hexEquals(c, h));
+          const inArc = shownArc.some((a) => hexEquals(a, h));
+          const planIndex = plannedMoves.findIndex((p) => hexEquals(p, h));
+          const cls = [
+            "hex",
+            isCage && "cage",
+            isClickable && `clickable ${clickableRole}`,
+            inArc && "arc",
+            planIndex >= 0 && "planned",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <g key={hexKey(h)} data-tut={`hex-${hexKey(h)}`} onClick={() => isClickable && onHexClick(h)} onMouseEnter={() => setHover(h)} onMouseLeave={() => setHover(null)}>
+              <polygon className={cls} points={hexPoints(x, y)} />
             </g>
-          ))}
+          );
+        })}
+        {bloodSplatters(state).map((b) => (
+          <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
+        ))}
+        {/* Each fighter's corner colour on the floor under their feet */}
+        {state.fighters.map((f) => {
+          const { x, y } = hexToPixel(f.hex, SIZE);
+          return (
+            <g key={`ring-${f.id}`} style={moveStyle(x, y)} pointerEvents="none">
+              <circle className={`floor-ring f${f.id}`} cx={0} cy={0} r={SIZE * 0.62} />
+            </g>
+          );
+        })}
+        {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
+        {shownArc.map((h) => {
+          const { x, y } = hexToPixel(h, SIZE);
+          return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
+        })}
+        {arc.length > 0 && attackPreview && (
+          <polyline className="arrow" markerEnd="url(#arrow)" pointerEvents="none" points={strikeArrow(attackPreview.origin, arc, attackPreview.width, attackPreview.range ?? 1, radius)} />
+        )}
+        {/* Turn replay: the arc flashes with the strike arrow. Remounts per turn via `key`. */}
+        {fx.length > 0 && (
+          <g key={`fx-${effects!.key}`} className="fx" pointerEvents="none">
+            {fx.map((a, i) => a.arc.length > 0 && (
+              <g key={i} className={`fx-attack f${a.fighter} ${a.cls}`} style={{ animationDelay: `${a.delayMs}ms` }}>
+                {a.arc.filter((h) => onBoard(h, radius)).map((h) => {
+                  const { x, y } = hexToPixel(h, SIZE);
+                  return <polygon key={hexKey(h)} className="fx-arc" points={hexPoints(x, y)} style={{ animationDelay: `${a.delayMs}ms` }} />;
+                })}
+                <polyline
+                  className="fx-arrow"
+                  markerEnd="url(#arrow)"
+                  style={{ animationDelay: `${a.delayMs}ms` }}
+                  points={[state.fighters[a.fighter].hex, ...a.arc.filter((h) => onBoard(h, radius))].map((h) => hexToPixel(h, SIZE)).map((q) => `${q.x},${q.y}`).join(" ")}
+                />
+              </g>
+            ))}
+          </g>
+        )}
+      </g>
+      {sides.filter((s) => s.back).map((s, i) => <FencePanel key={`back-${i}`} a={s.a} b={s.b} />)}
+      {corners.filter((c) => c.y < -1).map((c, i) => <FencePost key={`bpost-${i}`} at={c} />)}
+      {plannedMoves.map((h, i) => {
+        const { x, y } = screen(h);
+        return (
+          <text key={`plan-${i}`} x={x} y={y + 5} className="plan-label">
+            {i + 1}
+          </text>
+        );
+      })}
+      {/* Fighters back to front, so the nearer one overlaps */}
+      {[...state.fighters]
+        .sort((a, b) => hexToPixel(a.hex, SIZE).y - hexToPixel(b.hex, SIZE).y)
+        .map((f) => {
+          const { x, y } = screen(f.hex);
+          const opp = state.fighters[opponentOf(f.id)];
+          const dx = hexToPixel(opp.hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
+          const facing: 1 | -1 = Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
+          const lying = f.downed || (state.phase === "ground" && state.top !== f.id);
+          // Knocked down: flat on their back, away from the punch. Bottom on the ground: head toward the top fighter.
+          const lean = f.downed ? -84 : lying ? 84 : state.phase === "ground" ? 24 : state.phase === "clinch" ? 12 : 0;
+          const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
+          const shakes = fx.filter((a) => a.hitFighter === f.id);
+          const headY = lying ? -26 : -FIGURE_HEIGHT - 6;
+          return (
+            <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={moveStyle(x, y)}>
+              <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
+                <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} />
+              </g>
+              {(state.phase !== "standing" || f.downed) && (
+                <text x={0} y={headY} className="guard-label">
+                  {f.downed
+                    ? "DOWN"
+                    : state.phase === "clinch"
+                      ? state.top === f.id ? "DOMINANT" : "CAGED"
+                      : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
+                </text>
+              )}
+              {f.guard && (
+                <text x={0} y={14} className="guard-label">
+                  {GUARD_SHORT[f.guard]}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      {/* The near side of the cage, see-through, in front of everything on the mat */}
+      <g className="fence-front" pointerEvents="none">
+        {sides.filter((s) => !s.back).map((s, i) => <FencePanel key={`front-${i}`} a={s.a} b={s.b} />)}
+        {corners.filter((c) => c.y >= -1).map((c, i) => <FencePost key={`fpost-${i}`} at={c} />)}
+      </g>
+      {/* Replay labels float over the fighters' heads */}
+      {fx.length > 0 && (
+        <g key={`fxt-${effects!.key}`} className="fx" pointerEvents="none">
           {fx.map((a, i) => {
-            const { x, y } = hexToPixel(a.at, SIZE);
-            const atk = hexToPixel(state.fighters[a.fighter].hex, SIZE);
+            const { x, y } = screen(a.at);
+            const atk = screen(state.fighters[a.fighter].hex);
             return (
               <g key={`t${i}`}>
-                <text x={x} y={y - SIZE * 0.2} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + 120}ms` }}>
+                <text x={x} y={y - FIGURE_HEIGHT - 4} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + 120}ms` }}>
                   {a.label}
                 </text>
                 {a.counterLabel && (
-                  <text x={atk.x} y={atk.y - SIZE * 0.2} className="fx-text hit" style={{ animationDelay: `${a.delayMs + 320}ms` }}>
+                  <text x={atk.x} y={atk.y - FIGURE_HEIGHT - 4} className="fx-text hit" style={{ animationDelay: `${a.delayMs + 320}ms` }}>
                     {a.counterLabel}
                   </text>
                 )}
@@ -235,33 +355,6 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           })}
         </g>
       )}
-      {state.fighters.map((f) => {
-        const { x, y } = hexToPixel(f.hex, SIZE);
-        const shakes = fx.filter((a) => a.hitFighter === f.id);
-        return (
-          <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` }}>
-            <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
-              <circle cx={0} cy={0} r={SIZE * 0.55} />
-              <image href={fighterFace(f, state.config)} x={-SIZE * 0.62} y={-SIZE * 0.62} width={SIZE * 1.24} height={SIZE * 1.24} clipPath="url(#token-clip)" className="token-face" />
-              <circle cx={0} cy={0} r={SIZE * 0.55} className="token-ring" />
-            </g>
-            {(state.phase !== "standing" || f.downed) && (
-              <text x={0} y={-SIZE * 0.72} className="guard-label">
-                {f.downed
-                  ? "DOWN"
-                  : state.phase === "clinch"
-                    ? state.top === f.id ? "DOMINANT" : "CAGED"
-                    : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
-              </text>
-            )}
-            {f.guard && (
-              <text x={0} y={SIZE * 0.95} className="guard-label">
-                {GUARD_SHORT[f.guard]}
-              </text>
-            )}
-          </g>
-        );
-      })}
     </svg>
   );
 }

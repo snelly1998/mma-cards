@@ -74,15 +74,39 @@ footer a:hover { text-decoration: underline; }
 .arrow-head { fill: #fff; }
 .hex.planned { fill: #2f6b45; stroke: var(--dest); stroke-width: 3; }
 .plan-label { fill: var(--dest); font-size: 14px; text-anchor: middle; font-weight: bold; pointer-events: none; }
-.fighter circle { stroke: #0f1114; stroke-width: 2; }
-.fighter.f0 circle { fill: var(--p0); }
-.fighter.f1 circle { fill: var(--p1); }
 .fighter text { fill: white; font-weight: bold; font-size: 16px; text-anchor: middle; }
-.fighter .token-face { image-rendering: pixelated; }
-.fighter circle.token-ring { fill: none; stroke-width: 3; }
-.fighter.f0 circle.token-ring { stroke: var(--p0); }
-.fighter.f1 circle.token-ring { stroke: var(--p1); }
-.fighter .guard-label { font-size: 9px; fill: #fff; opacity: 0.85; }
+.fighter .guard-label { font-size: 9px; fill: #fff; opacity: 0.9; paint-order: stroke; stroke: #0f1114; stroke-width: 3px; }
+
+/* ---------- Arena: tilted mat inside a hexagonal cage ---------- */
+.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
+.mat-edge { fill: #121418; stroke: #0b0c0f; stroke-width: 1; }
+.floor-ring { stroke-width: 4; fill-opacity: 0.22; pointer-events: none; }
+.floor-ring.f0 { stroke: var(--p0); fill: var(--p0); }
+.floor-ring.f1 { stroke: var(--p1); fill: var(--p1); }
+.chainlink { fill: none; stroke: #b4bcc8; stroke-width: 0.7; }
+.fence-mesh { fill: url(#chainlink); opacity: 0.5; }
+.fence-rail { stroke: #17191d; stroke-width: 3.5; stroke-linecap: round; }
+.fence-rail.low { stroke-width: 2; }
+.fence-post { fill: #2c2f36; }
+.fence-pad { fill: #0e0f12; stroke: #3a3e46; stroke-width: 1; }
+.fence-front { opacity: 0.6; }
+
+/* ---------- Fighters: pixel sprites whose limbs swing from their joints ---------- */
+.figure image { image-rendering: pixelated; }
+.figure .limb { transform: rotate(var(--rest)); transform-box: view-box; transform-origin: 0 0; }
+.figure .bob { animation: fig-bob 1.3s ease-in-out infinite alternate; }
+.fighter.f1 .figure .bob { animation-delay: -0.65s; }
+@keyframes fig-bob { from { transform: translateY(0); } to { transform: translateY(0.9px); } }
+/* One slot per strike in the turn (a fighter can throw more than one); each reads its target from --toN / --lungeN */
+@keyframes limb-0 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to0)); } }
+@keyframes limb-1 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to1)); } }
+@keyframes limb-2 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to2)); } }
+@keyframes limb-3 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to3)); } }
+@keyframes lunge-0 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge0)); } }
+@keyframes lunge-1 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge1)); } }
+@keyframes lunge-2 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge2)); } }
+@keyframes lunge-3 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge3)); } }
+@media (prefers-reduced-motion: reduce) { .figure .bob { animation: none; } }
 
 
 /* ---------- Fight screen: fixed-viewport grid, no page scroll ---------- */

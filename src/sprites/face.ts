@@ -14,7 +14,7 @@ import { nextRandom } from "../engine/rng";
 
 export const FACE_SIZE = 32;
 
-type Grid = readonly string[];
+export type Grid = readonly string[];
 
 export const SKIN_TONES = {
   pale: { S: "#f6d7c3", s: "#e0b39b", h: "#fff0e6" },
@@ -22,7 +22,6 @@ export const SKIN_TONES = {
   tan: { S: "#d9a066", s: "#b57b48", h: "#ebbb88" },
   brown: { S: "#9c6644", s: "#7a4c30", h: "#b58060" },
   dark: { S: "#5e3b26", s: "#452a1a", h: "#77503a" },
-  green: { S: "#8fc15a", s: "#6a9a3c", h: "#b3dc84" },
 } as const;
 
 export const HAIR_COLORS = {
@@ -37,7 +36,7 @@ export const HAIR_COLORS = {
 const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f", x: "#c62828" };
 
 /** `a` moved `amount` of the way toward `b` (both #rrggbb). */
-function mix(a: string, b: string, amount: number): string {
+export function mix(a: string, b: string, amount: number): string {
   const ch = (c: string, i: number) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
   return "#" + [0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * amount).toString(16).padStart(2, "0")).join("");
 }
@@ -219,19 +218,33 @@ function autoShade(g: Grid): Grid {
 
 const SHADED_HEAD = autoShade(HEAD);
 
-/** A FACE_SIZE × FACE_SIZE grid of CSS colours (null = transparent). */
-export function composeFace(look: FaceLook, damage: FaceDamage = 0): (string | null)[][] {
+/** Palette keys → colours for a look: skin, bruising tinted from it, hair and the fixed colours. */
+export function lookPalette(look: FaceLook): Record<string, string> {
   const skin = SKIN_TONES[look.skin];
   const wounds = { b: mix(skin.S, "#7b2f86", 0.6), B: mix(skin.S, "#3a1640", 0.75), y: mix(skin.S, "#b0507a", 0.4) };
-  const palette: Record<string, string> = { ...FIXED, ...skin, ...wounds, ...HAIR_COLORS[look.hairColor] };
+  return { ...FIXED, ...skin, ...wounds, ...HAIR_COLORS[look.hairColor] };
+}
+
+/** Stacks grids (later ones on top) into a colour grid; null = transparent. */
+export function paint(layers: Grid[], palette: Record<string, string>, width: number, height: number): (string | null)[][] {
+  const out: (string | null)[][] = Array.from({ length: height }, () => Array(width).fill(null));
+  for (const layer of layers)
+    layer.forEach((row, y) => y < height && [...row].forEach((c, x) => c !== "." && x < width && (out[y][x] = palette[c])));
+  return out;
+}
+
+/** The face's layers, bottom to top, for a look at a damage stage. */
+export function faceLayers(look: FaceLook, damage: FaceDamage = 0): Grid[] {
   const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES];
   if (damage >= 1) layers.push(DAMAGE[1]);
   if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
   layers.push(HAIR[look.hair]);
-  const out: (string | null)[][] = Array.from({ length: FACE_SIZE }, () => Array(FACE_SIZE).fill(null));
-  for (const layer of layers)
-    layer.forEach((row, y) => [...row].forEach((c, x) => c !== "." && (out[y][x] = palette[c])));
-  return out;
+  return layers;
+}
+
+/** A FACE_SIZE × FACE_SIZE grid of CSS colours (null = transparent). */
+export function composeFace(look: FaceLook, damage: FaceDamage = 0): (string | null)[][] {
+  return paint(faceLayers(look, damage), lookPalette(look), FACE_SIZE, FACE_SIZE);
 }
 
 /** A random look from `rngState`; returns the advanced state so a second fighter can be drawn from the same stream. */
