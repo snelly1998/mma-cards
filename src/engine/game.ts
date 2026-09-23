@@ -1,6 +1,7 @@
 import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
+import { randomLook } from "../sprites/face";
 import { shuffle } from "./rng";
 import { AREAS, PHASES } from "./types";
 import type { Area, CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
@@ -56,6 +57,8 @@ export interface NewGameOptions {
 export function createGame(opts: NewGameOptions = {}): GameState {
   const config = { ...DEFAULT_CONFIG, ...opts.config };
   let rng = opts.seed ?? Date.now() >>> 0;
+  // Looks come from their own stream off the seed, so they don't shift the card shuffles.
+  let lookRng = rng ^ 0x5eedface;
   const names = opts.names ?? ["Player", "Computer"];
   const decks = opts.decks ?? [DEFAULT_DECK, DEFAULT_DECK];
   const starts = startHexes(config);
@@ -72,9 +75,12 @@ export function createGame(opts: NewGameOptions = {}): GameState {
         hand[kind] = [];
       }
     }
+    const rolled = randomLook(lookRng);
+    lookRng = rolled.state;
     return {
       id,
       name: names[id],
+      look: rolled.look,
       hex: starts[id],
       health: opts.health?.[id] ?? config.maxHealth,
       maxHealth: opts.health?.[id] ?? config.maxHealth,

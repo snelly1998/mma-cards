@@ -78,6 +78,10 @@ footer a:hover { text-decoration: underline; }
 .fighter.f0 circle { fill: var(--p0); }
 .fighter.f1 circle { fill: var(--p1); }
 .fighter text { fill: white; font-weight: bold; font-size: 16px; text-anchor: middle; }
+.fighter .token-face { image-rendering: pixelated; }
+.fighter circle.token-ring { fill: none; stroke-width: 3; }
+.fighter.f0 circle.token-ring { stroke: var(--p0); }
+.fighter.f1 circle.token-ring { stroke: var(--p1); }
 .fighter .guard-label { font-size: 9px; fill: #fff; opacity: 0.85; }
 
 
@@ -97,6 +101,9 @@ footer a:hover { text-decoration: underline; }
 .fighter-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; border-left-width: 4px; }
 .fighter-card.f0 { border-left-color: var(--p0); }
 .fighter-card.f1 { border-left-color: var(--p1); }
+.fighter-card:has(.portrait) { display: flex; gap: 8px; align-items: flex-start; }
+.fighter-card .portrait { flex: none; border-radius: 6px; background: var(--bg); image-rendering: pixelated; }
+.fighter-card .fighter-info { flex: 1; min-width: 0; }
 .fighter-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
 .fighter-name .muted { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar { display: grid; grid-template-columns: 28px 1fr 44px; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; }
@@ -195,6 +202,8 @@ footer a:hover { text-decoration: underline; }
   .title-row h1 { font-size: 16px; }
   .status { gap: 6px; }
   .fighter-card { padding: 4px 8px; }
+  /* No room beside the bars on a phone; the board tokens carry the faces there */
+  .fighter-card .portrait { display: none; }
   .fighter-name .muted { display: none; }
   .bar { grid-template-columns: 24px 1fr 38px; margin-top: 2px; font-size: 10px; }
 

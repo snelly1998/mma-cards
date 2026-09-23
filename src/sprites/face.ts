@@ -9,6 +9,8 @@
  * Pure data + compose (no DOM), so it works in React and in node scripts alike.
  */
 
+import { nextRandom } from "../engine/rng";
+
 export const FACE_SIZE = 32;
 
 type Grid = readonly string[];
@@ -170,4 +172,17 @@ export function composeFace(look: FaceLook): (string | null)[][] {
   for (const layer of layers)
     layer.forEach((row, y) => [...row].forEach((c, x) => c !== "." && (out[y][x] = palette[c])));
   return out;
+}
+
+/** A random look from `rngState`; returns the advanced state so a second fighter can be drawn from the same stream. */
+export function randomLook(rngState: number): { look: FaceLook; state: number } {
+  let state = rngState;
+  const pick = <T extends string>(options: Record<T, unknown>): T => {
+    const keys = Object.keys(options) as T[];
+    const r = nextRandom(state);
+    state = r.state;
+    return keys[Math.floor(r.value * keys.length)];
+  };
+  const look = { skin: pick(SKIN_TONES), hair: pick(HAIR), hairColor: pick(HAIR_COLORS), tattoo: pick(TATTOOS) };
+  return { look, state };
 }

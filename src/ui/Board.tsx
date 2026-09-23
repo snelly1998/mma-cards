@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { faceDataUrl } from "./PixelFace";
 import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
 import type { Hex, GameState, GameEvent, FighterId, GuardKind } from "../engine";
 
@@ -188,6 +189,10 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
         </marker>
+        {/* Fighter faces sit inside their token ring; each token is its own translated group, so one clip fits both */}
+        <clipPath id="token-clip">
+          <circle cx={0} cy={0} r={SIZE * 0.55 - 1} />
+        </clipPath>
       </defs>
       {arc.length > 0 && attackPreview && (
         <>
@@ -236,9 +241,8 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           <g key={f.id} className={`fighter f${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` }}>
             <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
               <circle cx={0} cy={0} r={SIZE * 0.55} />
-              <text x={0} y={5}>
-                {f.id === playerId ? "P" : f.name.charAt(0).toUpperCase()}
-              </text>
+              <image href={faceDataUrl(f.look)} x={-SIZE * 0.62} y={-SIZE * 0.62} width={SIZE * 1.24} height={SIZE * 1.24} clipPath="url(#token-clip)" className="token-face" />
+              <circle cx={0} cy={0} r={SIZE * 0.55} className="token-ring" />
             </g>
             {(state.phase !== "standing" || f.downed) && (
               <text x={0} y={-SIZE * 0.72} className="guard-label">

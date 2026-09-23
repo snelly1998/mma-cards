@@ -1,13 +1,15 @@
-import { useEffect, useRef } from "react";
 import { composeFace, FACE_SIZE, type FaceLook } from "../sprites/face";
 
-/** A fighter's pixel-art face, drawn at FACE_SIZE and scaled up crisply. */
-export function PixelFace({ look, scale = 4 }: { look: FaceLook; scale?: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, FACE_SIZE, FACE_SIZE);
+const cache = new Map<string, string>();
+
+/** A look rendered once to a PNG data URL, for <img> and SVG <image> alike. */
+export function faceDataUrl(look: FaceLook): string {
+  const key = `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}`;
+  let url = cache.get(key);
+  if (!url) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = FACE_SIZE;
+    const ctx = canvas.getContext("2d")!;
     composeFace(look).forEach((row, y) =>
       row.forEach((c, x) => {
         if (!c) return;
@@ -15,7 +17,14 @@ export function PixelFace({ look, scale = 4 }: { look: FaceLook; scale?: number 
         ctx.fillRect(x, y, 1, 1);
       }),
     );
-  }, [look.skin, look.hair, look.hairColor, look.tattoo]);
+    url = canvas.toDataURL();
+    cache.set(key, url);
+  }
+  return url;
+}
+
+/** A fighter's pixel-art face, drawn at FACE_SIZE and scaled up crisply. */
+export function PixelFace({ look, scale = 4, className }: { look: FaceLook; scale?: number; className?: string }) {
   const px = FACE_SIZE * scale;
-  return <canvas ref={ref} width={FACE_SIZE} height={FACE_SIZE} style={{ width: px, height: px, imageRendering: "pixelated" }} />;
+  return <img className={className} src={faceDataUrl(look)} width={px} height={px} alt="" style={{ imageRendering: "pixelated" }} />;
 }
