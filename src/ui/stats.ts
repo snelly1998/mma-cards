@@ -40,17 +40,24 @@ export interface FighterStats {
   control: number;
 }
 
-const empty = (): FighterStats => ({
+export const emptyStats = (): FighterStats => ({
   strikesThrown: 0, strikesLanded: 0, head: 0, body: 0, legs: 0, damage: 0, crits: 0, knockdowns: 0,
   takedownsTried: 0, takedownsLanded: 0, clinchesTried: 0, clinchesLanded: 0, subAttempts: 0, passes: 0,
   parries: 0, blocks: 0, slips: 0, control: 0,
 });
 
+/** Field-by-field sum, for career totals. */
+export function addStats(a: FighterStats, b: FighterStats): FighterStats {
+  const out = { ...a };
+  for (const k of Object.keys(b) as (keyof FighterStats)[]) out[k] = (a[k] ?? 0) + b[k];
+  return out;
+}
+
 /** `rounds[0]` is the whole fight; `rounds[n]` is round n. Each entry is indexed by fighter id. */
 export type FightStats = [FighterStats, FighterStats][];
 
 export function computeStats(state: GameState): FightStats {
-  const out: FightStats = [[empty(), empty()]];
+  const out: FightStats = [[emptyStats(), emptyStats()]];
   const perTurn = secondsPerTurn(state);
   let round = 1;
   let phase: Phase = "standing";
@@ -65,7 +72,7 @@ export function computeStats(state: GameState): FightStats {
     switch (e.type) {
       case "turnStart":
         round = roundOf(state.config, e.turn);
-        while (out.length <= round) out.push([empty(), empty()]);
+        while (out.length <= round) out.push([emptyStats(), emptyStats()]);
         // Whoever holds the position as the turn starts is credited with that turn's clock.
         if (top !== null && phase !== "standing") both(top, (s) => (s.control += perTurn));
         break;

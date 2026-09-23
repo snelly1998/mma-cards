@@ -1,5 +1,8 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
+import { addStats, emptyStats } from "../ui/stats";
+import type { FighterStats } from "../ui/stats";
+
 export interface Career {
   name: string;
   /** How many rungs of the ladder have been beaten (index of the next contract). */
@@ -7,11 +10,26 @@ export interface Career {
   wins: number;
   losses: number;
   draws: number;
-  /** Most recent first. */
-  history: { opponent: string; outcome: Outcome; at: number }[];
+  /** Every fight, most recent first. */
+  history: FightRecord[];
+  /** Your numbers summed over every fight, and your opponents' against you. */
+  totals: FighterStats;
+  against: FighterStats;
+  /** Set while a career fight is on, so closing the tab mid-fight still costs you the fight. */
+  inFight: { rung: number; opponent: string } | null;
 }
 
 export type Outcome = "win" | "loss" | "draw";
+/** How it ended: the engine's reasons, or "towel" for a forfeit. */
+export type Method = "KO" | "submission" | "decision" | "towel";
+
+export interface FightRecord {
+  opponent: string;
+  outcome: Outcome;
+  method: Method;
+  title: boolean;
+  at: number;
+}
 
 const DB = "king-of-the-hexagon";
 const STORE = "career";
@@ -42,7 +60,9 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 /** The saved career, or null if there isn't one (or storage is unavailable, e.g. some private windows). */
 export async function loadCareer(): Promise<Career | null> {
   try {
-    return (await run<Career | undefined>("readonly", (s) => s.get(SLOT))) ?? null;
+    const c = await run<Career | undefined>("readonly", (s) => s.get(SLOT));
+    // Fill in anything an older save is missing.
+    return c ? { ...newCareer(c.name), ...c, history: (c.history ?? []).map((h) => ({ ...h, method: h.method ?? "decision", title: h.title ?? false })) } : null;
   } catch {
     return null;
   }
@@ -65,17 +85,36 @@ export async function deleteCareer(): Promise<void> {
 }
 
 export function newCareer(name: string): Career {
-  return { name, beaten: 0, wins: 0, losses: 0, draws: 0, history: [] };
+  return { name, beaten: 0, wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null };
+}
+
+/** The career once a ladder fight has started. */
+export function startFight(c: Career, rung: number, opponent: string): Career {
+  return { ...c, inFight: { rung, opponent } };
+}
+
+export interface FightResult {
+  rung: number;
+  opponent: string;
+  title: boolean;
+  outcome: Outcome;
+  method: Method;
+  /** Your stats and the opponent's for this fight (none for a fight abandoned by closing the tab). */
+  mine?: FighterStats;
+  theirs?: FighterStats;
 }
 
 /** The career after one fight on the ladder. Beating the next contract moves you up a rung. */
-export function recordFight(c: Career, rung: number, opponent: string, outcome: Outcome): Career {
+export function recordFight(c: Career, r: FightResult): Career {
   return {
     ...c,
-    beaten: outcome === "win" && rung === c.beaten ? c.beaten + 1 : c.beaten,
-    wins: c.wins + (outcome === "win" ? 1 : 0),
-    losses: c.losses + (outcome === "loss" ? 1 : 0),
-    draws: c.draws + (outcome === "draw" ? 1 : 0),
-    history: [{ opponent, outcome, at: Date.now() }, ...c.history].slice(0, 20),
+    beaten: r.outcome === "win" && r.rung === c.beaten ? c.beaten + 1 : c.beaten,
+    wins: c.wins + (r.outcome === "win" ? 1 : 0),
+    losses: c.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: c.draws + (r.outcome === "draw" ? 1 : 0),
+    history: [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now() }, ...c.history],
+    totals: r.mine ? addStats(c.totals, r.mine) : c.totals,
+    against: r.theirs ? addStats(c.against, r.theirs) : c.against,
+    inFight: null,
   };
 }

@@ -6,7 +6,7 @@ import type { FighterStats } from "./stats";
 const pct = (a: number, b: number) => (b ? ` (${Math.round((100 * a) / b)}%)` : "");
 const ofTried = (a: number, b: number) => `${a} / ${b}${pct(a, b)}`;
 
-const ROWS: { label: string; value: (s: FighterStats) => string; num: (s: FighterStats) => number }[] = [
+export const ROWS: { label: string; value: (s: FighterStats) => string; num: (s: FighterStats) => number }[] = [
   { label: "Strikes landed", value: (s) => ofTried(s.strikesLanded, s.strikesThrown), num: (s) => s.strikesLanded },
   { label: "  Head", value: (s) => String(s.head), num: (s) => s.head },
   { label: "  Body", value: (s) => String(s.body), num: (s) => s.body },

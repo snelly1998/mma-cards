@@ -317,7 +317,6 @@ footer a:hover { text-decoration: underline; }
 /* Career mode */
 .career-name { width: min(320px, 100%); }
 .name-input { width: 100%; font: inherit; padding: 8px 10px; background: #0f1114; color: var(--text); border: 1px solid var(--border); border-radius: 6px; text-align: center; }
-.career-record { margin-top: -12px; }
 .ladder .contract-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .ladder .contract-tag { font-size: 12px; font-weight: bold; }
 .ladder .contract.next { border-color: var(--p0); }
@@ -326,4 +325,17 @@ footer a:hover { text-decoration: underline; }
 .ladder .contract.title strong { color: gold; }
 .ladder .contract:disabled { opacity: 0.45; }
 .ladder .contract:disabled:hover { border-color: var(--border); background: var(--panel); }
-.career-history { font-size: 13px; text-align: center; }
+button.danger { border-color: #b33; color: #f88; }
+button.danger:hover { background: #3a1f22; }
+.career { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(560px, 100%); }
+.career h3 { align-self: stretch; margin: 16px 0 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.career .menu { width: 100%; }
+.career-record { margin-top: -8px; }
+.career-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
+.career-tiles .tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.career-tiles .tile .muted { font-size: 12px; }
+.fight-history td:first-child { font-weight: bold; width: 2em; }
+.fight-history td:nth-child(2) { text-align: left; }
+.fight-history .result-win { color: #4ade80 !important; }
+.fight-history .result-loss { color: #f87171 !important; }
+.career > .danger { margin-top: 12px; }

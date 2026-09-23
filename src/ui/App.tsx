@@ -3,15 +3,15 @@ import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } fro
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { CardKind, GameEvent, GameState, RoundEndView } from "../engine";
 import { LADDER } from "../career/ladder";
-import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer } from "../career/store";
-import type { Career, Outcome } from "../career/store";
+import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
+import type { Career, FightResult, Method } from "../career/store";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
 import { hostGame, joinGame } from "../net/peerMatch";
 import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
-import { ROUND_SECONDS, formatClock, secondsPerTurn } from "./stats";
+import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
 import { isMuted, playBell, playClapper, playTurn, setMuted } from "./sound";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
@@ -63,7 +63,14 @@ export function App() {
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
   const [careerRung, setCareerRung] = useState<number | null>(null);
   useEffect(() => {
-    loadCareer().then(setCareer);
+    loadCareer().then((c) => {
+      // A career fight that never finished (tab closed, reloaded) goes down as thrown in.
+      if (c?.inFight) {
+        const { rung, opponent } = c.inFight;
+        return updateCareer(recordFight(c, { rung, opponent, title: !!LADDER[rung]?.title, outcome: "loss", method: "towel" }));
+      }
+      setCareer(c);
+    });
   }, []);
 
   function updateCareer(c: Career | null) {
@@ -79,8 +86,10 @@ export function App() {
   }
 
   function startCareerFight(rung: number) {
+    if (!career) return;
     const c = LADDER[rung];
-    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds), null, rung);
+    updateCareer(careerStartFight(career, rung, c.label));
+    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name), null, rung);
   }
 
   // Network lobby state
@@ -255,7 +264,7 @@ export function App() {
           ? {
               playerName: career.name,
               title: contract.title ?? false,
-              onResult: (outcome) => updateCareer(recordFight(career, careerRung!, contract.label, outcome)),
+              onResult: (r) => updateCareer(recordFight(career, { rung: careerRung!, opponent: contract.label, title: contract.title ?? false, ...r })),
             }
           : undefined
       }
@@ -302,7 +311,7 @@ const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { striking: "cl
 interface CareerFight {
   playerName: string;
   title: boolean;
-  onResult: (outcome: Outcome) => void;
+  onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
 }
 
 function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
@@ -379,11 +388,24 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
   const gameOver = state.winner !== null || disconnected !== null;
   // Put a finished career fight on the record as soon as it ends, so it counts even if the tab is closed.
   const recorded = useRef(false);
-  useEffect(() => {
-    if (!career || state.winner === null || recorded.current) return;
+  function recordCareer(outcome: "win" | "loss" | "draw", method: Method) {
+    if (!career || recorded.current) return;
     recorded.current = true;
-    career.onResult(state.winner === "draw" ? "draw" : state.winner === PLAYER ? "win" : "loss");
-  }, [career, state.winner, PLAYER]);
+    const [whole] = computeStats(state);
+    career.onResult({ outcome, method, mine: whole[PLAYER], theirs: whole[OTHER] });
+  }
+  useEffect(() => {
+    if (state.winner === null) return;
+    const end = state.log.find((e) => e.type === "gameOver");
+    const method: Method = end?.type === "gameOver" && (end.reason === "KO" || end.reason === "submission") ? end.reason : "decision";
+    recordCareer(state.winner === "draw" ? "draw" : state.winner === PLAYER ? "win" : "loss", method);
+  }, [state.winner]);
+
+  function throwInTheTowel() {
+    if (!window.confirm(`Throw in the towel? This goes on ${career!.playerName}'s record as a loss to ${match.label}.`)) return;
+    recordCareer("loss", "towel");
+    onQuit();
+  }
   // Between rounds the board and fighter cards hold the picture from the bell until the stats sheet is closed; the
   // real state (next round's hands, fighters back in their corners) takes over after that.
   const view = useMemo(() => {
@@ -525,7 +547,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
             {muted ? "🔇" : "🔊"}
           </button>
           {!career && <button className="small" onClick={onNewGame}>New fight</button>}
-          <button className="small" onClick={onQuit}>{career ? "Hub" : "Opponent"}</button>
+          {career && !gameOver ? (
+            <button className="small danger" onClick={throwInTheTowel}>Throw in the towel</button>
+          ) : (
+            <button className="small" onClick={onQuit}>{career ? "Hub" : "Opponent"}</button>
+          )}
         </div>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
@@ -533,7 +559,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
               <div className="fighter-name">
-                <strong>{career && f.id === PLAYER ? career.playerName : f.name}</strong>
+                <strong>{f.name}</strong>
                 <span className="muted">
                   {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                   {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
