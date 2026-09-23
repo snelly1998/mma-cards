@@ -21,7 +21,7 @@ import {
   clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
-import { PixelFace } from "./PixelFace";
+import { PixelFace, fighterFace } from "./PixelFace";
 import { Coach, TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, commitAllowed, lessonFor } from "./Tutorial";
 import type { TutorialKind, TutorialState } from "./Tutorial";
 
@@ -508,7 +508,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
         <div className="status">
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
-              <PixelFace look={f.look} scale={2} className="portrait" />
+              <PixelFace src={fighterFace(f, cfg)} scale={2} className="portrait" />
               <div className="fighter-info">
                 <div className="fighter-name">
                   <strong>{f.name}</strong>
