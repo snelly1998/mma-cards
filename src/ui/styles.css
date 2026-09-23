@@ -313,3 +313,17 @@ footer a:hover { text-decoration: underline; }
 .stats-table td.lead { font-weight: bold; color: var(--text, #fff); }
 .stats-table tr.health-row td { border-bottom: none; padding-top: 10px; }
 @media (max-width: 380px) { .areas { gap: 4px; font-size: 9px; } .area-label { letter-spacing: 0; } .area .bar-track { display: none; } .area.broken .bar-num { color: #f87171; } }
+
+/* Career mode */
+.career-name { width: min(320px, 100%); }
+.name-input { width: 100%; font: inherit; padding: 8px 10px; background: #0f1114; color: var(--text); border: 1px solid var(--border); border-radius: 6px; text-align: center; }
+.career-record { margin-top: -12px; }
+.ladder .contract-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.ladder .contract-tag { font-size: 12px; font-weight: bold; }
+.ladder .contract.next { border-color: var(--p0); }
+.ladder .contract.next .contract-tag { color: var(--p0); }
+.ladder .contract.done { opacity: 0.75; }
+.ladder .contract.title strong { color: gold; }
+.ladder .contract:disabled { opacity: 0.45; }
+.ladder .contract:disabled:hover { border-color: var(--border); background: var(--panel); }
+.career-history { font-size: 13px; text-align: center; }

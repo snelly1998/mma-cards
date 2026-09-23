@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { CardKind, GameEvent, GameState, RoundEndView } from "../engine";
-import { boxerBot, heuristicBot, karateBot, muayThaiBot, randomBot, wrestlerBot } from "../ai";
-import type { Bot } from "../ai";
+import { LADDER } from "../career/ladder";
+import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer } from "../career/store";
+import type { Career, Outcome } from "../career/store";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
@@ -15,6 +16,7 @@ import { isMuted, playBell, playClapper, playTurn, setMuted } from "./sound";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
+import { CareerHub, CareerStart } from "./CareerHub";
 import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
@@ -41,35 +43,44 @@ const AREA_DEBUFF = {
 } as const;
 
 
-const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
-  { bot: heuristicBot, label: "Heuristic Bot", blurb: "Play an AI who is trying to win" },
-  { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like." },
-  { bot: karateBot, label: "Karate", blurb: "Fast strikes from range, then gone." },
-  { bot: boxerBot, label: "Boxer", blurb: "Lives in the pocket. Dirty boxes in the clinch." },
-  { bot: muayThaiBot, label: "Muay Thai", blurb: "Kicks, then drags you into knees and elbows." },
-  { bot: wrestlerBot, label: "Wrestler", blurb: "Gets it to the ground at all costs." },
-];
-
 export function App() {
-  // `?vs=<index>` skips the opponent picker (handy for sharing links / testing).
+  // `?vs=<index>` jumps straight into a fight with that rung of the career ladder, outside the career (handy for testing).
   const [showRules, setShowRules] = useState(false);
   const params = new URLSearchParams(window.location.search);
   const [rounds, setRounds] = useState(() => (params.get("rounds") === "5" ? 5 : 3));
-  const [difficulty, setDifficulty] = useState(() => DIFFICULTIES.find((d) => d.key === params.get("difficulty")) ?? DIFFICULTIES[1]);
+  const [difficulty] = useState(() => DIFFICULTIES.find((d) => d.key === params.get("difficulty")) ?? DIFFICULTIES[1]);
   const [tutorial, setTutorial] = useState<TutorialKind | null>(() => tutorialParam(params));
   /** Landing page: pick a mode, then that mode's own panel. */
-  const [screen, setScreen] = useState<"home" | "friend" | "cpu" | "tutorial">("home");
+  const [screen, setScreen] = useState<"home" | "friend" | "career" | "tutorial">("home");
   const [match, setMatch] = useState<Match | null>(() => {
     const t = tutorialParam(params);
     if (t) return tutorialMatch(t);
     const vs = params.get("vs");
-    const o = vs !== null ? OPPONENTS[Number(vs)] : undefined;
+    const o = vs !== null ? LADDER[Number(vs)] : undefined;
     return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds) : null;
   });
+  /** The saved career (undefined while IndexedDB is still loading), and which ladder rung the current fight is. */
+  const [career, setCareer] = useState<Career | null | undefined>(undefined);
+  const [careerRung, setCareerRung] = useState<number | null>(null);
+  useEffect(() => {
+    loadCareer().then(setCareer);
+  }, []);
 
-  function startFight(m: Match, tutorialKind: TutorialKind | null = null) {
+  function updateCareer(c: Career | null) {
+    setCareer(c);
+    if (c) saveCareer(c);
+    else deleteCareer();
+  }
+
+  function startFight(m: Match, tutorialKind: TutorialKind | null = null, rung: number | null = null) {
     setTutorial(tutorialKind);
+    setCareerRung(rung);
     setMatch(m);
+  }
+
+  function startCareerFight(rung: number) {
+    const c = LADDER[rung];
+    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds), null, rung);
   }
 
   // Network lobby state
@@ -131,12 +142,16 @@ export function App() {
                 <span className="muted">Coached lessons: striking, the ground game, and the clinch.</span>
               </button>
               <button className="menu-card" onClick={() => setScreen("friend")}>
-                <strong>Play a friend</strong>
-                <span className="muted">Share a game code and fight over a direct connection.</span>
+                <strong>Online</strong>
+                <span className="muted">Share a game code and fight a friend over a direct connection.</span>
               </button>
-              <button className="menu-card" onClick={() => setScreen("cpu")}>
-                <strong>Fight the computer</strong>
-                <span className="muted">Pick a difficulty and an opponent.</span>
+              <button className="menu-card" onClick={() => setScreen("career")} disabled={career === undefined}>
+                <strong>{career ? "Continue career" : "Start career"}</strong>
+                <span className="muted">
+                  {career
+                    ? `${career.name} · ${career.wins}-${career.losses}-${career.draws}${career.beaten >= LADDER.length ? " · Champion" : ""}`
+                    : "Make a name for yourself: work up the ladder from the regional scene to a title fight."}
+                </span>
               </button>
             </div>
           )}
@@ -204,28 +219,12 @@ export function App() {
             </>
           )}
 
-          {screen === "cpu" && (
-            <>
-              <h2>Fight the computer</h2>
-              <RoundsPicker rounds={rounds} onChange={setRounds} />
-              <div className="difficulties">
-                {DIFFICULTIES.map((d) => (
-                  <button key={d.key} className={`difficulty ${difficulty.key === d.key ? "selected" : ""}`} onClick={() => setDifficulty(d)}>
-                    <strong>{d.label}</strong>
-                    <span className="muted">{d.blurb}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="opponents">
-                {OPPONENTS.map((o) => (
-                  <button key={o.label} className="opponent" onClick={() => startFight(botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds))}>
-                    <strong>{o.label}</strong>
-                    <span className="muted">{o.blurb}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          {screen === "career" &&
+            (career ? (
+              <CareerHub career={career} onFight={startCareerFight} onRetire={() => updateCareer(null)} />
+            ) : (
+              <CareerStart onStart={(name) => updateCareer(newCareer(name))} />
+            ))}
 
           {screen !== "home" && (
             <button
@@ -244,12 +243,22 @@ export function App() {
       </div>
     );
   }
+  const contract = careerRung !== null ? LADDER[careerRung] : null;
   return (
     <Fight
-      key={`${match.label}${match.playerId}${tutorial ?? ""}`}
+      key={`${match.label}${match.playerId}${tutorial ?? ""}${careerRung ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : contract ? contract.billing : difficulty.label}
       tutorial={tutorial}
+      career={
+        contract && career
+          ? {
+              playerName: career.name,
+              title: contract.title ?? false,
+              onResult: (outcome) => updateCareer(recordFight(career, careerRung!, contract.label, outcome)),
+            }
+          : undefined
+      }
       onNextTutorial={(k) => {
         match.close();
         startFight(tutorialMatch(k), k);
@@ -258,6 +267,7 @@ export function App() {
         match.close();
         setMatch(null);
         setTutorial(null);
+        setCareerRung(null);
       }}
     />
   );
@@ -288,10 +298,18 @@ function Footer() {
 /** The tutorials run as a course: striking → clinch → ground, then a real fight against Coach. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { striking: "clinch", clinch: "ground", ground: null };
 
-function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
+/** A career fight: no rematches, and the result goes on your record. */
+interface CareerFight {
+  playerName: string;
+  title: boolean;
+  onResult: (outcome: Outcome) => void;
+}
+
+function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
   match: Match;
   subtitle: string;
   tutorial?: TutorialKind | null;
+  career?: CareerFight;
   onNextTutorial?: (kind: TutorialKind) => void;
   onQuit: () => void;
 }) {
@@ -359,6 +377,13 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
 
   const me = state.fighters[PLAYER];
   const gameOver = state.winner !== null || disconnected !== null;
+  // Put a finished career fight on the record as soon as it ends, so it counts even if the tab is closed.
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (!career || state.winner === null || recorded.current) return;
+    recorded.current = true;
+    career.onResult(state.winner === "draw" ? "draw" : state.winner === PLAYER ? "win" : "loss");
+  }, [career, state.winner, PLAYER]);
   // Between rounds the board and fighter cards hold the picture from the bell until the stats sheet is closed; the
   // real state (next round's hands, fighters back in their corners) takes over after that.
   const view = useMemo(() => {
@@ -499,8 +524,8 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
           >
             {muted ? "🔇" : "🔊"}
           </button>
-          <button className="small" onClick={onNewGame}>New fight</button>
-          <button className="small" onClick={onQuit}>Opponent</button>
+          {!career && <button className="small" onClick={onNewGame}>New fight</button>}
+          <button className="small" onClick={onQuit}>{career ? "Hub" : "Opponent"}</button>
         </div>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
@@ -508,7 +533,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
               <div className="fighter-name">
-                <strong>{f.name}</strong>
+                <strong>{career && f.id === PLAYER ? career.playerName : f.name}</strong>
                 <span className="muted">
                   {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                   {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
@@ -563,6 +588,20 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You beat Coach!" : `${match.label} wins.`}
               <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Tutorial complete — you're ready for a real opponent.</span>
               <button className="primary" onClick={onQuit}>Back to main menu</button>
+            </div>
+          ) : gameOver && career ? (
+            <div className="result">
+              {state.winner === "draw"
+                ? "Draw."
+                : state.winner === PLAYER
+                  ? career.title
+                    ? `And new… ${career.playerName} is the champion! 🏆`
+                    : `${career.playerName} wins!`
+                  : `${match.label} wins.`}
+              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
+                {state.winner === PLAYER ? "The promotion has a new contract waiting." : "Back to the gym. You can take this fight again."}
+              </span>
+              <button className="primary" onClick={onQuit}>Back to the hub</button>
             </div>
           ) : gameOver ? (
             <div className="result">
