@@ -362,12 +362,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
   // Submissions: the drain (and tap) only applies if exactly one fighter landed a clean Sub.
   if (cleanSubs.length === 2) {
-    // Both lock one up at once: a struggle that drains both of them, but nobody taps.
-    for (const { by, drain } of cleanSubs) {
+    // Both lock one up at once: a struggle that drains both of them (a flat amount, not the Sub's drain), but nobody taps.
+    for (const { by } of cleanSubs) {
       const victim = f[opponentOf(by)];
-      victim.stamina = Math.max(0, victim.stamina - drain);
+      victim.stamina = Math.max(0, victim.stamina - state.config.subStruggleStamina);
     }
-    events.push({ type: "stalemate", what: "submission" });
+    events.push({ type: "stalemate", what: "submission", stamina: state.config.subStruggleStamina });
   } else if (cleanSubs.length === 1) {
     // The drain applies first; if it leaves the victim at 0 (before end-of-turn regen), they tap.
     const { by, drain } = cleanSubs[0];

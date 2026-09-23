@@ -1,12 +1,12 @@
 // Bot-vs-bot balance simulator. Run: npm run sim [games] [seed]
 
-import { createGame, resolveTurn } from "../src/engine";
+import { DEFAULT_DECK, createGame, resolveTurn } from "../src/engine";
 import type { GameEvent, GameState } from "../src/engine";
-import { heuristicBot, randomBot } from "../src/ai";
+import { STYLE_BOTS, heuristicBot, randomBot } from "../src/ai";
 import type { Bot } from "../src/ai";
 
 function playGame(seed: number, bots: [Bot, Bot], rounds: number): GameState {
-  let state = createGame({ seed, names: [bots[0].name, bots[1].name], config: { rounds } });
+  let state = createGame({ seed, names: [bots[0].name, bots[1].name], config: { rounds }, decks: [bots[0].deck ?? DEFAULT_DECK, bots[1].deck ?? DEFAULT_DECK] });
   while (state.winner === null) {
     state = resolveTurn(state, [bots[0].choose(state, 0), bots[1].choose(state, 1)]);
   }
@@ -51,4 +51,5 @@ for (const rounds of [3, 5]) {
   run(games, seed, [randomBot, randomBot], rounds);
   run(games, seed, [heuristicBot, randomBot], rounds);
   run(games, seed, [heuristicBot, heuristicBot], rounds);
+  for (const bot of STYLE_BOTS) run(games, seed, [bot, heuristicBot], rounds);
 }

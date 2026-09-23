@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { CardKind, GameEvent, GameState, RoundEndView } from "../engine";
-import { heuristicBot, randomBot } from "../ai";
+import { boxerBot, heuristicBot, karateBot, muayThaiBot, randomBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
@@ -15,6 +15,7 @@ import { isMuted, playBell, playClapper, playTurn, setMuted } from "./sound";
 import { Hand } from "./Hand";
 import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
+import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
   clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
@@ -39,15 +40,14 @@ const AREA_DEBUFF = {
   legs: "Hobbled — the leg's dead until the bell: a step slower on every strike, and no lunging",
 } as const;
 
-const DIFFICULTIES: { key: string; label: string; botHealth: number; blurb: string }[] = [
-  { key: "glass", label: "Glass Joe", botHealth: 20, blurb: "Bot has 20 HP" },
-  { key: "standard", label: "Standard", botHealth: 30, blurb: "Even fight, 30 HP each" },
-  { key: "underdog", label: "Underdog", botHealth: 40, blurb: "Bot has 40 HP" },
-];
 
 const OPPONENTS: { bot: Bot; label: string; blurb: string }[] = [
   { bot: heuristicBot, label: "Heuristic Bot", blurb: "Play an AI who is trying to win" },
   { bot: randomBot, label: "Rando-Tron", blurb: "Throws whatever it feels like." },
+  { bot: karateBot, label: "Karate", blurb: "Fast strikes from range, then gone." },
+  { bot: boxerBot, label: "Boxer", blurb: "Lives in the pocket. Dirty boxes in the clinch." },
+  { bot: muayThaiBot, label: "Muay Thai", blurb: "Kicks, then drags you into knees and elbows." },
+  { bot: wrestlerBot, label: "Wrestler", blurb: "Gets it to the ground at all costs." },
 ];
 
 export function App() {

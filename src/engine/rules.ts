@@ -27,9 +27,12 @@ export function positionOf(state: GameState, id: FighterId): "top" | "bottom" | 
   return state.top === null ? null : state.top === id ? "top" : "bottom";
 }
 
-/** Attack speed after conditions: a hobbled fighter (legs broken this round) is 1 slower. */
+/** Speed a hobbled fighter (legs broken this round) loses on every attack. */
+export const HOBBLED_SPEED_PENALTY = 1;
+
+/** Attack speed after conditions: a hobbled fighter is slower. */
 export function effectiveSpeed(state: GameState, id: FighterId, card: AttackCard): number {
-  return card.speed - (state.fighters[id].broken.legs ? 1 : 0);
+  return card.speed - (state.fighters[id].broken.legs ? HOBBLED_SPEED_PENALTY : 0);
 }
 
 /**

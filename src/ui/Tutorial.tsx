@@ -1,7 +1,7 @@
 // The tutorial fight: a scripted lesson per turn, with coaching pages before and after the player commits.
 
-import { attackArc, attackOrigin, getCard, hexDistance, hexEquals, isCardMove, isRest, naturalSweeps } from "../engine";
-import type { AttackCard, CardKind, Commit, GameState, Hex, MovementCard } from "../engine";
+import { DEFAULT_CONFIG, attackArc, attackOrigin, getCard, hexDistance, hexEquals, isCardMove, isRest, naturalSweeps } from "../engine";
+import type { AttackCard, CardKind, Commit, DefenseCard, GameState, Hex, MovementCard } from "../engine";
 import { clickableHexes, strikeOrigin } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
@@ -10,6 +10,13 @@ export interface Highlight {
   cards: { kind: CardKind | "rest" | "standUp"; index: number }[];
   hexes: Hex[];
 }
+
+// Numbers quoted in the lessons come straight from the cards and config, so they never drift from the rules.
+const cfg = DEFAULT_CONFIG;
+const atk = (id: string) => getCard(id) as AttackCard;
+const def = (id: string) => getCard(id) as DefenseCard;
+const crit = (damage: number) => Math.round(damage * cfg.critMultiplier);
+const blockPct = Math.round(cfg.blockMultiplier * 100);
 
 const NOTHING: Highlight = { cards: [], hexes: [] };
 const REST: Highlight = { cards: [{ kind: "rest", index: -1 }], hexes: [] };
@@ -80,7 +87,7 @@ const STRIKING_LESSONS: Lesson[] = [
     brief: [
       "Welcome to the cage. You're the blue token; Coach is red. Three hexes of empty canvas sit between you, and punches only reach the six hexes next to you — so right now neither of you can touch the other.",
       "Every turn you commit to ONE of three things, in secret, and both fighters' choices then resolve together:\n\n• an attack (plus, for a straight punch, one movement)\n• a movement + a guard\n• two movements",
-      "Movement resolves before punches. That's what makes \"step in and throw\" work: you close the gap, then the punch leaves from where you land.\n\nThe Jab is the fastest punch in the deck and has reach 2 — it hits the hex you aim at AND the hex behind it. Cheap, quick, and long: the perfect card to enter on.",
+      `Movement resolves before punches. That's what makes \"step in and throw\" work: you close the gap, then the punch leaves from where you land.\n\nThe Jab is the fastest punch in the deck and has reach ${atk("jab").range} — it hits the hex you aim at AND the hex behind it. Cheap, quick, and long: the perfect card to enter on.`,
       "Do it now:\n\n1. Tap the Step card, then tap the green hex directly toward Coach.\n2. Tap the Jab.\n3. Tap the orange hex you want to aim at — the one Coach is walking into.\n4. Hit Commit.",
     ],
     task: "Play Step toward Coach, then Jab at him.",
@@ -92,7 +99,7 @@ const STRIKING_LESSONS: Lesson[] = [
     hint: "This lesson wants a Step straight toward Coach and then a Jab that reaches him — step onto the hex between you, and aim at the hex he's walking into.",
     debrief: [
       "That's the fundamental exchange in the game: movement first, strike second. Coach walked forward into your reach and ate it.",
-      "You may have seen CRIT on that hit. A clean strike on someone who moved INTO it does 1.5× damage — Coach closed the distance onto your jab, so he paid extra for it. Remember that when you're the one walking forward.\n\nNotice he threw nothing back: his guard is down and he's right in front of you.",
+      `You may have seen CRIT on that hit. A clean strike on someone who moved INTO it does ${cfg.critMultiplier}× damage — Coach closed the distance onto your jab, so he paid extra for it. Remember that when you're the one walking forward.\n\nNotice he threw nothing back: his guard is down and he's right in front of you.`,
     ],
     highlight: (state, b) => {
       const { hexes: live } = clickableHexes(state, 0, b);
@@ -139,8 +146,8 @@ const STRIKING_LESSONS: Lesson[] = [
     brief: [
       "Coach has read you and is throwing the Cross at your head again. This time you're going to meet it.",
       "A guard is a state, not a one-off. Play a defense card and it stays up until something reaches it, you attack, or the fight changes phase. Each guard covers one area: High Guard the head, Body Guard the body, Check the legs, Sprawl the takedown.",
-      "Timing decides what a guard is worth:\n\n• Guard already up when the punch arrives → BLOCK: half damage, and the guard drops.\n• Guard played on the very turn they attack → COUNTER: no damage at all, you hit back for 3, and your guard stays up.",
-      "The catch is that a guard only helps if the punch actually reaches you — so this time you want to stand still and take the read. Pair High Guard with Rest: you hold your ground and gain a point of stamina.",
+      `Timing decides what a guard is worth:\n\n• Guard already up when the punch arrives → BLOCK: ${blockPct}% damage, and the guard drops.\n• Guard played on the very turn they attack → COUNTER: no damage at all, you hit back for ${def("high_guard").counter}, and your guard stays up.`,
+      `The catch is that a guard only helps if the punch actually reaches you — so this time you want to stand still and take the read. Pair High Guard with Rest: you hold your ground and gain ${cfg.restStamina} stamina.`,
       "Do it now:\n\n1. Tap Rest (in the movement row).\n2. Tap High Guard.\n3. Commit.",
     ],
     task: "Play Rest + High Guard to counter his Cross.",
@@ -150,7 +157,7 @@ const STRIKING_LESSONS: Lesson[] = [
       getCard(state.fighters[0].hand.defense[commit.defenseIndex]).id === "high_guard",
     hint: "This lesson wants Rest + High Guard: tap Rest in the movement row, then tap High Guard.",
     debrief: [
-      "Countered. No damage, he eats 3 coming back, and your High Guard is still up — the next head shot that comes in will at least be blocked for half.",
+      `Countered. No damage, he eats ${def("high_guard").counter} coming back, and your High Guard is still up — the next head shot that comes in will at least be blocked for half.`,
       "That's the whole core loop: move to control distance and angle, strike when you're in range, and read their attack to guard it at the right moment.\n\nEverything else — kicks that sweep three hexes at once, takedowns, the ground game — builds on those three ideas. Rules are always in the Rules button.",
     ],
     highlight: (state, b) => {
@@ -195,7 +202,7 @@ const GROUND_LESSONS: Lesson[] = [
     title: "1 · Pass to mount",
     brief: [
       "You took Coach down and you're on TOP — but he's got you in his guard. On the ground nobody moves hexes: you're locked together, so every ground attack reaches.",
-      "From top, Pass climbs past his legs into MOUNT. In mount your Ground and Pound crits, and he can't attempt a submission from underneath you. Pass costs 1 stamina.",
+      `From top, Pass climbs past his legs into MOUNT. In mount your Ground and Pound crits, and he can't attempt a submission from underneath you. Pass costs ${getCard("pass").stamina} stamina.`,
       "Coach is fishing for a submission this turn. A movement and a guard go together, so you can Pass while holding Sub Block — and if he goes for the sub, you counter it.",
       "Do it now:\n\n1. Tap Pass (in the movement row).\n2. Tap Sub Block.\n3. Commit.",
     ],
@@ -206,7 +213,7 @@ const GROUND_LESSONS: Lesson[] = [
     },
     hint: "This lesson wants Pass + Sub Block: tap Pass in the movement row, then Sub Block.",
     debrief: [
-      "Countered! His Submission ran into the Sub Block you played that same turn: no drain on you, and he eats 2 coming back.",
+      `Countered! His Submission ran into the Sub Block you played that same turn: no drain on you, and he eats ${def("sub_block").counter} coming back.`,
       "And your Pass went through — you're in MOUNT (see the badge: GROUND · mount). From here your Ground and Pound crits, and the Submission cards in his hand are dead.",
     ],
     highlight: (state, b) => moveDefendHighlight(state, b, "pass", "sub_block"),
@@ -215,7 +222,7 @@ const GROUND_LESSONS: Lesson[] = [
     turn: 1,
     title: "2 · Ground and pound from mount",
     brief: [
-      "Mount is where fights end. Ground and Pound normally does 4; from mount every clean one is a CRIT for 6.",
+      `Mount is where fights end. Ground and Pound normally does ${atk("gnp").damage}; from mount every clean one is a CRIT for ${crit(atk("gnp").damage)}.`,
       "Ground and Pound also lands on his HEAD area (the small bars under his health). Take an area to 0 and it breaks for the rest of the round — a broken head means he's rocked, and every punch on him crits.",
       "Ground attacks are thrown on their own — no movement with them. Do it now:\n\n1. Tap Ground and Pound.\n2. Tap Coach's hex (your only target — you're locked together).\n3. Commit.",
     ],
@@ -232,8 +239,8 @@ const GROUND_LESSONS: Lesson[] = [
     turn: 2,
     title: "3 · Hold him down",
     brief: [
-      "Either fighter can play Getup to go back to standing (1 stamina). Coach has had enough of the bottom and is about to stand up.",
-      "Block Getup is the answer. Played the turn he tries it, it stops the getup AND drains him 2 stamina. Already up from an earlier turn, it just stops it once and drops.",
+      `Either fighter can play Getup to go back to standing (${getCard("getup").stamina} stamina). Coach has had enough of the bottom and is about to stand up.`,
+      `Block Getup is the answer. Played the turn he tries it, it stops the getup AND drains him ${def("block_getup").counterStamina} stamina. Already up from an earlier turn, it just stops it once and drops.`,
       "Do it now:\n\n1. Tap Rest.\n2. Tap Block Getup.\n3. Commit.",
     ],
     task: "Play Rest + Block Getup.",
@@ -256,7 +263,7 @@ const CLINCH_LESSONS: Lesson[] = [
     title: "1 · Tie him up",
     brief: [
       "Coach is right in front of you, loading up a Cross. Instead of trading, you're going to grab him with the Clinch card.",
-      "Clinch is a speed-8 straight: faster than his Cross (7), so it lands first and stuns it. Land it clean and you're into the CLINCH as the dominant fighter, driving him straight back until he's pinned against the cage. Only Sprawl stops it.",
+      `Clinch is a speed-${atk("clinch").speed} straight: faster than his Cross (${atk("cross").speed}), so it lands first and stuns it. Land it clean and you're into the CLINCH as the dominant fighter, driving him straight back until he's pinned against the cage. Only Sprawl stops it.`,
       "Do it now:\n\n1. Tap Clinch.\n2. Tap Coach's hex.\n3. Commit.",
     ],
     task: "Throw the Clinch at Coach.",
@@ -280,7 +287,7 @@ const CLINCH_LESSONS: Lesson[] = [
     check: (state, commit) => attackId(state, commit) === "knee",
     hint: "This lesson wants the Knee: tap it, then tap Coach's hex.",
     debrief: [
-      "Knee lands — CRIT, pinned against the cage. 6 damage to his health and his body area.",
+      `Knee lands — CRIT, pinned against the cage. ${crit(atk("knee").damage)} damage to his health and his body area.`,
       "Clinch guards work like standing ones — Defend Head, Defend Body, Defend Trip — timed is a counter, already up is a block. It's the same read-the-guard game, except every strike always reaches.",
     ],
     highlight: (state, b) => soloAttackHighlight(state, b, "knee"),
@@ -290,7 +297,7 @@ const CLINCH_LESSONS: Lesson[] = [
     title: "3 · Stop the pass",
     brief: [
       "The fighter on the cage wants out. Clinch Pass lets him turn you: dominance swaps, and so do your hexes, so YOU end up with your back on the cage.",
-      "Defend Pass is the dominant fighter's answer. Played the turn he tries it, it stops the pass and drains him 2 stamina.",
+      `Defend Pass is the dominant fighter's answer. Played the turn he tries it, it stops the pass and drains him ${def("defend_pass").counterStamina} stamina.`,
       "Do it now:\n\n1. Tap Rest.\n2. Tap Defend Pass.\n3. Commit.",
     ],
     task: "Play Rest + Defend Pass.",

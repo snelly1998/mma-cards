@@ -72,16 +72,29 @@ export interface BotWeights {
   pickDecay: number;
 }
 
+/**
+ * A fighting style layered on top of the weights: flat bonuses / penalties per card, and where a standing fighter
+ * likes to be at the end of the turn.
+ */
+export interface BotStyle {
+  /** Bonus for playing each card id (attack, defense or movement). Attack bonuses scale with the chance to land. */
+  cards: Record<string, number>;
+  /** Standing: bonus for ending the turn touching, two hexes away, or further. */
+  range: { adjacent: number; two: number; far: number };
+}
+
+export const NO_STYLE: BotStyle = { cards: {}, range: { adjacent: 0, two: 0, far: 0 } };
+
 /** Tuned by self-play: this set beat the previous hand-set weights 55% over 1,000 games (seeds 77000+, both seats). */
 export const DEFAULT_WEIGHTS: BotWeights = {
   stayAdjacent: 0.6, stayFar: 0.15,
-  aggression: 1.4, whiffPenalty: 0.5,
+  aggression: 1.4, whiffPenalty: 0.25,
   rest: 1.6, restWinded: 2.4, standUp: 3,
   leadPush: 0.75,
   takedown: 3, trip: 3, clinch: 4,
   breakStanding: 4, breakGround: 2,
   downedPunch: 4,
-  subFlat: 4, subPerDrain: 0.8,
+  subFlat: 4, subPerDrain: 0.4,
   passClinch: 4, passToMount: 3.5, escapeMount: 4.5, reversal: 2.5, getupBottom: 2.2, getupMounted: 3.5, breakPinned: 2.5,
   guardHigh: 1.2, guardBody: 0.9, guardCheck: 0.6, guardSprawl: 0.8, guardSlip: 0.7, guardTrip: 0.8, guardSub: 1.3,
   guardGnpBottom: 1.4, guardGnpMounted: 2.2, guardDefendPass: 2,
@@ -97,7 +110,7 @@ const SUB_DRAIN = (getCard("sub") as AttackCard).staminaDamage ?? 0;
 /**
  * How close `id` is to being submitted, from public information only (never the opponent's hand): 0 when the
  * opponent can't submit right now (not on the ground, stuck under mount, or too tired to pay for it), 1 when a single
- * clean Sub would tap them, 0.5 when they're within two stamina of that.
+ * clean Sub would tap them, 0.5 when they're within four stamina of that.
  */
 export function submissionDanger(state: GameState, id: FighterId): number {
   if (state.phase !== "ground") return 0;
@@ -105,7 +118,7 @@ export function submissionDanger(state: GameState, id: FighterId): number {
   if (state.mount && state.top === id) return 0; // they're under mount: no subs from there
   if (state.fighters[opp].stamina < (getCard("sub") as AttackCard).stamina) return 0;
   const sta = state.fighters[id].stamina;
-  return sta <= SUB_DRAIN ? 1 : sta <= SUB_DRAIN + 2 ? 0.5 : 0;
+  return sta <= SUB_DRAIN ? 1 : sta <= SUB_DRAIN + 4 ? 0.5 : 0;
 }
 
 const AREA_OF: Partial<Record<Target, Area>> = { head: "head", body: "body", legs: "legs", gnp: "head" };
@@ -127,7 +140,7 @@ function opponentDistribution(state: GameState, oppId: FighterId, W: BotWeights)
   return dist;
 }
 
-function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: Dist, W: BotWeights): number {
+function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: Dist, W: BotWeights, style: BotStyle): number {
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)];
   const hpRatio = me.health / me.maxHealth;
@@ -138,6 +151,12 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const mount = state.phase === "ground" && state.mount;
   const danger = submissionDanger(state, id);
 
+  const bias = (cardId: string) => style.cards[cardId] ?? 0;
+  const rangeBonus = (h: Hex): number => {
+    if (state.phase !== "standing" || me.downed || opp.downed) return 0;
+    const d = hexDistance(h, opp.hex);
+    return d === 1 ? style.range.adjacent : d === 2 ? style.range.two : style.range.far;
+  };
   const endHex = (plays: MovePlay[]): Hex => {
     let h = me.hex;
     for (const p of plays) if (isCardMove(p)) h = p.dest;
@@ -148,6 +167,9 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
     if (isRest(p)) return staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
     if (!isCardMove(p)) return W.standUp; // stand up from a knockdown before they punch you into mount
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
+    return scoreCardMove(card) + bias(card.id);
+  };
+  const scoreCardMove = (card: MovementCard): number => {
     // Positional moves are scored against attacks worth ~5, so a good position has to be worth about as much.
     if (card.move === "getup") return (onBottom ? (mount ? W.getupMounted : W.getupBottom) : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2) + danger * W.dangerGetup;
     if (card.move === "pass") {
@@ -186,7 +208,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const ev = pHit * value * W.aggression - (1 - pHit) * card.whiffStamina * W.whiffPenalty;
       const extra = commit.move ? scoreMove(commit.move) * 0.6 + 0.2 : 0;
       // Push harder when ahead on health; hang back when badly behind.
-      return ev + extra + (hpRatio - opp.health / opp.maxHealth) * W.leadPush - danger * W.dangerAttack;
+      const styled = bias(card.id) * pHit + rangeBonus(origin);
+      return ev + extra + styled + (hpRatio - opp.health / opp.maxHealth) * W.leadPush - danger * W.dangerAttack;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
@@ -207,7 +230,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       let s = scores[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
       if (state.phase === "standing" && !me.downed) s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
-      return s + scoreMove(commit.move);
+      return s + scoreMove(commit.move) + bias(def.id) + rangeBonus(endHex([commit.move]));
     }
     case "doubleMove": {
       const [a, b] = commit.moves;
@@ -223,21 +246,21 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         s += endDist === 1 ? W.endAdjacent : endDist === 2 ? W.endTwo : W.endFar;
         if (hpRatio < 0.3 && endDist >= 2) s += 0.8;
       }
-      return s;
+      return s + rangeBonus(endHex(commit.moves));
     }
   }
 }
 
-export function makeHeuristicBot(W: BotWeights = DEFAULT_WEIGHTS, name = "Heuristic"): Bot {
-  return { name, choose: (state, id) => choose(state, id, W) };
+export function makeHeuristicBot(W: BotWeights = DEFAULT_WEIGHTS, name = "Heuristic", style: BotStyle = NO_STYLE): Bot {
+  return { name, choose: (state, id) => choose(state, id, W, style) };
 }
 
 export const heuristicBot: Bot = makeHeuristicBot();
 
-function choose(state: GameState, id: FighterId, W: BotWeights): Commit {
+function choose(state: GameState, id: FighterId, W: BotWeights, style: BotStyle): Commit {
   const options = enumerateCommits(state, id);
   const oppDist = opponentDistribution(state, opponentOf(id), W);
-  const scored = options.map((c) => ({ c, s: scoreCommit(state, id, c, oppDist, W) }));
+  const scored = options.map((c) => ({ c, s: scoreCommit(state, id, c, oppDist, W, style) }));
   scored.sort((a, b) => b.s - a.s);
   // Soft pick among the top few so the bot isn't fully predictable.
   const top = scored.slice(0, Math.min(4, scored.length));

@@ -9,9 +9,9 @@ import type { Hex } from "./hex";
 export const DEFAULT_CONFIG: GameConfig = {
   boardRadius: 2,
   maxHealth: 30,
-  maxStamina: 10,
-  staminaRegen: 1,
-  restStamina: 1,
+  maxStamina: 20,
+  staminaRegen: 2,
+  restStamina: 2,
   blockMultiplier: 0.5,
   critMultiplier: 1.5,
   rounds: 3,
@@ -19,7 +19,8 @@ export const DEFAULT_CONFIG: GameConfig = {
   areaHealth: 10,
   areaKnockdownReset: 5,
   areaRoundRegen: 5,
-  standUpStamina: 1,
+  standUpStamina: 2,
+  subStruggleStamina: 3,
   handSize: { attack: 3, defense: 3, movement: 2 },
 };
 

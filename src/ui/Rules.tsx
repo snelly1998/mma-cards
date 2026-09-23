@@ -1,4 +1,7 @@
-import { ATTACKS, DEFAULT_CONFIG, DEFENSES, MOVEMENTS } from "../engine";
+import { ATTACKS, DEFAULT_CONFIG, DEFENSES, HOBBLED_SPEED_PENALTY, MOVEMENTS } from "../engine";
+import type { DefenseCard } from "../engine";
+import { DIFFICULTIES } from "./difficulties";
+import { ROUND_SECONDS, formatClock } from "./stats";
 
 const sub = ATTACKS.find((a) => a.id === "sub")!;
 const cfg = DEFAULT_CONFIG;
@@ -15,6 +18,10 @@ const card = (id: string) => [...ATTACKS, ...DEFENSES, ...MOVEMENTS].find((c) =>
 const names = (phase: string, kind: "defense" | "movement") =>
   list((kind === "defense" ? DEFENSES : MOVEMENTS).filter((c) => c.phase === phase).map((c) => c.name));
 const critPct = Math.round((cfg.critMultiplier - 1) * 100);
+const blockPct = Math.round(cfg.blockMultiplier * 100);
+const speed = (id: string) => ATTACKS.find((a) => a.id === id)!.speed;
+const drain = (id: string) => (card(id) as DefenseCard).counterStamina;
+const turnSeconds = ROUND_SECONDS / cfg.turnsPerRound;
 
 const SECTIONS: [string, string][] = [
   ["turn", "The turn"], ["range", "Range & arcs"], ["order", "Resolution"], ["guards", "Guards"], ["crits", "Crits"],
@@ -72,7 +79,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <ol>
             <li>First movement slot, both fighters at once — including a movement paired with an attack, and a Stand Up. If both aim for the same hex, both stop.</li>
             <li>Second movement slot.</li>
-            <li>Attacks, fastest first. Arc check → guard check → damage. Every attack except the Jab and Foot Stomp <em>stuns</em>: a clean hit cancels the opponent's slower attack that turn, so a landed Cross (speed 7) stops an Overhand (speed 4) but not a Jab (speed 9). A knockdown also cancels the downed fighter's slower attack.</li>
+            <li>Attacks, fastest first. Arc check → guard check → damage. Every attack except the Jab and Foot Stomp <em>stuns</em>: a clean hit cancels the opponent's slower attack that turn, so a landed Cross (speed {speed("cross")}) stops an Overhand (speed {speed("overhand")}) but not a Jab (speed {speed("jab")}). A knockdown also cancels the downed fighter's slower attack.</li>
             <li>Submission drains, knockdown follow-ups, takedowns / clinches / trips, then getups, passes and breaks take effect.</li>
             <li>Stamina regen (+{cfg.staminaRegen}), redraw to {cfg.handSize.attack} attack / {cfg.handSize.defense} defense / {cfg.handSize.movement} movement. At the end of a round, the round break happens here.</li>
           </ol>
@@ -80,7 +87,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <h3 id="rules-guards">Guards</h3>
           <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard (the same goes for movement cards).</p>
           <ul>
-            <li><strong>Block</strong> — the matching guard was already up: half damage, no stun, guard drops.</li>
+            <li><strong>Block</strong> — the matching guard was already up: {blockPct}% damage, no stun, guard drops.</li>
             <li><strong>Counter</strong> — you played the matching guard <em>this turn</em>: no damage, you hit back for the card's counter value, the attacker pays a whiff penalty, and your guard stays up.</li>
             <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
           </ul>
@@ -97,7 +104,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           </ul>
 
           <h3 id="rules-rounds">Rounds</h3>
-          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>5:00</strong> clock, so every turn is {300 / cfg.turnsPerRound} seconds; the clapper sounds when the last turn of a round is next (the final {300 / cfg.turnsPerRound} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard, and the <strong>cutman</strong> goes to work: each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
+          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>{formatClock(ROUND_SECONDS)}</strong> clock, so every turn is {turnSeconds} seconds; the clapper sounds when the last turn of a round is next (the final {turnSeconds} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard, and the <strong>cutman</strong> goes to work: each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
 
           <h3 id="rules-areas">Body areas and knockdowns</h3>
           <p>Alongside overall health, each fighter has <strong>head</strong>, <strong>body</strong> and <strong>legs</strong> health ({cfg.areaHealth} each). Head, body and leg strikes damage the matching area as well as health — blocked damage counts too; Ground and Pound goes to the head; takedowns, clinch entries, trips and submissions hit no area.</p>
@@ -105,7 +112,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <ul>
             <li><strong>Head → Rocked</strong> — every punch that lands on them crits.</li>
             <li><strong>Body → Winded</strong> — no end-of-turn stamina regen; Rest is the only way to get stamina back.</li>
-            <li><strong>Legs → Hobbled</strong> — their attacks are 1 speed slower, and Lunge is off.</li>
+            <li><strong>Legs → Hobbled</strong> — their attacks are {HOBBLED_SPEED_PENALTY} speed slower, and Lunge is off.</li>
           </ul>
           <p>Breaking an area standing or in the clinch is also a <strong>knockdown</strong> (a clinch knockdown breaks the clinch). On the ground there's nowhere to fall: the debuff applies, but no knockdown.</p>
           <p><strong>While down</strong> you play no attacks or movement cards: you can <strong>Stand Up</strong> (a cardless movement slot, {cfg.standUpStamina} stamina, resolves with movement — before any attack), Rest, and guard. Your opponent may only <strong>punch</strong> you ({punches}) — kicking a downed fighter is illegal ({kicks}), and takedowns and clinches are off. A punch that reaches you while you stay down takes the fight to the ground with the puncher on top. Your guard still works (no Head Movement from the canvas, though): counter it or block it and they're only on top, but let it land clean and they're <strong>in mount</strong>.</p>
@@ -132,15 +139,15 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Ground and Pound</strong> — top fighter only. Crits from mount.</li>
             <li><strong>Submission</strong> ({sub.stamina} stamina) — either fighter, except from the bottom of mount. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
             <li><strong>Pass</strong> ({card("pass").stamina} stamina) — from <strong>top</strong>: pass to <strong>mount</strong> (you can't pass further from there). From the <strong>bottom</strong> in guard: reverse and come out on top. From under <strong>mount</strong>: escape back to guard (they stay on top). Block Pass stops any of these.</li>
-            <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
+            <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover ({drain("block_getup")} / {drain("block_pass")} stamina).</li>
           </ul>
           <p>Ground movement cards: {names("ground", "movement")}, plus Rest.</p>
 
           <h3 id="rules-stalemates">Stalemates</h3>
-          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Both Subs landing clean is a <strong>struggle</strong>: each drains the other as usual, but nobody taps, even at 0 stamina. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
+          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Both Subs landing clean is a <strong>struggle</strong>: instead of the usual drain, both lose {cfg.subStruggleStamina} stamina, and nobody taps, even at 0 stamina. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
 
           <h3 id="rules-winning">Winning</h3>
-          <p>Knock the opponent's health to 0, submit them, or have more health when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked (Glass Joe 20, Standard 30, Underdog 40).</p>
+          <p>Knock the opponent's health to 0, submit them, or have more health when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked ({DIFFICULTIES.map((d) => `${d.label} ${d.botHealth}`).join(", ")}).</p>
         </div>
       </div>
     </div>

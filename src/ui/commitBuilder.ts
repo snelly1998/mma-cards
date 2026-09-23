@@ -179,7 +179,7 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     if (!b.moves.length && b.pendingMoveCard === null && c.phase !== "ground") parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
     return parts.join("  ·  ");
   }
-  for (const m of b.moves) parts.push(isRest(m) ? "Rest (+1 stamina)" : slotName(state, id, m));
+  for (const m of b.moves) parts.push(isRest(m) ? `Rest (+${state.config.restStamina} stamina)` : slotName(state, id, m));
   if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
   if (b.defenseIndex !== null) parts.push(getCard(me.hand.defense[b.defenseIndex]).name);
   if (!parts.length && me.downed) return "You're on the canvas! Stand Up (or catch a breather and cover up) — stay down and the next punch puts them on top of you, in mount unless you guard it.";

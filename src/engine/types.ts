@@ -157,6 +157,8 @@ export interface GameConfig {
   areaRoundRegen: number;
   /** Stamina cost of standing up from a knockdown. */
   standUpStamina: number;
+  /** Both fighters landing a clean Sub the same turn is a struggle: each loses this much stamina (instead of the Sub's drain) and nobody taps. */
+  subStruggleStamina: number;
   handSize: Record<CardKind, number>;
 }
 
@@ -212,7 +214,7 @@ export type GameEvent =
   /** A body area hit 0: the fighter is knocked down (standing / clinch) and the area stays broken for the round. */
   | { type: "areaBroken"; fighter: FighterId; area: Area; knockdown: boolean }
   /** Both fighters attempted conflicting state changes in the same turn; neither happens. */
-  | { type: "stalemate"; what: "takedown" | "submission" | "position" }
+  | { type: "stalemate"; what: "takedown" | "submission" | "position"; /** Submission struggle: stamina each fighter lost. */ stamina?: number }
   /** Clinch entry / pass: the fighter now against the cage, and where both ended up. */
   | { type: "pinned"; fighter: FighterId; hexes: [Hex, Hex] }
   | { type: "phaseChange"; phase: Phase; reason: string }

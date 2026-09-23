@@ -168,7 +168,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "stalemate":
       return {
         takedown: "Both shoot at the same time and bang heads — nobody goes down.",
-        submission: "Both lock one in at once — a grinding struggle that saps both of them, but nobody taps.",
+        submission: `Both lock one in at once — a grinding struggle: the drains cancel out, both lose ${e.stamina ?? 0} stamina, and nobody taps.`,
         position: "A mad scramble in opposite directions — nothing changes.",
       }[e.what];
     case "phaseChange":
