@@ -20,6 +20,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   areaHealth: 10,
   areaKnockdownReset: 5,
   areaRoundRegen: 5,
+  roundStamina: 10,
   standUpStamina: 2,
   subStruggleStamina: 3,
   handSize: { attack: 3, defense: 3, movement: 2 },

@@ -179,7 +179,7 @@ export function playTurn(events: GameEvent[], moveMs: number, gapMs: number): nu
         break;
       case "attackParried":
         last = moveMs + i++ * gapMs + 100;
-        playImpact("parry", last);
+        playImpact(e.mounted ? "block" : "parry", last);
         break;
       case "attackWhiff":
         last = moveMs + i++ * gapMs + 60;

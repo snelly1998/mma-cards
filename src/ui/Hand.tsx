@@ -25,6 +25,7 @@ function describe(c: Card): string {
       if (c.knockback) bits.push("pushes back");
       bits.push(`spd ${c.speed}`);
       if (c.stun) bits.push("stun");
+      if (c.combo) bits.push("combo");
       if (c.whiffStamina) bits.push(`whiff -${c.whiffStamina}`);
       return bits.join(" · ");
     }
@@ -64,6 +65,7 @@ export function cardDetails(c: Card): string[] {
       if (c.knockback) lines.push(`Clean hit shoves them back ${c.knockback} hex — only if you're already touching, and the cage stops it`);
       if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; follows a downed one to the ground (→ you on top, in mount if it lands clean)");
       if (c.strike === "kick") lines.push("Kick: illegal against a downed opponent");
+      if (c.combo) lines.push("Combo: once it's aimed, pick another punch or kick to throw right behind it");
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
       if (c.target === "takedown" || c.target === "trip") lines.push("Lands → fight goes to the ground, you on top");
       if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
@@ -80,6 +82,7 @@ export function cardDetails(c: Card): string[] {
         break;
       }
       lines.push("Already up when hit: half damage, no stun, guard drops");
+      if (c.guard === "gnp") lines.push("Under mount, played the turn they strike: blocks it completely, but no counter");
       lines.push(`Played the turn they attack: counter — no damage${c.counter ? `, you hit back for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
       lines.push("Drops when you attack or the phase changes");
       break;

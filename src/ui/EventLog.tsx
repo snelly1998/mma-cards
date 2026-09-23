@@ -63,7 +63,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "turnStart":
       return null;
     case "roundStart":
-      return `🔔 Round ${e.round}! Back to the corners, where the cutman patches everyone up: +${cfg.areaRoundRegen} head, body and legs, and the wobbles and heavy breathing are shaken off. The rest of the damage isn't going anywhere.`;
+      return `🔔 Round ${e.round}! Back to the corners, where the cutman patches everyone up: +${cfg.areaRoundRegen} head, body and legs, +${cfg.roundStamina} stamina, and the wobbles and heavy breathing are shaken off. The rest of the damage isn't going anywhere.`;
     case "standUp":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "beats", "beat")} the count and ${s.v(e.fighter, "gets", "get")} back up.`;
     case "areaBroken": {
@@ -112,6 +112,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
         : `${s.Whose(e.fighter)} ${card(e.card)} misses.`;
     case "attackParried": {
       const def = other(e.fighter);
+      if (e.mounted) return `${s.who(def)} ${s.v(def, "covers", "cover")} up and ${s.v(def, "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)} — nothing gets through.`;
       return `${s.who(def)} ${s.v(def, "sees", "see")} ${s.whose(e.fighter)} ${card(e.card)} coming and ${s.v(def, "COUNTERS", "COUNTER")}${e.counter ? ` for ${e.counter}` : ""}!`;
     }
     case "attackBlocked":
@@ -135,6 +136,8 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
         ? `${s.Whose(e.fighter)} ${card(e.card)} never gets off — beaten to the punch.`
         : e.reason === "knocked down"
           ? null
+          : e.reason === "they're down"
+            ? `${s.who(e.fighter)} ${s.v(e.fighter, "holds", "hold")} back the ${card(e.card)} — ${s.who(other(e.fighter))} ${s.v(other(e.fighter), "is", "are")} already down.`
           : `${s.Whose(e.fighter)} ${card(e.card)} never gets off.`;
     case "getupBlocked":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "tries", "try")} to scramble up but ${s.v(e.fighter, "gets", "get")} pinned back down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;

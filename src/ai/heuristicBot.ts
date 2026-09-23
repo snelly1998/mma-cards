@@ -4,7 +4,7 @@ import {
   GUARD_FOR_TARGET, attackArc, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
   neighbours, onBoard, opponentOf,
 } from "../engine";
-import type { Area, AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay, Target } from "../engine";
+import type { Area, AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay, Sweep, Target } from "../engine";
 import { nextRandom } from "../engine/rng";
 import type { Bot } from "./types";
 
@@ -68,6 +68,8 @@ export interface BotWeights {
   dangerGetup: number;
   dangerRest: number;
   dangerAttack: number;
+  /** Price per stamina point of a combo's second strike (single strikes are paid for through Rest's value instead). */
+  comboStamina: number;
   /** Soft-pick decay among the top 4 (lower = greedier). */
   pickDecay: number;
 }
@@ -101,6 +103,9 @@ export const DEFAULT_WEIGHTS: BotWeights = {
   leavePocket: 1.6, endAdjacent: 0.35, endTwo: 0.4, endFar: -0.4,
   // Tuned by self-play: beats the same bot without them 54% over 1,000 games, and gets tapped 6% of fights vs 17%.
   dangerSubBlock: 6, dangerGetup: 2, dangerRest: 1.5, dangerAttack: 0,
+  // Tuned by self-play vs the same bot never combining (1,000 games each): 0 → 52.6%, 0.25 → 51.5%, 0.5 → 50.1%,
+  // 0.75 → 49.3%, -0.25 → 53.0%, -0.5 → 51.3%. The follow-up is worth throwing whenever it's worth anything.
+  comboStamina: 0,
   pickDecay: 0.45,
 };
 
@@ -162,9 +167,21 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
     for (const p of plays) if (isCardMove(p)) h = p.dest;
     return h;
   };
-  const scoreMove = (p: MovePlay): number => {
-    // Winded: Rest is the only stamina coming back, so it's worth more.
-    if (isRest(p)) return staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
+  // What this commit costs up front. Cards are paid for before anything moves; Rest and the end-of-turn regen come
+  // after, and both cap at the max.
+  const cfg = state.config;
+  const moveCost = (p: MovePlay) => (isRest(p) ? 0 : isCardMove(p) ? getCard(me.hand.movement[p.cardIndex]).stamina : cfg.standUpStamina);
+  const commitCost =
+    commit.type === "attack" ? getCard(me.hand.attack[commit.cardIndex]).stamina + (commit.move ? moveCost(commit.move) : 0)
+    : commit.type === "moveDefend" ? getCard(me.hand.defense[commit.defenseIndex]).stamina + moveCost(commit.move)
+    : moveCost(commit.moves[0]) + moveCost(commit.moves[1]);
+  const regen = me.broken.body ? 0 : cfg.staminaRegen;
+  const afterCost = me.stamina - commitCost;
+  /** How much of a Rest actually sticks by the end of the turn, from `sta` when it's taken: none if the regen alone refills them. */
+  const restGain = (sta: number) => Math.min(cfg.maxStamina, Math.min(cfg.maxStamina, sta + cfg.restStamina) + regen) - Math.min(cfg.maxStamina, sta + regen);
+  const scoreMove = (p: MovePlay, sta = afterCost): number => {
+    // Winded: Rest is the only stamina coming back, so it's worth more. A Rest the regen would have covered is wasted.
+    if (isRest(p)) return (restGain(sta) / cfg.restStamina) * staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
     if (!isCardMove(p)) return W.standUp; // stand up from a knockdown before they punch you into mount
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
     return scoreCardMove(card) + bias(card.id);
@@ -185,29 +202,46 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
     case "attack": {
       const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
       const origin = attackOrigin(state, id, commit.move);
-      const arc = attackArc(origin, commit.anchor, card.width, commit.sweep, card.range);
-      let pHit = 0;
-      for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
-      const needed = GUARD_FOR_TARGET[card.target];
-      let factor = needed && opp.guard === needed ? 0.5 : 1;
-      // Head movement is public: head strikes slip, everything else crits.
-      if (opp.guard === "slip" && !opp.downed) factor = card.target === "head" ? 0 : 1.5;
-      if (card.strike === "punch" && opp.broken.head) factor *= 1.5;
-      if (me.counterReady && !(needed && opp.guard === needed)) factor *= 1.5; // slipped last turn: clean hits crit
-      if (mount && onTop && card.target === "gnp") factor *= 1.5;
-      if (clinch && onTop) factor *= 1.5;
-      const dmg = card.damage * factor;
-      // A clean Sub is (near) certain to finish, so value it like a big chunk of health rather than by its stamina number.
-      const subValue = card.target === "sub" ? Math.min(opp.stamina, card.staminaDamage ?? 0) * W.subPerDrain + W.subFlat : 0;
-      // Breaking an area knocks them down (standing / clinch) and debuffs them for the round.
-      const area = AREA_OF[card.target];
-      const breakValue = area && opp.areas[area] <= dmg ? (state.phase === "ground" ? W.breakGround : W.breakStanding) : 0;
-      // Punching a downed fighter who stays down: into mount, or just on top if their guard takes it.
-      const downedValue = opp.downed ? W.downedPunch * (needed && opp.guard === needed ? 0.5 : 1) : 0;
-      const grapple = card.target === "takedown" ? W.takedown : card.target === "trip" ? W.trip : card.target === "clinch" ? W.clinch : 0;
-      const value = dmg + subValue + breakValue + downedValue + grapple * factor;
-      const ev = pHit * value * W.aggression - (1 - pHit) * card.whiffStamina * W.whiffPenalty;
-      const extra = commit.move ? scoreMove(commit.move) * 0.6 + 0.2 : 0;
+      /** Chance a strike aimed here reaches them, and its expected value against a given (public) guard. */
+      const strike = (c: AttackCard, anchor: Hex, sweep: Sweep, guard: typeof opp.guard) => {
+        const arc = attackArc(origin, anchor, c.width, sweep, c.range);
+        let pHit = 0;
+        for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
+        const needed = GUARD_FOR_TARGET[c.target];
+        let factor = needed && guard === needed ? 0.5 : 1;
+        // Head movement is public: head strikes slip, everything else crits.
+        if (guard === "slip" && !opp.downed) factor = c.target === "head" ? 0 : 1.5;
+        if (c.strike === "punch" && opp.broken.head) factor *= 1.5;
+        if (me.counterReady && !(needed && guard === needed)) factor *= 1.5; // slipped last turn: clean hits crit
+        if (mount && onTop && c.target === "gnp") factor *= 1.5;
+        if (clinch && onTop) factor *= 1.5;
+        const dmg = c.damage * factor;
+        // A clean Sub is (near) certain to finish, so value it like a big chunk of health rather than by its stamina number.
+        const subValue = c.target === "sub" ? Math.min(opp.stamina, c.staminaDamage ?? 0) * W.subPerDrain + W.subFlat : 0;
+        // Breaking an area knocks them down (standing / clinch) and debuffs them for the round.
+        const area = AREA_OF[c.target];
+        const breakValue = area && opp.areas[area] <= dmg ? (state.phase === "ground" ? W.breakGround : W.breakStanding) : 0;
+        // Punching a downed fighter who stays down: into mount, or just on top if their guard takes it.
+        const downedValue = opp.downed ? W.downedPunch * (needed && guard === needed ? 0.5 : 1) : 0;
+        const grapple = c.target === "takedown" ? W.takedown : c.target === "trip" ? W.trip : c.target === "clinch" ? W.clinch : 0;
+        const value = dmg + subValue + breakValue + downedValue + grapple * factor;
+        return { pHit, ev: pHit * value * W.aggression - (1 - pHit) * c.whiffStamina * W.whiffPenalty };
+      };
+      const first = strike(card, commit.anchor, commit.sweep, opp.guard);
+      const pHit = first.pHit;
+      let ev = first.ev;
+      const f = commit.followUp;
+      if (f) {
+        // The opener reaching them knocks a visible guard down (unless it's slipped), which opens them up for the second.
+        const second = getCard(me.hand.attack[f.cardIndex]) as AttackCard;
+        const guardAfter = opp.guard === "slip" && card.target === "head" ? opp.guard : null;
+        const open = strike(second, f.anchor, f.sweep, guardAfter);
+        const shut = strike(second, f.anchor, f.sweep, opp.guard);
+        ev += pHit * open.ev + (1 - pHit) * shut.ev - second.stamina * W.comboStamina + bias(second.id) * open.pHit;
+      }
+      // The move slot is optional here: a Rest the regen would have covered anyway adds nothing, so skip it.
+      const wastedRest = commit.move !== undefined && isRest(commit.move) && restGain(afterCost) === 0;
+      const extra = !commit.move ? 0 : wastedRest ? -0.1 : scoreMove(commit.move) * 0.6 + 0.2;
       // Push harder when ahead on health; hang back when badly behind.
       const styled = bias(card.id) * pHit + rangeBonus(origin);
       return ev + extra + styled + (hpRatio - opp.health / opp.maxHealth) * W.leadPush - danger * W.dangerAttack;
@@ -238,7 +272,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       // Two position changes in one commit (getup + pass, break + pass) collide with each other: a self-stalemate.
       const positional = (p: MovePlay) => isCardMove(p) && ["getup", "pass", "break"].includes((getCard(me.hand.movement[p.cardIndex]) as MovementCard).move);
       if (positional(a) && positional(b)) return -5;
-      let s = scoreMove(a) + scoreMove(b);
+      // A second Rest starts from wherever the first one left them.
+      let s = scoreMove(a) + scoreMove(b, isRest(a) ? Math.min(cfg.maxStamina, afterCost + cfg.restStamina) : afterCost);
       if (state.phase === "standing" && !me.downed) {
         const endDist = hexDistance(endHex(commit.moves), opp.hex);
         const startDist = hexDistance(me.hex, opp.hex);

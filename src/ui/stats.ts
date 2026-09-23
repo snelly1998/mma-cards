@@ -118,7 +118,8 @@ export function computeStats(state: GameState): FightStats {
           both(id, (s) => (s.damage += e.damage));
           both(other(id), (s) => s.blocks++);
         }
-        if (e.type === "attackParried") {
+        if (e.type === "attackParried" && e.mounted) both(other(id), (s) => s.blocks++);
+        else if (e.type === "attackParried") {
           both(other(id), (s) => (s.parries++, (s.damage += e.counter)));
         }
         if (e.type === "attackWhiff" && e.slipped) both(other(id), (s) => s.slips++);

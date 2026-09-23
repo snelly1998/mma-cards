@@ -173,11 +173,18 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         const origin = attackOrigin(state, id, commit.move);
         const dir = isLocked(state) ? 0 : directionTo(origin, commit.anchor);
         attacks.push({ fighter: id, card, speed: effectiveSpeed(state, id, card), dir, sweep: commit.sweep, arc: [], cancelled: null, resolved: false });
+        // A combo: the second strike is its own attack, at its own speed, aimed from the same spot.
+        const f = commit.followUp;
+        if (f) {
+          const second = getCard(me.hand.attack[f.cardIndex]) as AttackCard;
+          me.stamina -= second.stamina;
+          attacks.push({ fighter: id, card: second, speed: effectiveSpeed(state, id, second), dir: directionTo(origin, f.anchor), sweep: f.sweep, arc: [], cancelled: null, resolved: false });
+        }
         if (commit.move) {
           queueMove(commit.move, me.hex);
           discard(me, "movement", cardIndices([commit.move]));
         }
-        discard(me, "attack", [commit.cardIndex]);
+        discard(me, "attack", f ? [commit.cardIndex, f.cardIndex] : [commit.cardIndex]);
         break;
       }
       case "moveDefend": {
@@ -277,7 +284,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (state.phase === "clinch") changePhase("standing", "knockdown");
     victim.downed = true;
     dropGuard(victimId, "knocked down");
-    for (const other of attacks) if (other.fighter === victimId && !other.resolved) other.cancelled = "knocked down";
+    for (const other of attacks) {
+      if (other.resolved) continue;
+      if (other.fighter === victimId) other.cancelled = "knocked down";
+      // The rest of a combo pulls up: no pouncing on a fighter who went down this very turn.
+      else other.cancelled = "they're down";
+    }
   };
 
   for (const atk of attacks) {
@@ -311,6 +323,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
     const needed = GUARD_FOR_TARGET[atk.card.target];
     const parry = timedGuard[oppId];
+    if (needed && parry?.guard === needed && state.phase === "ground" && state.mount && state.top === atk.fighter) {
+      // Stuck under mount there's no hitting back: the timed guard just blocks it. Nothing else happens, guard stays.
+      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: 0, arc: atk.arc, at: opp.hex, mounted: true });
+      continue;
+    }
     if (needed && parry?.guard === needed) {
       // Timed counter (the engine calls it a parry): no damage, attacker eats a whiff penalty, guard stays.
       me.stamina -= atk.card.whiffStamina;
@@ -496,6 +513,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       me.downed = false;
       me.counterReady = false;
       dropGuard(me.id, "round over");
+      me.stamina = Math.min(state.config.maxStamina, me.stamina + state.config.roundStamina);
       for (const a of AREAS) {
         me.areas[a] = Math.min(state.config.areaHealth, me.areas[a] + state.config.areaRoundRegen);
         me.broken[a] = false;

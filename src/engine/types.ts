@@ -52,6 +52,8 @@ export interface AttackCard extends CardBase {
   knockback?: number;
   /** What the strike is thrown with: punches crit on a rocked fighter and finish a knockdown; kicks can't hit a downed fighter. */
   strike?: "punch" | "kick" | "knee" | "elbow";
+  /** Opens a combo: one more strike can follow it in the same commit (the Jab). */
+  combo?: boolean;
 }
 
 export interface DefenseCard extends CardBase {
@@ -132,9 +134,19 @@ export function isCardMove(m: MovePlay): m is CardMovePlay {
   return "cardIndex" in m;
 }
 
+/** A second strike thrown behind a combo opener, aimed from the same spot. */
+export interface FollowUp {
+  cardIndex: number;
+  anchor: Hex;
+  sweep: Sweep;
+}
+
 export type Commit =
-  /** One attack. Straights (width 1) may add one movement slot, resolved first; the anchor is then relative to the destination. */
-  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep; move?: MovePlay }
+  /**
+   * One attack. Straights (width 1) may add one movement slot, resolved first; the anchor is then relative to the
+   * destination. A combo opener (the Jab) may add a `followUp` strike, which resolves at its own speed.
+   */
+  | { type: "attack"; cardIndex: number; anchor: Hex; sweep: Sweep; move?: MovePlay; followUp?: FollowUp }
   | { type: "moveDefend"; move: MovePlay; defenseIndex: number }
   | { type: "doubleMove"; moves: [MovePlay, MovePlay] };
 
@@ -160,6 +172,8 @@ export interface GameConfig {
   areaKnockdownReset: number;
   /** Added to every body area (up to the max) at the end of each round. Overall health never regenerates. */
   areaRoundRegen: number;
+  /** Stamina recovered (up to the max) in the corner at the end of each round. */
+  roundStamina: number;
   /** Stamina cost of standing up from a knockdown. */
   standUpStamina: number;
   /** Both fighters landing a clean Sub the same turn is a struggle: each loses this much stamina (instead of the Sub's drain) and nobody taps. */
@@ -205,7 +219,8 @@ export type GameEvent =
   /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean }
   /** A timed guard ("counter" to players). */
-  | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex }
+  /** `mounted`: the attacker was in mount, so the timed guard only blocks it outright — no counter, no whiff cost. */
+  | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex; mounted?: boolean }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
   /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
   | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex }

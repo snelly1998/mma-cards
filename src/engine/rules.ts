@@ -204,6 +204,15 @@ export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, stam
   return out;
 }
 
+/**
+ * Strikes that can follow a combo opener: any other strike card in hand (punch, kick, knee, elbow — not grapples),
+ * aimed from the same origin, paid for out of what the opener left.
+ */
+export function legalFollowUps(state: GameState, id: FighterId, opener: AttackOption, origin: Hex, staminaLeft: number, withMove: MovementCard | "rest" | null = null): AttackOption[] {
+  if (!opener.card.combo) return [];
+  return legalAttacks(state, id, origin, staminaLeft - opener.card.stamina, withMove).filter((a) => a.cardIndex !== opener.cardIndex && a.card.strike !== undefined);
+}
+
 export interface MoveOption {
   cardIndex: number;
   card: MovementCard;
@@ -254,10 +263,19 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
           return card.phase !== "standing" ? "Clinch and ground attacks can't be paired with a movement" : "Hooks and sweeps can only be thrown while circling";
         }
       }
-      const ok = legalAttacks(state, id, attackOrigin(state, id, commit.move), left, commit.move ? movePlayCard(state, id, commit.move) : null).some(
+      const origin = attackOrigin(state, id, commit.move);
+      const withMove = commit.move ? movePlayCard(state, id, commit.move) : null;
+      const opener = legalAttacks(state, id, origin, left, withMove).find(
         (a) => a.cardIndex === commit.cardIndex && hexEquals(a.anchor, commit.anchor) && a.sweep === commit.sweep,
       );
-      return ok ? null : "Illegal attack";
+      if (!opener) return "Illegal attack";
+      if (commit.followUp) {
+        const f = commit.followUp;
+        if (!opener.card.combo) return "Only a Jab can be followed by another strike";
+        const ok = legalFollowUps(state, id, opener, origin, left, withMove).some((a) => a.cardIndex === f.cardIndex && hexEquals(a.anchor, f.anchor) && a.sweep === f.sweep);
+        if (!ok) return "Illegal follow-up strike";
+      }
+      return null;
     }
     case "moveDefend": {
       const err = validateMove(state, id, commit.move, me.hex, opp, me.stamina);
@@ -297,9 +315,16 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
   const me = state.fighters[id];
   const out: Commit[] = [];
 
-  for (const a of legalAttacks(state, id)) {
-    out.push({ type: "attack", cardIndex: a.cardIndex, anchor: a.anchor, sweep: a.sweep });
-  }
+  /** An attack, plus every combo it can open. */
+  const pushAttack = (a: AttackOption, origin: Hex, left: number, move?: MovePlay) => {
+    const base: Commit = { type: "attack", cardIndex: a.cardIndex, anchor: a.anchor, sweep: a.sweep, ...(move ? { move } : {}) };
+    out.push(base);
+    for (const f of legalFollowUps(state, id, a, origin, left, move ? movePlayCard(state, id, move) : null)) {
+      out.push({ ...base, followUp: { cardIndex: f.cardIndex, anchor: f.anchor, sweep: f.sweep } });
+    }
+  };
+
+  for (const a of legalAttacks(state, id)) pushAttack(a, me.hex, me.stamina);
 
   // First slot: rest, or any movement card on any legal destination.
   const firsts: { play: MovePlay; from: Hex; left: number; exclude?: number }[] = [
@@ -316,9 +341,7 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
 
   for (const f of firsts) {
     // Straight + movement slot: strike from the destination
-    for (const a of legalAttacks(state, id, f.from, f.left, movePlayCard(state, id, f.play))) {
-      out.push({ type: "attack", cardIndex: a.cardIndex, anchor: a.anchor, sweep: a.sweep, move: f.play });
-    }
+    for (const a of legalAttacks(state, id, f.from, f.left, movePlayCard(state, id, f.play))) pushAttack(a, f.from, f.left, f.play);
     for (const defenseIndex of legalDefenses(state, id, f.left)) {
       out.push({ type: "moveDefend", move: f.play, defenseIndex });
     }

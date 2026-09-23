@@ -5,7 +5,7 @@ import type { AttackCard, Card, DefenseCard, GuardKind, MovementCard, Phase } fr
 export const ATTACKS: AttackCard[] = [
   // Standing
   /** Range 2: hits the aimed hex and the one behind it. */
-  { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, range: 2, target: "head", damage: 2, stamina: 2, speed: 9, whiffStamina: 0, strike: "punch" },
+  { kind: "attack", phase: "standing", id: "jab", name: "Jab", width: 1, range: 2, target: "head", damage: 2, stamina: 2, speed: 9, whiffStamina: 0, strike: "punch", combo: true },
   { kind: "attack", phase: "standing", id: "cross", name: "Cross", width: 1, target: "head", damage: 4, stamina: 4, speed: 7, whiffStamina: 2, stun: true, strike: "punch" },
   { kind: "attack", phase: "standing", id: "uppercut", name: "Uppercut", width: 1, target: "head", damage: 6, stamina: 6, speed: 5, whiffStamina: 4, stun: true, strike: "punch" },
   { kind: "attack", phase: "standing", id: "body_straight", name: "Straight to Body", width: 1, target: "body", damage: 3, stamina: 2, speed: 8, whiffStamina: 2, stun: true, strike: "punch" },

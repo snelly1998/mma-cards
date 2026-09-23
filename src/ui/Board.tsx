@@ -12,6 +12,8 @@ interface Props {
   clickableRole: "anchor" | "dest" | null;
   /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
   attackPreview: { width: 1 | 2 | 3; range?: number; sweep: "cw" | "ccw"; anchor: Hex | null; origin: Hex } | null;
+  /** An already-aimed strike to keep showing (a combo's opener while its follow-up is aimed). */
+  lockedArc?: Hex[];
   plannedMoves: Hex[];
   onHexClick: (h: Hex) => void;
   /** Events of the turn that just resolved, replayed as animations. `key` changes per turn to restart them. */
@@ -107,6 +109,10 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: opp, delayMs });
         break;
       case "attackParried":
+        if (e.mounted) {
+          out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "BLOCK", cls: "block", hitFighter: null, delayMs });
+          break;
+        }
         out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
         break;
       case "attackWhiff":
@@ -114,14 +120,14 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         break;
       case "attackCancelled":
         // A cancelled attack is never thrown, so there's no arc to flash — just the label.
-        out.push({ fighter: e.fighter, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
+        out.push({ fighter: e.fighter, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, delayMs });
         break;
     }
   }
   return out;
 }
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, plannedMoves, onHexClick, effects }: Props) {
+export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
@@ -140,6 +146,8 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       arc = attackArc(o, anchor, attackPreview.width, sweep, attackPreview.range).filter((h) => onBoard(h, radius));
     }
   }
+  // Highlighted hexes: the arc being aimed plus any locked-in one. The strike arrow follows the aimed arc only.
+  const shownArc = lockedArc ? [...arc, ...lockedArc.filter((h) => onBoard(h, radius) && !arc.some((a) => hexEquals(a, h)))] : arc;
 
   return (
     <svg viewBox={viewBox} className="board">
@@ -147,7 +155,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         const { x, y } = hexToPixel(h, SIZE);
         const isCage = hexRing(h) === radius;
         const isClickable = clickable.some((c) => hexEquals(c, h));
-        const inArc = arc.some((a) => hexEquals(a, h));
+        const inArc = shownArc.some((a) => hexEquals(a, h));
         const planIndex = plannedMoves.findIndex((p) => hexEquals(p, h));
         const cls = [
           "hex",
@@ -173,7 +181,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
       ))}
       {/* Redraw the arc outline on top so neighbouring hex borders don't cut it */}
-      {arc.map((h) => {
+      {shownArc.map((h) => {
         const { x, y } = hexToPixel(h, SIZE);
         return <polygon key={`arc-${hexKey(h)}`} className="arc-outline" points={hexPoints(x, y)} pointerEvents="none" />;
       })}

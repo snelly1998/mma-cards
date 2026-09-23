@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
-import type { CardKind, GameEvent, GameState, RoundEndView } from "../engine";
+import type { AttackCard, CardKind, GameEvent, GameState, RoundEndView } from "../engine";
 import { LADDER } from "../career/ladder";
 import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
 import type { Career, FightResult, Method } from "../career/store";
@@ -20,7 +20,7 @@ import { CareerHub, CareerStart } from "./CareerHub";
 import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
-  clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
+  aimingAttack, clickStandUp, describeBuilder, selectedAttackCard, strikeOrigin, sweepChoices, toggleSweep,
 } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 import { PixelFace, fighterFace } from "./PixelFace";
@@ -421,6 +421,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
   const { hexes: clickable, role } = useMemo(() => (roundBreak ? { hexes: [], role: null } : clickableHexes(state, PLAYER, builder)), [state, builder, roundBreak]);
 
   const attackCard = selectedAttackCard(state, PLAYER, builder);
+  const aimed = aimingAttack(builder);
+  // Aiming a combo's second strike: keep the opener's arc on the board.
+  const openerArc = useMemo(() => {
+    if (!builder.followUp || !builder.attack?.anchor) return undefined;
+    const opener = getCard(state.fighters[PLAYER].hand.attack[builder.attack.cardIndex]) as AttackCard;
+    return attackArc(strikeOrigin(state, PLAYER, builder), builder.attack.anchor, opener.width, builder.attack.sweep, opener.range);
+  }, [state, builder]);
   const commit = buildCommit(builder);
   const commitError = commit ? validateCommit(state, PLAYER, commit) : null;
   // In the tutorial the cards are only live during the "act" step, and only the lesson's own play may be committed.
@@ -438,7 +445,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
     : null;
 
   const selected: Record<CardKind, number[]> = {
-    attack: builder.attack ? [builder.attack.cardIndex] : [],
+    attack: [...(builder.attack ? [builder.attack.cardIndex] : []), ...(builder.followUp ? [builder.followUp.cardIndex] : [])],
     defense: builder.defenseIndex !== null ? [builder.defenseIndex] : [],
     movement: [
       ...builder.moves.flatMap((m) => (isCardMove(m) ? [m.cardIndex] : [])),
@@ -632,7 +639,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
-            attackPreview={attackCard && builder.attack ? { width: attackCard.width, range: attackCard.range, sweep: builder.attack.sweep, anchor: builder.attack.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
+            attackPreview={attackCard && aimed ? { width: attackCard.width, range: attackCard.range, sweep: aimed.sweep, anchor: aimed.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
+            lockedArc={openerArc}
             plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
             effects={replay ? { key: state.turn, events: lastEvents } : null}
@@ -713,7 +721,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
           <span className="builder-text">{describeBuilder(state, PLAYER, builder)}</span>
           {attackCard && attackCard.width > 1 && sweepChoices(state, PLAYER, builder).length > 1 && (
             <button className="small" onClick={() => setBuilder(toggleSweep)}>
-              {builder.attack?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
+              {aimed?.sweep === "cw" ? "↻ cw" : "↺ ccw"}
             </button>
           )}
           <button className="small" data-tut="clear" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>

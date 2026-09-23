@@ -414,7 +414,7 @@ const ADVANCED: Lesson[] = [
     act: strike("sub", `You're on top and Coach is gassed. **Submission** drains ${atk("sub").staminaDamage}⚡. Leave him at 0 and he taps.`, "Lock it in."),
     check: isStrike("sub"),
     outro: () => [
-      tip(["token-1"], "**TAP!** If you both lock a sub the same turn, it's a scramble: both drain, nobody taps. Between rounds, body areas heal and debuffs clear; health doesn't."),
+      tip(["token-1"], `**TAP!** If you both lock a sub the same turn, it's a scramble: both drain, nobody taps. Between rounds, body areas heal, you get +${cfg.roundStamina}⚡ and debuffs clear; health doesn't.`),
     ],
   },
 ];
