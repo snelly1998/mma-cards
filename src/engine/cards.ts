@@ -33,7 +33,7 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 2, speed: 6, whiffStamina: 0, stun: true, strike: "punch" },
   /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
   /** Not from the bottom of mount. */
-  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 2, staminaDamage: 3, stamina: 3, speed: 4, whiffStamina: 0, stun: true },
+  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 0, staminaDamage: 3, stamina: 3, speed: 4, whiffStamina: 0, stun: true },
 ];
 
 /** Player-facing names for what each guard stops. The `guard` keys themselves are engine identifiers — don't rename those. */

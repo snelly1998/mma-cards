@@ -135,22 +135,22 @@ const STRIKING_LESSONS: Lesson[] = [
   },
   {
     turn: 2,
-    title: "3 · Parry",
+    title: "3 · Counter",
     brief: [
       "Coach has read you and is throwing the Cross at your head again. This time you're going to meet it.",
       "A guard is a state, not a one-off. Play a defense card and it stays up until something reaches it, you attack, or the fight changes phase. Each guard covers one area: High Guard the head, Body Guard the body, Check the legs, Sprawl the takedown.",
-      "Timing decides what a guard is worth:\n\n• Guard already up when the punch arrives → BLOCK: half damage, and the guard drops.\n• Guard played on the very turn they attack → PARRY: no damage at all, you counter for 3, and your guard stays up.",
+      "Timing decides what a guard is worth:\n\n• Guard already up when the punch arrives → BLOCK: half damage, and the guard drops.\n• Guard played on the very turn they attack → COUNTER: no damage at all, you hit back for 3, and your guard stays up.",
       "The catch is that a guard only helps if the punch actually reaches you — so this time you want to stand still and take the read. Pair High Guard with Rest: you hold your ground and gain a point of stamina.",
       "Do it now:\n\n1. Tap Rest (in the movement row).\n2. Tap High Guard.\n3. Commit.",
     ],
-    task: "Play Rest + High Guard to parry his Cross.",
+    task: "Play Rest + High Guard to counter his Cross.",
     check: (state, commit) =>
       commit.type === "moveDefend" &&
       isRest(commit.move) &&
       getCard(state.fighters[0].hand.defense[commit.defenseIndex]).id === "high_guard",
     hint: "This lesson wants Rest + High Guard: tap Rest in the movement row, then tap High Guard.",
     debrief: [
-      "Parried. No damage, he takes 3 on the counter, and your High Guard is still up — the next head shot that comes in will at least be blocked for half.",
+      "Countered. No damage, he eats 3 coming back, and your High Guard is still up — the next head shot that comes in will at least be blocked for half.",
       "That's the whole core loop: move to control distance and angle, strike when you're in range, and read their attack to guard it at the right moment.\n\nEverything else — kicks that sweep three hexes at once, takedowns, the ground game — builds on those three ideas. Rules are always in the Rules button.",
     ],
     highlight: (state, b) => {
@@ -196,7 +196,7 @@ const GROUND_LESSONS: Lesson[] = [
     brief: [
       "You took Coach down and you're on TOP — but he's got you in his guard. On the ground nobody moves hexes: you're locked together, so every ground attack reaches.",
       "From top, Pass climbs past his legs into MOUNT. In mount your Ground and Pound crits, and he can't attempt a submission from underneath you. Pass costs 1 stamina.",
-      "Coach is fishing for a submission this turn. A movement and a guard go together, so you can Pass while holding Sub Block — and if he goes for the sub, you parry it.",
+      "Coach is fishing for a submission this turn. A movement and a guard go together, so you can Pass while holding Sub Block — and if he goes for the sub, you counter it.",
       "Do it now:\n\n1. Tap Pass (in the movement row).\n2. Tap Sub Block.\n3. Commit.",
     ],
     task: "Play Pass + Sub Block.",
@@ -206,7 +206,7 @@ const GROUND_LESSONS: Lesson[] = [
     },
     hint: "This lesson wants Pass + Sub Block: tap Pass in the movement row, then Sub Block.",
     debrief: [
-      "Parried! His Submission ran into the Sub Block you played that same turn: no drain on you, and he eats the counter.",
+      "Countered! His Submission ran into the Sub Block you played that same turn: no drain on you, and he eats 2 coming back.",
       "And your Pass went through — you're in MOUNT (see the badge: GROUND · mount). From here your Ground and Pound crits, and the Submission cards in his hand are dead.",
     ],
     highlight: (state, b) => moveDefendHighlight(state, b, "pass", "sub_block"),
@@ -281,7 +281,7 @@ const CLINCH_LESSONS: Lesson[] = [
     hint: "This lesson wants the Knee: tap it, then tap Coach's hex.",
     debrief: [
       "Knee lands — CRIT, pinned against the cage. 6 damage to his health and his body area.",
-      "Clinch guards work like standing ones — Defend Head, Defend Body, Defend Trip — timed is a parry, already up is a block. It's the same read-the-guard game, except every strike always reaches.",
+      "Clinch guards work like standing ones — Defend Head, Defend Body, Defend Trip — timed is a counter, already up is a block. It's the same read-the-guard game, except every strike always reaches.",
     ],
     highlight: (state, b) => soloAttackHighlight(state, b, "knee"),
   },
@@ -326,7 +326,7 @@ const CLINCH_LESSONS: Lesson[] = [
 export type TutorialKind = "striking" | "ground" | "clinch";
 
 export const TUTORIALS: Record<TutorialKind, { title: string; blurb: string; lessons: Lesson[] }> = {
-  striking: { title: "Striking", blurb: "Step in and jab, circle and strike, parry a punch.", lessons: STRIKING_LESSONS },
+  striking: { title: "Striking", blurb: "Step in and jab, circle and strike, counter a punch.", lessons: STRIKING_LESSONS },
   clinch: { title: "Clinch", blurb: "Tie up, strike on the cage, stop the pass, trip.", lessons: CLINCH_LESSONS },
   ground: { title: "Ground", blurb: "Pass to mount, ground and pound, hold them down.", lessons: GROUND_LESSONS },
 };

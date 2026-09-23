@@ -71,7 +71,7 @@ const SCRIPTS: Record<TutorialKind, Script> = {
           return { type: "doubleMove", moves: [{ cardIndex: idx(state, "movement", "step"), dest: { q: 0, r: 0 } }, { rest: true }] };
         case 1:
         case 2:
-          // Aimed at the hex you're on now: turn 1 you circle out of it, turn 2 you parry it.
+          // Aimed at the hex you're on now: turn 1 you circle out of it, turn 2 you counter it.
           return { type: "attack", cardIndex: idx(state, "attack", "cross"), anchor: state.fighters[0].hex, sweep: "cw" };
       }
       return null;

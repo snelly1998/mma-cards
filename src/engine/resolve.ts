@@ -10,7 +10,7 @@ import {
 } from "./rules";
 import { AREAS, isRest, isStandUp } from "./types";
 import type {
-  Area, AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, MovementCard, MovePlay, Phase, Sweep, Target,
+  Area, AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, MovementCard, MovePlay, Phase, RoundEndView, Sweep, Target,
 } from "./types";
 
 interface PendingAttack {
@@ -256,8 +256,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   const grapples: { by: FighterId; target: Target }[] = [];
   const cleanSubs: { by: FighterId; drain: number }[] = [];
   const submittedBy: FighterId[] = [];
-  /** Punched a downed opponent who stayed down: follow them to the ground, into mount. */
-  let finishedDowned: FighterId | null = null;
+  /** Punched a downed opponent who stayed down: follow them to the ground — into mount if it landed clean, on top if they guarded it. */
+  let finishedDowned: { by: FighterId; mount: boolean } | null = null;
 
   /** Damage to a body area; at 0 the area breaks (a debuff for the round) and a standing / clinched fighter goes down. */
   const hurtArea = (victimId: FighterId, target: Target, dmg: number) => {
@@ -298,7 +298,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
 
     const downed = opp.downed;
-    // Head movement: head strikes slip past (a whiff for the attacker); the guard stays up.
+    // Head movement: head strikes slip past (a whiff for the attacker); the guard stays up. Not from the canvas.
     if (!downed && opp.guard === "slip" && atk.card.target === "head") {
       me.stamina -= atk.card.whiffStamina;
       events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc, slipped: true });
@@ -307,20 +307,22 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
     const needed = GUARD_FOR_TARGET[atk.card.target];
     const parry = timedGuard[oppId];
-    if (!downed && needed && parry?.guard === needed) {
-      // Timed parry: no damage, counter, attacker eats a whiff penalty, guard stays.
+    if (needed && parry?.guard === needed) {
+      // Timed counter (the engine calls it a parry): no damage, attacker eats a whiff penalty, guard stays.
       me.stamina -= atk.card.whiffStamina;
       me.health -= parry.counter;
       events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: parry.counter, arc: atk.arc, at: opp.hex });
+      if (downed) finishedDowned = { by: atk.fighter, mount: false };
       continue;
     }
 
     let landedClean = false;
-    if (!downed && needed && opp.guard === needed) {
+    if (needed && opp.guard === needed) {
       const dmg = Math.floor(atk.card.damage * state.config.blockMultiplier);
       opp.health -= dmg;
       events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, arc: atk.arc, at: opp.hex });
       dropGuard(oppId, "hit");
+      if (downed) finishedDowned = { by: atk.fighter, mount: false };
       hurtArea(oppId, atk.card.target, dmg);
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
@@ -344,7 +346,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
       dropGuard(oppId, "hit");
-      if (downed) finishedDowned = atk.fighter;
+      if (downed) finishedDowned = { by: atk.fighter, mount: true };
       hurtArea(oppId, atk.card.target, damage);
     }
     if (landedClean && atk.card.knockback && !isLocked(state)) pushBack(atk.fighter, oppId, atk.card.knockback);
@@ -360,7 +362,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
   // Submissions: the drain (and tap) only applies if exactly one fighter landed a clean Sub.
   if (cleanSubs.length === 2) {
-    for (const e of events) if (e.type === "attackLanded" && (getCard(e.card) as AttackCard).target === "sub") e.staminaDamage = 0;
+    // Both lock one up at once: a struggle that drains both of them, but nobody taps.
+    for (const { by, drain } of cleanSubs) {
+      const victim = f[opponentOf(by)];
+      victim.stamina = Math.max(0, victim.stamina - drain);
+    }
     events.push({ type: "stalemate", what: "submission" });
   } else if (cleanSubs.length === 1) {
     // The drain applies first; if it leaves the victim at 0 (before end-of-turn regen), they tap.
@@ -371,11 +377,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   if (finishedDowned !== null) {
-    // Punching a fighter who stayed down follows them to the canvas — straight into mount.
+    // Punching a fighter who stayed down follows them to the canvas: straight into mount, or just on top if they guarded it.
     changePhase("ground", "knockdown");
-    state.top = finishedDowned;
-    state.mount = true;
-    events.push({ type: "positionChange", top: finishedDowned, reason: "knockdown" });
+    state.top = finishedDowned.by;
+    state.mount = finishedDowned.mount;
+    events.push({ type: "positionChange", top: finishedDowned.by, reason: finishedDowned.mount ? "knockdown" : "knockdownGuarded" });
   } else if (grapples.length === 2) {
     events.push({ type: "stalemate", what: "takedown" });
   } else if (grapples.length === 1) {
@@ -447,12 +453,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   }
 
   // ---- 8. Cleanup ----
-  for (const me of f) {
-    // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
-    const regen = me.broken.body ? 0 : state.config.staminaRegen;
-    me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + regen));
-    me.health = Math.max(0, me.health);
-  }
+  for (const me of f) me.health = Math.max(0, me.health);
   state.turn += 1;
 
   const dead = [f[0].health <= 0, f[1].health <= 0];
@@ -466,8 +467,21 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     reason = "decision";
   }
   if (state.winner !== null) {
+    // The fight's over: no end-of-turn regen, so the final numbers are the ones the finish left (a tap shows 0 stamina).
     events.push({ type: "gameOver", winner: state.winner, reason });
-  } else if (state.turn % state.config.turnsPerRound === 0) {
+  } else {
+    for (const me of f) {
+      // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
+      const regen = me.broken.body ? 0 : state.config.staminaRegen;
+      me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + regen));
+    }
+  }
+  if (state.winner === null && state.turn % state.config.turnsPerRound === 0) {
+    // Where the round ended, so the UI can hold that picture through the between-rounds stats.
+    const bell: RoundEndView = {
+      phase: state.phase, top: state.top, mount: state.mount,
+      fighters: [0, 1].map((i) => ({ hex: f[i].hex, downed: f[i].downed, guard: f[i].guard, areas: { ...f[i].areas }, broken: { ...f[i].broken } })) as RoundEndView["fighters"],
+    };
     // Between rounds: back to their corners standing, body areas recover some, debuffs clear. Overall health doesn't.
     changePhase("standing", "round");
     const starts = startHexes(state.config);
@@ -480,7 +494,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         me.broken[a] = false;
       }
     }
-    events.push({ type: "roundStart", round: roundOf(state.config, state.turn) });
+    events.push({ type: "roundStart", round: roundOf(state.config, state.turn), bell });
   }
 
   for (const me of f) {

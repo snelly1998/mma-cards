@@ -33,12 +33,13 @@ src/ai/       Bots. Depend only on src/engine.
 src/ui/       React renderer. Knows nothing about rules beyond calling the engine.
   commitBuilder.ts  turns clicks into a Commit (pure, testable)
   Tutorial.tsx      the lesson script (text + the check each lesson's commit must pass) and the coaching card
-  Board.tsx / Hand.tsx / EventLog.tsx / App.tsx
+  Board.tsx / Hand.tsx / App.tsx
+  EventLog.tsx      the fight log, written as commentary ("the cutman patches everyone up: +5 head, body and legs"); Rules.tsx keeps the precise version
 
 src/match/    The Match interface the fight screen plays against: a bot (botMatch), a friend, or the tutorial coach.
 src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format; peerMatch.ts hosts/joins.
 
-sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/parried per game)
+sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/countered per game)
 ```
 
 ## Tutorial
@@ -79,14 +80,14 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Rounds** (`rounds` 3 or 5 × `turnsPerRound` 10): between rounds both fighters go back to their corners (their opening hexes, on opposite sides of the cage), standing, guards drop, each body area gets +`areaRoundRegen` (5, capped at 10) and debuffs clear. Overall health never regenerates; stamina carries over. `?rounds=5` pre-selects 5 rounds; in a friend match the host's choice is sent in the `hello` message.
 - **Clock, stats, sound** (UI only): each round shows as a 5:00 clock (`ROUND_SECONDS` in `src/ui/stats.ts`, 30 s per turn). Fight stats are derived from the event log (`computeStats`), shown by the Stats button and automatically at each round break. Sounds are synthesized with Web Audio in `src/ui/sound.ts` (bell, ten-second clapper, impacts timed to the board replay); the 🔊 button mutes and is remembered per browser.
 - **Body areas**: head / body / legs, `areaHealth` 10 each, separate from overall health. Head/body/leg strikes (GnP → head) damage the matching area too, blocked damage included; grapples and subs hit no area. An area at 0 resets to `areaKnockdownReset` (5) and sets `broken[area]` for the round: **rocked** (head — landed punches crit), **winded** (body — no end-of-turn regen, only Rest), **hobbled** (legs — -1 attack speed, no Lunge). Standing or in the clinch it's also a **knockdown** (a clinch knockdown returns to standing); on the ground only the debuff applies.
-- **Knockdown**: the downed fighter plays no attacks or movement cards — only the cardless **Stand Up** slot (`standUpStamina` 1, resolves with movement), Rest, and guards. The opponent may only use `strike: "punch"` attacks (kicks on a downed fighter are illegal; no takedown/clinch). A punch that reaches a fighter who stayed down lands clean through any guard and takes the fight to the ground with the puncher **in mount**.
+- **Knockdown**: the downed fighter plays no attacks or movement cards — only the cardless **Stand Up** slot (`standUpStamina` 1, resolves with movement), Rest, and guards. The opponent may only use `strike: "punch"` attacks (kicks on a downed fighter are illegal; no takedown/clinch). A punch that reaches a fighter who stayed down takes the fight to the ground with the puncher on top: **in mount** if it landed clean, just on top if it was countered or blocked (guards work on the canvas; Head Movement doesn't).
 - **Top / bottom** (ground): **Ground and Pound** is top-only. **Pass** (1 stamina): top in guard → **mount** (GnP crits; the bottom fighter can't Sub; no further pass); bottom in guard → reversal; bottom under mount → escape back to guard. **Block Pass** stops any pass. Getup works from any position.
 - **Clinch**: the standing **Clinch** attack (stopped by Sprawl) makes the clincher dominant and drives the victim straight back until they're on the cage. Clinch attacks always reach and are solo: Dirty Boxing (punch, head), Elbow (head), Knee (body), Foot Stomp (legs; free, speed 9, no whiff, no stun), Trip (→ ground, tripper on top; stopped by Defend Trip). The dominant fighter's strikes crit on a fighter pinned against the cage. Guards: Defend Head / Defend Body / Defend Trip / Defend Pass (dominant only). Movement: **Clinch Pass** (pinned fighter only — dominance and hexes swap, so the newly pinned fighter is on the cage; stopped by Defend Pass) and **Break Away** (either, back to standing, unblockable).
 - **Head Movement** (standing guard `slip`): head strikes that reach you are slipped (the attacker whiffs and pays the whiff stamina), guard stays; anything else lands as a crit and drops it.
-- **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns / clinches / trips landing, both Subs landing clean, both fighters passing, or a getup / break against a pass. Damage still trades; nothing else happens. (Movement into the same hex works the same way: both stop.)
+- **Stalemates**: simultaneous *conflicting* state changes cancel out — both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Damage still trades; nothing else happens. Both Subs landing clean is a struggle: both drains apply, but nobody taps. (Movement into the same hex works the same way: both stop.)
 - **Range**: attacks only hit the 6 adjacent hexes. An attack is played on an *anchor* hex; its `width` (1 / 2 / 3) says how many hexes the arc covers, **starting at the anchor and sweeping across the attacker's front**: aimed right of the facing line (toward the opponent) it travels ccw, aimed left it travels cw, aimed straight ahead the player chooses. The board draws the strike's arrow.
   - **Caught passing**: a mover who crosses any arc hex while travelling *against* the sweep is hit even if they end outside the arc. Moving *with* the sweep and out of it escapes.
-  - **Crit** (`critMultiplier`, 1.5×) on a clean hit when: the victim moved *into* the strike (closed distance, or moved against the sweep); the victim shows Head Movement and it isn't a head strike; the victim is rocked and it's a punch; it's GnP from mount; or it's the dominant fighter's clinch strike on a fighter pinned to the cage. Blocks/parries never crit.
+  - **Crit** (`critMultiplier`, 1.5×) on a clean hit when: the victim moved *into* the strike (closed distance, or moved against the sweep); the victim shows Head Movement and it isn't a head strike; the victim is rocked and it's a punch; it's GnP from mount; or it's the dominant fighter's clinch strike on a fighter pinned to the cage. Blocks/counters never crit.
   - **Reach**: a card's `range` (default 1) extends the arc outward — the Jab has range 2, so it hits the aimed hex and the one behind it. In the clinch and on the ground the fighters are locked together, so those attacks always reach.
   - **Knockback** (`knockback`, hexes): a clean hit shoves the victim straight back, but **only from touching range** — the Push Kick reaches 2, and thrown at reach it just hits rather than opening up distance that's already there. The cage stops the shove; a fighter shoved before their own not-yet-resolved strike re-aims it from where they land.
 - **Hand**: 3 attack, 3 defense, 2 movement — separate piles, refill after each turn. You are never dealt two of the same defense or movement card.
@@ -98,9 +99,9 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
 - **Resolution order**: movement step 1 (simultaneous, same-hex collisions stop both) → movement step 2 → attacks fastest-first: arc check (miss = whiff, extra stamina loss) → defense check → damage → phase transitions. Every attack except the Jab and Foot Stomp has `stun`: a clean hit cancels the opponent's slower attack in the same turn.
 - **Guard is a state**: a defense card sets your (public) guard, which persists until an attack reaches you, you attack, or the phase changes.
   - Existing matching guard → **block**: half damage, guard drops.
-  - Matching guard played *this turn* → **parry**: no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
+  - Matching guard played *this turn* → **counter** (the engine's `attackParried` event): no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check / Sprawl / Head Movement. Clinch guards: Defend Head / Body / Trip / Pass. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
-- **Submission**: a clean Sub drains 3 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
+- **Submission** (costs 3 stamina): a clean Sub drains 3 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
 - **Win**: KO (health 0), submission, or higher health after the last round (decision).
 - **Difficulty** (bot health): Glass Joe 20 · Standard 30 · Underdog 40. `?difficulty=glass|standard|underdog` pre-selects it.
 

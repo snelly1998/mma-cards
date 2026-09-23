@@ -97,8 +97,6 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
   const out: AttackFx[] = [];
   for (const e of events) {
     if (e.type !== "attackLanded" && e.type !== "attackBlocked" && e.type !== "attackParried" && e.type !== "attackWhiff" && e.type !== "attackCancelled") continue;
-    // Board animations use end-of-turn hexes; a round reset moves everyone, so skip replay for that turn's strikes.
-    if (events.some((x) => x.type === "roundStart")) continue;
     const delayMs = MOVE_MS + out.length * ATTACK_GAP_MS;
     const attackerHex = state.fighters[e.fighter].hex;
     const opp: FighterId = e.fighter === 0 ? 1 : 0;
@@ -110,7 +108,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: opp, delayMs });
         break;
       case "attackParried":
-        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "PARRY", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
+        out.push({ fighter: e.fighter, arc: e.arc, at: e.at, label: "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, delayMs });
         break;
       case "attackWhiff":
         out.push({ fighter: e.fighter, arc: e.arc, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, delayMs });

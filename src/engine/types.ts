@@ -98,7 +98,7 @@ export interface FighterState {
    * body → winded (no free regen, only Rest), legs → hobbled (-1 attack speed, no Lunge).
    */
   broken: Record<Area, boolean>;
-  /** Knocked down while standing: they must Stand Up (or eat a punch that takes the fight to the ground in mount). */
+  /** Knocked down while standing: they must Stand Up (or eat a punch that takes the fight to the ground, in mount unless they guarded it). */
   downed: boolean;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
@@ -176,9 +176,19 @@ export interface GameState {
 
 // ---------- Events (for UI / logs) ----------
 
+/** The board as the bell rang, before the between-rounds reset sends everyone to their corners. */
+export interface RoundEndView {
+  phase: Phase;
+  top: FighterId | null;
+  mount: boolean;
+  fighters: [RoundEndFighter, RoundEndFighter];
+}
+export type RoundEndFighter = Pick<FighterState, "hex" | "downed" | "guard" | "areas" | "broken">;
+
 export type GameEvent =
   | { type: "turnStart"; turn: number }
-  | { type: "roundStart"; round: number }
+  /** `bell`: how the round ended (positions, guards, body areas) before the reset. */
+  | { type: "roundStart"; round: number; bell: RoundEndView }
   | { type: "standUp"; fighter: FighterId }
   | { type: "move"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "moveBlocked"; fighter: FighterId; card: string; dest: Hex; reason: string }
@@ -187,6 +197,7 @@ export type GameEvent =
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean }
+  /** A timed guard ("counter" to players). */
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
   /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
@@ -196,7 +207,7 @@ export type GameEvent =
   | { type: "knockback"; fighter: FighterId; from: Hex; to: Hex | null }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
-  /** reason: takedown / trip / clinch / pass (reversal) / mount / escape (out of mount) / knockdown (punch on a downed fighter) */
+  /** reason: takedown / trip / clinch / pass (reversal) / mount / escape (out of mount) / knockdown (clean punch on a downed fighter, into mount) / knockdownGuarded (guarded punch on a downed fighter, top without mount) */
   | { type: "positionChange"; top: FighterId; reason: string }
   /** A body area hit 0: the fighter is knocked down (standing / clinch) and the area stays broken for the round. */
   | { type: "areaBroken"; fighter: FighterId; area: Area; knockdown: boolean }

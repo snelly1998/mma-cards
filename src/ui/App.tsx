@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
-import type { CardKind, GameEvent, GameState } from "../engine";
+import type { CardKind, GameEvent, GameState, RoundEndView } from "../engine";
 import { heuristicBot, randomBot } from "../ai";
 import type { Bot } from "../ai";
 import { botMatch } from "../match/botMatch";
@@ -34,9 +34,9 @@ const CONTACT_EMAIL = "dev@bigreddev.info";
 
 /** What breaking a body area (taking it to 0) does for the rest of the round. */
 const AREA_DEBUFF = {
-  head: "Head at 0 → knockdown, then ROCKED for the round: every punch that lands on you crits",
-  body: "Body at 0 → knockdown, then WINDED for the round: no stamina regen except from Rest",
-  legs: "Legs at 0 → knockdown, then HOBBLED for the round: -1 speed on your attacks, no Lunge",
+  head: "Rocked — the chin's gone for this round: punches land flush (crits) until the cutman gets to work",
+  body: "Winded — gassed until the bell: the only way to get stamina back is to take a breather (Rest)",
+  legs: "Hobbled — the leg's dead until the bell: a step slower on every strike, and no lunging",
 } as const;
 
 const DIFFICULTIES: { key: string; label: string; botHealth: number; blurb: string }[] = [
@@ -358,10 +358,17 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
   }, [match]);
 
   const me = state.fighters[PLAYER];
-  const cpu = state.fighters[OTHER];
   const gameOver = state.winner !== null || disconnected !== null;
+  // Between rounds the board and fighter cards hold the picture from the bell until the stats sheet is closed; the
+  // real state (next round's hands, fighters back in their corners) takes over after that.
+  const view = useMemo(() => {
+    const bell = roundBreak ? lastEvents.find((e) => e.type === "roundStart") : undefined;
+    return bell?.type === "roundStart" ? atTheBell(state, bell.bell) : state;
+  }, [state, roundBreak, lastEvents]);
+  // The last turn's strike replay, until a round reset has moved everyone off the hexes it was drawn on.
+  const replay = lastEvents.length > 0 && (roundBreak || !lastEvents.some((e) => e.type === "roundStart"));
 
-  const { hexes: clickable, role } = useMemo(() => clickableHexes(state, PLAYER, builder), [state, builder]);
+  const { hexes: clickable, role } = useMemo(() => (roundBreak ? { hexes: [], role: null } : clickableHexes(state, PLAYER, builder)), [state, builder, roundBreak]);
 
   const attackCard = selectedAttackCard(state, PLAYER, builder);
   const commit = buildCommit(builder);
@@ -392,7 +399,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
   };
 
   async function onCommit() {
-    if (!commit || commitError || gameOver || waiting) return;
+    if (!commit || commitError || gameOver || waiting || roundBreak) return;
     setWaiting(true);
     const before = state.log.length;
     const next = await match.submit(state, commit);
@@ -427,7 +434,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
       setRoundBreak(true);
       playBell(3, end + 250);
       const finished = roundOf(next.config, next.turn) - 1;
-      later(end + 1600, () => setStatsSheet({ round: finished, title: `End of round ${finished}` }));
+      later(end + 1600, () => setStatsSheet({ round: finished, title: `Round ${finished} in the books` }));
     } else if (next.turn % tpr === tpr - 1) {
       playClapper(end + 300); // ten seconds left: the last turn of the round is next
     }
@@ -458,11 +465,11 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
   }
 
   const phaseText =
-    state.phase === "ground"
-      ? `GROUND · ${state.top === PLAYER ? (state.mount ? "mount" : "top") : state.mount ? "mounted" : "bottom"}`
-      : state.phase === "clinch"
-        ? `CLINCH · ${state.top === PLAYER ? "dominant" : "on the cage"}`
-        : me.downed
+    view.phase === "ground"
+      ? `GROUND · ${view.top === PLAYER ? (view.mount ? "mount" : "top") : view.mount ? "mounted" : "bottom"}`
+      : view.phase === "clinch"
+        ? `CLINCH · ${view.top === PLAYER ? "dominant" : "on the cage"}`
+        : view.fighters[PLAYER].downed
           ? "STANDING · you're down"
           : "STANDING";
   const cfg = state.config;
@@ -476,7 +483,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
           <span className={`fight-clock ${clock.seconds <= 30 && !gameOver ? "low" : ""}`} title={`Turn ${turnInRound} of ${cfg.turnsPerRound} this round · turn ${state.turn + 1} of ${totalTurns(cfg)} · each turn is ${secondsPerTurn(state)}s`}>
             <span className="muted">R{clock.round}/{cfg.rounds}</span> {formatClock(clock.seconds)}
           </span>
-          <span className={`phase-badge ${state.phase}`}>{phaseText}</span>
+          <span className={`phase-badge ${view.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
           <span className="spacer" />
           <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
@@ -498,14 +505,14 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
         <div className="status">
-          {[me, cpu].map((f) => (
+          {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`}>
               <div className="fighter-name">
                 <strong>{f.name}</strong>
                 <span className="muted">
                   {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
-                  {state.phase === "ground" && ` · ${state.top === f.id ? (state.mount ? "mount" : "top") : "bottom"}`}
-                  {state.phase === "clinch" && ` · ${state.top === f.id ? "dominant" : "on the cage"}`}
+                  {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
+                  {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : "on the cage"}`}
                 </span>
               </div>
               <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" />
@@ -521,7 +528,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
               </div>
               {(f.downed || f.broken.head || f.broken.body || f.broken.legs) && (
                 <div className="conditions">
-                  {f.downed && <span className="cond down" title="Knocked down: must Stand Up; a punch while down takes them to mount">DOWN</span>}
+                  {f.downed && <span className="cond down" title="On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it">DOWN</span>}
                   {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
                   {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
                   {f.broken.legs && <span className="cond" title={AREA_DEBUFF.legs}>HOBBLED</span>}
@@ -535,7 +542,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
       <div className="main">
         <div className="board-wrap">
           <Board
-            state={state}
+            state={view}
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
@@ -543,7 +550,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
             plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
             hintHexes={hint?.hexes}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
-            effects={lastEvents.length ? { key: state.turn, events: lastEvents } : null}
+            effects={replay ? { key: state.turn, events: lastEvents } : null}
           />
           {disconnected ? (
             <div className="result">
@@ -627,7 +634,7 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
             </button>
           )}
           <button className="small" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
-          <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || tutorialBlocks}>
+          <button className="primary" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || roundBreak || tutorialBlocks}>
             {waiting ? "Waiting for opponent…" : "Commit"}
           </button>
           {commitError && <span className="error">{commitError}</span>}
@@ -647,6 +654,17 @@ function Fight({ match, subtitle, tutorial, onNextTutorial, onQuit }: {
       </div>
     </div>
   );
+}
+
+/** The state with the board as it stood when the bell rang (positions, guards, body areas), before the corners reset. */
+function atTheBell(state: GameState, bell: RoundEndView): GameState {
+  return {
+    ...state,
+    phase: bell.phase,
+    top: bell.top,
+    mount: bell.mount,
+    fighters: [{ ...state.fighters[0], ...bell.fighters[0] }, { ...state.fighters[1], ...bell.fighters[1] }],
+  };
 }
 
 function Chat({ lines, open, unread, onToggle, onSend }: { lines: { from: "me" | "them"; text: string }[]; open: boolean; unread: number; onToggle: () => void; onSend: (t: string) => void }) {

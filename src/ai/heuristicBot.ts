@@ -31,7 +31,7 @@ export interface BotWeights {
   /** Knocking down (breaking an area) standing / in the clinch, and on the ground (debuff only). */
   breakStanding: number;
   breakGround: number;
-  /** Punching a downed opponent into mount. */
+  /** Punching a downed opponent into mount (half that if their guard stops the mount). */
   downedPunch: number;
   /** Sub: flat finish value + per point of stamina drained. */
   subFlat: number;
@@ -60,6 +60,14 @@ export interface BotWeights {
   endAdjacent: number;
   endTwo: number;
   endFar: number;
+  /**
+   * Submission defence, scaled by `subDanger` (0 safe → 1 one clean Sub from tapping; see `submissionDanger`):
+   * value of holding Sub Block, of getting up / resting out of range, and a penalty on attacking (it drops the guard).
+   */
+  dangerSubBlock: number;
+  dangerGetup: number;
+  dangerRest: number;
+  dangerAttack: number;
   /** Soft-pick decay among the top 4 (lower = greedier). */
   pickDecay: number;
 }
@@ -78,8 +86,27 @@ export const DEFAULT_WEIGHTS: BotWeights = {
   guardHigh: 1.2, guardBody: 0.9, guardCheck: 0.6, guardSprawl: 0.8, guardSlip: 0.7, guardTrip: 0.8, guardSub: 1.3,
   guardGnpBottom: 1.4, guardGnpMounted: 2.2, guardDefendPass: 2,
   leavePocket: 1.6, endAdjacent: 0.35, endTwo: 0.4, endFar: -0.4,
+  // Tuned by self-play: beats the same bot without them 54% over 1,000 games, and gets tapped 6% of fights vs 17%.
+  dangerSubBlock: 6, dangerGetup: 2, dangerRest: 1.5, dangerAttack: 0,
   pickDecay: 0.45,
 };
+
+/** The sub card's drain: how much stamina one clean Submission takes. */
+const SUB_DRAIN = (getCard("sub") as AttackCard).staminaDamage ?? 0;
+
+/**
+ * How close `id` is to being submitted, from public information only (never the opponent's hand): 0 when the
+ * opponent can't submit right now (not on the ground, stuck under mount, or too tired to pay for it), 1 when a single
+ * clean Sub would tap them, 0.5 when they're within two stamina of that.
+ */
+export function submissionDanger(state: GameState, id: FighterId): number {
+  if (state.phase !== "ground") return 0;
+  const opp = opponentOf(id);
+  if (state.mount && state.top === id) return 0; // they're under mount: no subs from there
+  if (state.fighters[opp].stamina < (getCard("sub") as AttackCard).stamina) return 0;
+  const sta = state.fighters[id].stamina;
+  return sta <= SUB_DRAIN ? 1 : sta <= SUB_DRAIN + 2 ? 0.5 : 0;
+}
 
 const AREA_OF: Partial<Record<Target, Area>> = { head: "head", body: "body", legs: "legs", gnp: "head" };
 
@@ -109,6 +136,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const onBottom = state.top !== null && !onTop;
   const clinch = state.phase === "clinch";
   const mount = state.phase === "ground" && state.mount;
+  const danger = submissionDanger(state, id);
 
   const endHex = (plays: MovePlay[]): Hex => {
     let h = me.hex;
@@ -117,11 +145,11 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   };
   const scoreMove = (p: MovePlay): number => {
     // Winded: Rest is the only stamina coming back, so it's worth more.
-    if (isRest(p)) return staminaNeed * (me.broken.body ? W.restWinded : W.rest);
+    if (isRest(p)) return staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
     if (!isCardMove(p)) return W.standUp; // stand up from a knockdown before they punch you into mount
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
     // Positional moves are scored against attacks worth ~5, so a good position has to be worth about as much.
-    if (card.move === "getup") return onBottom ? (mount ? W.getupMounted : W.getupBottom) : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2;
+    if (card.move === "getup") return (onBottom ? (mount ? W.getupMounted : W.getupBottom) : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2) + danger * W.dangerGetup;
     if (card.move === "pass") {
       if (clinch) return W.passClinch; // turn them: dominant strikes crit
       if (onTop) return W.passToMount; // to mount: every GnP crits from here
@@ -139,7 +167,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       let pHit = 0;
       for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
       const needed = GUARD_FOR_TARGET[card.target];
-      let factor = needed && opp.guard === needed && !opp.downed ? 0.5 : 1;
+      let factor = needed && opp.guard === needed ? 0.5 : 1;
       // Head movement is public: head strikes slip, everything else crits.
       if (opp.guard === "slip" && !opp.downed) factor = card.target === "head" ? 0 : 1.5;
       if (card.strike === "punch" && opp.broken.head) factor *= 1.5;
@@ -151,14 +179,14 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       // Breaking an area knocks them down (standing / clinch) and debuffs them for the round.
       const area = AREA_OF[card.target];
       const breakValue = area && opp.areas[area] <= dmg ? (state.phase === "ground" ? W.breakGround : W.breakStanding) : 0;
-      // Punching a downed fighter who stays down: straight into mount.
-      const downedValue = opp.downed ? W.downedPunch : 0;
+      // Punching a downed fighter who stays down: into mount, or just on top if their guard takes it.
+      const downedValue = opp.downed ? W.downedPunch * (needed && opp.guard === needed ? 0.5 : 1) : 0;
       const grapple = card.target === "takedown" ? W.takedown : card.target === "trip" ? W.trip : card.target === "clinch" ? W.clinch : 0;
       const value = dmg + subValue + breakValue + downedValue + grapple * factor;
       const ev = pHit * value * W.aggression - (1 - pHit) * card.whiffStamina * W.whiffPenalty;
       const extra = commit.move ? scoreMove(commit.move) * 0.6 + 0.2 : 0;
       // Push harder when ahead on health; hang back when badly behind.
-      return ev + extra + (hpRatio - opp.health / opp.maxHealth) * W.leadPush;
+      return ev + extra + (hpRatio - opp.health / opp.maxHealth) * W.leadPush - danger * W.dangerAttack;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
@@ -172,7 +200,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         slip: me.areas.body <= 4 ? -0.5 : W.guardSlip + (me.broken.head ? 0.6 : 0),
         trip: W.guardTrip,
         gnp: onBottom ? (mount ? W.guardGnpMounted : W.guardGnpBottom) : 0.2,
-        sub: W.guardSub,
+        sub: W.guardSub + danger * W.dangerSubBlock,
         getup: onBottom ? 0.3 : 1.0,
         pass: onBottom ? 0.2 : clinch ? W.guardDefendPass : mount ? 1.5 : 1.2,
       };

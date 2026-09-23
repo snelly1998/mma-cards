@@ -1,78 +1,187 @@
-import { GUARD_LABELS, getCard } from "../engine";
-import type { GameEvent, GameState } from "../engine";
+import { getCard } from "../engine";
+import type { AttackCard, FighterId, GameEvent, GameState, GuardKind } from "../engine";
 
-function name(state: GameState, id: 0 | 1) {
-  return state.fighters[id].name;
+// The fight log reads like commentary: what happened in the cage, with the numbers kept light. The Rules page is where
+// the mechanics are spelled out.
+
+/** Name / pronoun helpers that read right for "You" as well as a named fighter. */
+function speaker(state: GameState) {
+  const you = (id: FighterId) => state.fighters[id].name === "You";
+  const name = (id: FighterId) => state.fighters[id].name;
+  return {
+    /** Sentence subject: "You" / "Coach Davis". */
+    who: name,
+    /** Object, mid-sentence: "you" / "Coach Davis". */
+    whom: (id: FighterId) => (you(id) ? "you" : name(id)),
+    /** Possessive at sentence start: "Your" / "Coach Davis's". */
+    Whose: (id: FighterId) => (you(id) ? "Your" : `${name(id)}'s`),
+    /** Possessive mid-sentence. */
+    whose: (id: FighterId) => (you(id) ? "your" : `${name(id)}'s`),
+    /** Verb agreement: v(id, "lands", "land"). */
+    v: (id: FighterId, third: string, second: string) => (you(id) ? second : third),
+    /** "they" / "you" for the rest of a sentence about this fighter. */
+    they: (id: FighterId) => (you(id) ? "you" : "they"),
+    them: (id: FighterId) => (you(id) ? "you" : "them"),
+  };
 }
 
+/** "a Hook", "an Overhand", "some Dirty Boxing". */
+function a(cardName: string): string {
+  if (cardName === "Dirty Boxing") return "some Dirty Boxing";
+  return /^[AEIOU]/.test(cardName) ? `an ${cardName}` : `a ${cardName}`;
+}
+
+const GUARD_LINES: Record<GuardKind, [string, string]> = {
+  high: ["tucks the chin behind a high guard", "tuck the chin behind a high guard"],
+  body: ["brings the elbows in to cover the body", "bring the elbows in to cover the body"],
+  check: ["gets the lead leg ready to check", "get the lead leg ready to check"],
+  sprawl: ["sits back, ready to sprawl", "sit back, ready to sprawl"],
+  slip: ["starts bobbing and weaving", "start bobbing and weaving"],
+  trip: ["widens the stance against the trip", "widen your stance against the trip"],
+  gnp: ["covers up", "cover up"],
+  sub: ["keeps the neck and arms tight", "keep your neck and arms tight"],
+  getup: ["gets heavy on the hips", "get heavy on the hips"],
+  pass: ["locks the position down", "lock the position down"],
+};
+
+/** Why a crit was a crit, as the commentator would put it. */
+const CRIT_LINES: Record<string, string> = {
+  "they walked into it": "caught walking right into it",
+  "they're rocked": "still wobbly from earlier",
+  "from mount": "raining down from mount",
+  "pinned against the cage": "nowhere to go against the cage",
+  "head movement leaves the body open": "so busy slipping that the body was wide open",
+};
+
 export function describeEvent(state: GameState, e: GameEvent): string | null {
+  const s = speaker(state);
   const card = (id: string) => getCard(id).name;
+  const other = (id: FighterId): FighterId => (id === 0 ? 1 : 0);
+  const cfg = state.config;
   switch (e.type) {
     case "turnStart":
       return null;
     case "roundStart":
-      return `— ROUND ${e.round} — back to your corners. Body areas recover +${state.config.areaRoundRegen}, debuffs clear; health doesn't.`;
+      return `🔔 Round ${e.round}! Back to the corners, where the cutman patches everyone up: +${cfg.areaRoundRegen} head, body and legs, and the wobbles and heavy breathing are shaken off. The rest of the damage isn't going anywhere.`;
     case "standUp":
-      return `${name(state, e.fighter)} gets back to their feet.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "beats", "beat")} the count and ${s.v(e.fighter, "gets", "get")} back up.`;
     case "areaBroken": {
-      const debuff = { head: "ROCKED — punches crit on them", body: "WINDED — no regen but Rest", legs: "HOBBLED — slower, no lunge" }[e.area];
-      return `${name(state, e.fighter)}'s ${e.area} is broken${e.knockdown ? " — KNOCKDOWN!" : ""} ${debuff} for the round.`;
+      const f = e.fighter;
+      const lead = e.knockdown
+        ? {
+            head: `${s.who(f) === "You" ? "YOU'RE DOWN" : `DOWN GOES ${s.who(f).toUpperCase()}`}! That one rattled the brain`,
+            body: `${s.who(f)} ${s.v(f, "folds", "fold")} over the body shot and ${s.v(f, "goes", "go")} DOWN`,
+            legs: `${s.Whose(f)} leg gives out and ${s.they(f)} ${s.v(f, "goes", "go")} DOWN`,
+          }[e.area]
+        : {
+            head: `That shot rattles ${s.whom(f)}`,
+            body: `That one knocks the wind out of ${s.whom(f)}`,
+            legs: `${s.Whose(f)} leg is dead`,
+          }[e.area];
+      const after = {
+        head: `every punch lands flush on ${s.them(f)} until the bell`,
+        body: `${s.they(f)} can only get the gas back by taking a breather this round`,
+        legs: `${s.they(f)}'re a step slower, and lunging is out, until the bell`,
+      }[e.area];
+      return `${lead} — ${after}.`;
     }
     case "pinned":
-      return `${name(state, e.fighter)} is pinned against the cage.`;
-    case "move":
-      return `${name(state, e.fighter)} ${card(e.card).toLowerCase()}s.`;
+      return `${s.Whose(e.fighter)} back is on the cage.`;
+    case "move": {
+      const verbs: Record<string, [string, string]> = { step: ["steps", "step"], circle: ["circles", "circle"], lunge: ["lunges in", "lunge in"] };
+      const [third, second] = verbs[e.card] ?? [`plays ${card(e.card)}`, `play ${card(e.card)}`];
+      return `${s.who(e.fighter)} ${s.v(e.fighter, third, second)}.`;
+    }
     case "moveBlocked":
-      return `${name(state, e.fighter)}'s ${card(e.card).toLowerCase()} is blocked (${e.reason}).`;
+      return e.reason === "collision"
+        ? `${s.who(e.fighter)} and ${s.whom(other(e.fighter))} go for the same spot and bump off each other.`
+        : `${s.Whose(e.fighter)} footwork goes nowhere.`;
     case "rest":
-      return `${name(state, e.fighter)} rests (+${e.stamina} stamina).`;
-    case "guardSet":
-      return `${name(state, e.fighter)} guards ${GUARD_LABELS[e.guard]}.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "takes", "take")} a breather (+${e.stamina} stamina).`;
+    case "guardSet": {
+      const [third, second] = GUARD_LINES[e.guard];
+      return `${s.who(e.fighter)} ${s.v(e.fighter, third, second)}.`;
+    }
     case "guardDropped":
-      return `${name(state, e.fighter)}'s guard drops (${e.reason}).`;
+      // Only worth a line when a hit knocks the hands out of position; the rest is obvious from what happened.
+      return e.reason === "hit" ? `The shot knocks ${s.whose(e.fighter)} guard out of position.` : null;
     case "attackWhiff":
       return e.slipped
-        ? `${name(state, e.fighter)}'s ${card(e.card)} is SLIPPED — head movement.`
-        : `${name(state, e.fighter)} throws a ${card(e.card)} — whiffs.`;
-    case "attackParried":
-      return `${name(state, e.fighter)}'s ${card(e.card)} is PARRIED!${e.counter ? ` Counter for ${e.counter}.` : ""}`;
+        ? `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "slips", "slip")} ${s.whose(e.fighter)} ${card(e.card)} — nothing but air.`
+        : `${s.Whose(e.fighter)} ${card(e.card)} misses.`;
+    case "attackParried": {
+      const def = other(e.fighter);
+      return `${s.who(def)} ${s.v(def, "sees", "see")} ${s.whose(e.fighter)} ${card(e.card)} coming and ${s.v(def, "COUNTERS", "COUNTER")}${e.counter ? ` for ${e.counter}` : ""}!`;
+    }
     case "attackBlocked":
-      return `${name(state, e.fighter)}'s ${card(e.card)} is blocked — ${e.damage} gets through.`;
-    case "attackLanded":
-      return `${name(state, e.fighter)} LANDS a ${card(e.card)}${e.damage ? ` for ${e.damage}` : ""}${e.crit ? ` — CRIT, ${e.critWhy ?? "they walked into it"}` : ""}${e.caughtPassing ? " (caught moving through the arc)" : ""}${e.staminaDamage ? ` and drains ${e.staminaDamage} stamina` : ""}.`;
+      return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)}, but ${e.damage} still gets through.`;
+    case "attackLanded": {
+      const c = getCard(e.card) as AttackCard;
+      const f = e.fighter;
+      const passing = e.caughtPassing ? " as they cross the strike" : "";
+      if (c.target === "sub") return `${s.who(f)} ${s.v(f, "locks", "lock")} in a submission — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (${e.damage ? `−${e.damage} health, ` : ""}drained ${e.staminaDamage}).`;
+      if (!e.damage) return `${s.who(f)} ${s.v(f, "lands", "land")} the ${c.name}.`;
+      if (e.crit) {
+        const why = CRIT_LINES[e.critWhy ?? "they walked into it"] ?? e.critWhy;
+        return `${s.who(f)} ${s.v(f, "CRACKS", "CRACK")} ${s.whom(other(f))} with ${a(c.name)}${passing} — ${why}! (${e.damage})`;
+      }
+      return `${s.who(f)} ${s.v(f, "lands", "land")} ${a(c.name)}${passing} (${e.damage}).`;
+    }
     case "knockback":
-      return e.to
-        ? `${name(state, e.fighter)} is shoved back a hex.`
-        : `${name(state, e.fighter)} is shoved into the cage — nowhere to go.`;
+      return e.to ? `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} pushed back.` : `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} driven into the cage.`;
     case "attackCancelled":
-      return `${name(state, e.fighter)}'s ${card(e.card)} is cancelled (${e.reason}).`;
+      return e.reason === "stunned"
+        ? `${s.Whose(e.fighter)} ${card(e.card)} never gets off — beaten to the punch.`
+        : e.reason === "knocked down"
+          ? null
+          : `${s.Whose(e.fighter)} ${card(e.card)} never gets off.`;
     case "getupBlocked":
-      return `${name(state, e.fighter)} tries to get up but is held down${e.timed ? " — and drained" : ""}.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "tries", "try")} to scramble up but ${s.v(e.fighter, "gets", "get")} pinned back down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;
     case "passBlocked":
-      return `${name(state, e.fighter)} tries to pass but is held${e.timed ? " — and drained" : ""}.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "works", "work")} for a pass, but ${s.whom(other(e.fighter))} ${s.v(other(e.fighter), "shuts", "shut")} it down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;
     case "positionChange": {
-      const who = name(state, e.top);
+      const t = e.top;
+      const b = other(t);
       switch (e.reason) {
         case "pass":
-          return state.phase === "clinch" ? `${who} turns them and takes the dominant position!` : `${who} passes and takes TOP position!`;
+          return state.phase === "clinch"
+            ? `${s.who(t)} ${s.v(t, "spins", "spin")} it around — now ${s.whose(b)} back is on the cage!`
+            : `${s.who(t)} ${s.v(t, "sweeps", "sweep")} and ${s.v(t, "comes", "come")} up on top!`;
         case "mount":
-          return `${who} passes to MOUNT — ground and pound crits from here.`;
+          return `${s.who(t)} ${s.v(t, "slides", "slide")} into full MOUNT. Look out below.`;
         case "escape":
-          return `The bottom fighter escapes mount — back to guard, ${who} still on top.`;
+          return `${s.who(b)} ${s.v(b, "shrimps", "shrimp")} out from under the mount — back to guard.`;
         case "clinch":
-          return `${who} ties up in the CLINCH and drives them to the cage.`;
+          return `${s.who(t)} ${s.v(t, "ties", "tie")} ${s.whom(b)} up and ${s.v(t, "marches", "march")} ${s.them(b)} back to the cage.`;
         case "knockdown":
-          return `${who} follows the downed fighter to the canvas — straight into MOUNT.`;
+          return `${s.who(t)} ${s.v(t, "pounces", "pounce")} before ${s.whom(b)} can get up — full MOUNT!`;
+        case "knockdownGuarded":
+          return `${s.who(t)} ${s.v(t, "follows", "follow")} ${s.whom(b)} to the canvas, but ${s.who(b) === "You" ? "your" : "the"} guard keeps ${s.them(t)} out of mount.`;
+        case "takedown":
+          return `${s.who(t)} ${s.v(t, "shoots", "shoot")} and ${s.v(t, "takes", "take")} ${s.whom(b)} down!`;
+        case "trip":
+          return `${s.who(t)} ${s.v(t, "trips", "trip")} ${s.whom(b)} to the canvas and ${s.v(t, "lands", "land")} on top!`;
         default:
-          return `${who} ${who === "You" ? "are" : "is"} on top.`;
+          return `${s.who(t)} ${s.v(t, "is", "are")} on top.`;
       }
     }
     case "stalemate":
-      return { takedown: "Both shoot at once — stalemate, nobody goes down.", submission: "Both lock in submissions — stalemate, neither finishes.", position: "Conflicting position changes (getup or break vs a pass, or both passing) — stalemate, nothing changes." }[e.what];
+      return {
+        takedown: "Both shoot at the same time and bang heads — nobody goes down.",
+        submission: "Both lock one in at once — a grinding struggle that saps both of them, but nobody taps.",
+        position: "A mad scramble in opposite directions — nothing changes.",
+      }[e.what];
     case "phaseChange":
-      return `${e.phase === "ground" ? "The fight goes to the GROUND" : e.phase === "clinch" ? "Into the CLINCH" : "Back to STANDING"} (${e.reason}). New hands dealt.`;
-    case "gameOver":
-      return e.winner === "draw" ? `Draw by ${e.reason}.` : `${name(state, e.winner)} wins by ${e.reason}!`;
+      // Going down, into the clinch, or into a new round has its own line; only coming back up needs one.
+      if (e.phase !== "standing") return null;
+      return e.reason === "getup" ? "Back on the feet!" : e.reason === "break" ? "They break apart — back to striking range." : null;
+    case "gameOver": {
+      if (e.winner === "draw") return "The scorecards are in… it's a DRAW.";
+      const w = e.winner;
+      if (e.reason === "KO") return `IT'S ALL OVER! ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
+      if (e.reason === "submission") return `THE TAP! ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;
+      return `The judges' scorecards are in: ${s.who(w)} ${s.v(w, "takes", "take")} the DECISION.`;
+    }
   }
 }
 

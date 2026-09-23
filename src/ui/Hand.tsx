@@ -20,7 +20,7 @@ function describe(c: Card): string {
   switch (c.kind) {
     case "attack": {
       const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (sweeps 2)" : "sweep (sweeps 3)";
-      const bits = [c.target, shape, `${c.damage} dmg`];
+      const bits = [c.target, shape, ...(c.damage ? [`${c.damage} dmg`] : [])];
       if (c.range && c.range > 1) bits.splice(2, 0, `reach ${c.range}`);
       if (c.requires) bits.unshift(`${c.requires} only`);
       if (c.staminaDamage) bits.push(`-${c.staminaDamage} sta`);
@@ -59,18 +59,18 @@ export function cardDetails(c: Card): string[] {
       else lines.push(c.width === 1 ? "Can be thrown with any movement (move first, then strike)" : "Can be thrown while circling (Circle first, then strike)");
       if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
       lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${GUARD_FOR_TARGET[c.target] ? ` (stopped by ${GUARD_LABELS[GUARD_FOR_TARGET[c.target]!]} guard)` : ""}`);
-      lines.push(`Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}`);
+      lines.push(c.damage ? `Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}` : `No damage; drains ${c.staminaDamage ?? 0} stamina`);
       lines.push(`Speed ${c.speed} (higher resolves first)`);
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
       lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
       if (c.knockback) lines.push(`Clean hit shoves them back ${c.knockback} hex — only if you're already touching, and the cage stops it`);
-      if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; can finish a downed one (→ you in mount)");
+      if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; follows a downed one to the ground (→ you on top, in mount if it lands clean)");
       if (c.strike === "kick") lines.push("Kick: illegal against a downed opponent");
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
       if (c.target === "takedown" || c.target === "trip") lines.push("Lands → fight goes to the ground, you on top");
       if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
       if (c.target === "gnp") lines.push("Crits from mount");
-      if (c.target === "sub") lines.push("Taps them if the drain leaves them at 0 stamina. Not from the bottom of mount");
+      if (c.target === "sub") lines.push(`Taps them if the drain leaves them at 0 stamina. Not from the bottom of mount.`);
       break;
     }
     case "defense":
@@ -81,7 +81,7 @@ export function cardDetails(c: Card): string[] {
         break;
       }
       lines.push("Already up when hit: half damage, no stun, guard drops");
-      lines.push(`Played the turn they attack: parry — no damage${c.counter ? `, counter for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
+      lines.push(`Played the turn they attack: counter — no damage${c.counter ? `, you hit back for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
       lines.push("Drops when you attack or the phase changes");
       break;
     case "movement":

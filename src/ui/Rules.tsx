@@ -81,13 +81,13 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>A defense card sets your <strong>guard</strong> — a visible stance that stays up across turns. It drops when an attack reaches you, when you attack, or when the fight changes phase. Only one guard at a time, and you'll never be dealt two of the same guard (the same goes for movement cards).</p>
           <ul>
             <li><strong>Block</strong> — the matching guard was already up: half damage, no stun, guard drops.</li>
-            <li><strong>Parry</strong> — you played the matching guard <em>this turn</em>: no damage, the attacker takes the card's counter and a whiff penalty, and your guard stays up.</li>
+            <li><strong>Counter</strong> — you played the matching guard <em>this turn</em>: no damage, you hit back for the card's counter value, the attacker pays a whiff penalty, and your guard stays up.</li>
             <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
           </ul>
           <p>Standing guards: {names("standing", "defense")}. Clinch guards: {names("clinch", "defense")}. Ground guards: {names("ground", "defense")}.</p>
 
           <h3 id="rules-crits">Crits</h3>
-          <p>A crit does +{critPct}% damage. Blocks and parries never crit. A clean hit crits when:</p>
+          <p>A crit does +{critPct}% damage. Blocks and counters never crit. A clean hit crits when:</p>
           <ul>
             <li>the victim moved <em>into</em> the strike — stepped toward a straight, or moved against a sweep's arrow;</li>
             <li>the victim is showing <strong>Head Movement</strong> and it isn't a head strike;</li>
@@ -97,7 +97,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
           </ul>
 
           <h3 id="rules-rounds">Rounds</h3>
-          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>5:00</strong> clock, so every turn is {300 / cfg.turnsPerRound} seconds; the clapper sounds when the last turn of a round is next (the final {300 / cfg.turnsPerRound} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard; each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
+          <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>5:00</strong> clock, so every turn is {300 / cfg.turnsPerRound} seconds; the clapper sounds when the last turn of a round is next (the final {300 / cfg.turnsPerRound} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard, and the <strong>cutman</strong> goes to work: each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}) and every debuff clears. Overall health <strong>never</strong> regenerates, and stamina carries over.</p>
 
           <h3 id="rules-areas">Body areas and knockdowns</h3>
           <p>Alongside overall health, each fighter has <strong>head</strong>, <strong>body</strong> and <strong>legs</strong> health ({cfg.areaHealth} each). Head, body and leg strikes damage the matching area as well as health — blocked damage counts too; Ground and Pound goes to the head; takedowns, clinch entries, trips and submissions hit no area.</p>
@@ -108,7 +108,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Legs → Hobbled</strong> — their attacks are 1 speed slower, and Lunge is off.</li>
           </ul>
           <p>Breaking an area standing or in the clinch is also a <strong>knockdown</strong> (a clinch knockdown breaks the clinch). On the ground there's nowhere to fall: the debuff applies, but no knockdown.</p>
-          <p><strong>While down</strong> you play no attacks or movement cards: you can <strong>Stand Up</strong> (a cardless movement slot, {cfg.standUpStamina} stamina, resolves with movement — before any attack), Rest, and guard. Your opponent may only <strong>punch</strong> you ({punches}) — kicking a downed fighter is illegal ({kicks}), and takedowns and clinches are off. A punch that reaches you while you stay down lands clean through any guard, and the puncher follows you to the ground <strong>in mount</strong>.</p>
+          <p><strong>While down</strong> you play no attacks or movement cards: you can <strong>Stand Up</strong> (a cardless movement slot, {cfg.standUpStamina} stamina, resolves with movement — before any attack), Rest, and guard. Your opponent may only <strong>punch</strong> you ({punches}) — kicking a downed fighter is illegal ({kicks}), and takedowns and clinches are off. A punch that reaches you while you stay down takes the fight to the ground with the puncher on top. Your guard still works (no Head Movement from the canvas, though): counter it or block it and they're only on top, but let it land clean and they're <strong>in mount</strong>.</p>
 
           <h3 id="rules-clinch">The clinch</h3>
           <p>The standing <strong>Clinch</strong> card (speed {clinchCard.speed}, stopped by Sprawl) ties you up: you become <strong>dominant</strong> and drive them straight back until their back is on the <strong>cage</strong>. The pinned fighter always stays on the cage.</p>
@@ -130,14 +130,14 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>A landed <strong>Takedown</strong> (the fastest attack; Sprawl stops it) or <strong>Trip</strong> puts the fight on the ground with the attacker on <strong>top</strong>, in guard. Ground attacks always reach.</p>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only. Crits from mount.</li>
-            <li><strong>Submission</strong> — either fighter, except from the bottom of mount. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
+            <li><strong>Submission</strong> ({sub.stamina} stamina) — either fighter, except from the bottom of mount. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
             <li><strong>Pass</strong> ({card("pass").stamina} stamina) — from <strong>top</strong>: pass to <strong>mount</strong> (you can't pass further from there). From the <strong>bottom</strong> in guard: reverse and come out on top. From under <strong>mount</strong>: escape back to guard (they stay on top). Block Pass stops any of these.</li>
             <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover.</li>
           </ul>
           <p>Ground movement cards: {names("ground", "movement")}, plus Rest.</p>
 
           <h3 id="rules-stalemates">Stalemates</h3>
-          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both Subs landing clean, both fighters passing, or a getup / break against a pass. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
+          <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Both Subs landing clean is a <strong>struggle</strong>: each drains the other as usual, but nobody taps, even at 0 stamina. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
 
           <h3 id="rules-winning">Winning</h3>
           <p>Knock the opponent's health to 0, submit them, or have more health when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked (Glass Joe 20, Standard 30, Underdog 40).</p>

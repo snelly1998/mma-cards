@@ -19,7 +19,7 @@ const ROWS: { label: string; value: (s: FighterStats) => string; num: (s: Fighte
   { label: "Sub attempts", value: (s) => String(s.subAttempts), num: (s) => s.subAttempts },
   { label: "Passes / escapes", value: (s) => String(s.passes), num: (s) => s.passes },
   { label: "Control time", value: (s) => formatClock(s.control), num: (s) => s.control },
-  { label: "Parries", value: (s) => String(s.parries), num: (s) => s.parries },
+  { label: "Counters", value: (s) => String(s.parries), num: (s) => s.parries },
   { label: "Blocks", value: (s) => String(s.blocks), num: (s) => s.blocks },
   { label: "Head movement slips", value: (s) => String(s.slips), num: (s) => s.slips },
 ];
