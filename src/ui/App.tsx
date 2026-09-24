@@ -12,8 +12,9 @@ import { hostGame, joinGame } from "../net/peerMatch";
 import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
 import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
-import { isMuted, playBell, playClapper, playTurn, setMuted } from "./sound";
+import { isMuted, playBell, playClapper, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
+import { Crowd } from "./Crowd";
 import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
 import { CareerHub, CareerStart } from "./CareerHub";
@@ -346,6 +347,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const [lastEvents, setLastEvents] = useState<GameEvent[]>([]);
   const [handOpen, setHandOpen] = useState(true);
   const [showRules, setShowRules] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [opponentReady, setOpponentReady] = useState(false);
@@ -370,6 +372,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     if (rang.current) return; // StrictMode runs effects twice in dev
     rang.current = true;
     playBell(1);
+  }, []);
+  // The arena hums for as long as the fight screen is up.
+  useEffect(() => {
+    startCrowd();
+    return stopCrowd;
   }, []);
   const lessons = tutorial ? TUTORIALS[tutorial].lessons : [];
   const lesson = tutorial && !coachDone ? lessons[tut.lesson] : undefined;
@@ -493,9 +500,6 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       // Let the turn replay play out undimmed, then explain it.
       setTut((t) => ({ ...t, mode: "wait" }));
       later(replayEnd + 500, () => setTut((t) => ({ ...t, mode: "outro", page: 0 })));
-    } else if (isMobile()) {
-      // Not during lessons: on a phone the log squeezes the board, and the tutorial explains each turn itself.
-      setLogOpen(true);
     }
   }
 
@@ -586,8 +590,6 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           <span data-tut="phase" className={`phase-badge ${view.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
           <span className="spacer" />
-          <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
-          <button className="small" data-tut="rules" onClick={() => setShowRules(true)}>Rules</button>
           <button
             className="small"
             aria-label={muted ? "Unmute sound" : "Mute sound"}
@@ -599,12 +601,18 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           >
             {muted ? "🔇" : "🔊"}
           </button>
-          {!career && <button className="small" onClick={onNewGame}>New fight</button>}
-          {career && !gameOver ? (
-            <button className="small danger" onClick={throwInTheTowel}>Throw in the towel</button>
-          ) : (
-            <button className="small" onClick={onQuit}>{career ? "Hub" : "Opponent"}</button>
-          )}
+          {/* On a phone these fold into the ⋯ menu so the title bar stays one row. */}
+          <button className="small menu-toggle" aria-label="More options" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋯</button>
+          <div className={`header-actions ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)}>
+            <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
+            <button className="small" data-tut="rules" onClick={() => setShowRules(true)}>Rules</button>
+            {!career && <button className="small" onClick={onNewGame}>{tutorial ? "Restart Tutorial" : "New fight"}</button>}
+            {career && !gameOver ? (
+              <button className="small danger" onClick={throwInTheTowel}>Throw in the towel</button>
+            ) : (
+              <button className="small" onClick={onQuit}>{career ? "Hub" : "Menu"}</button>
+            )}
+          </div>
         </div>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
@@ -626,7 +634,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                 <div className="areas" data-tut={`areas-${f.id}`}>
                   {(["head", "body", "legs"] as const).map((a) => (
                     <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
-                      <span className="area-label">{a}</span>
+                      <span className="area-label" data-short={a[0].toUpperCase()}>{a}</span>
                       <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / cfg.areaHealth}%` }} /></div>
                       <span className="bar-num">{f.areas[a]}</span>
                     </div>
@@ -649,6 +657,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
       <div className="main">
         <div className="board-wrap" data-tut="board">
+          <Crowd phase={view.phase} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
           <Board
             state={view}
             playerId={PLAYER}
@@ -874,10 +883,6 @@ function useFightClock(state: GameState, roundBreak: boolean): { round: number; 
     return () => cancelAnimationFrame(raf);
   }, [target]);
   return { round, seconds: shown };
-}
-
-function isMobile(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(max-width: 800px)").matches;
 }
 
 function Bar({ label, value, max, cls, tut }: { label: string; value: number; max: number; cls: string; tut?: string }) {

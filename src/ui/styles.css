@@ -148,9 +148,35 @@ footer a:hover { text-decoration: underline; }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 8px; min-height: 0; }
 .board-wrap { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.board { width: 100%; height: 100%; display: block; }
+.board { width: 100%; height: 100%; display: block; position: relative; z-index: 1; }
+
+/* The fans: dim stands behind the cage (showing through the chain-link). Each layer of fans bobs on its own rhythm;
+   on a knockdown or a finish they all go wild. Every few turns a shout points down into the stands. */
+.crowd { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; --bob: -1.5px; }
+.crowd.hype { --bob: -9px; }
+.crowd-stands {
+  position: absolute; inset: -12px 0 0 0; background-repeat: repeat; background-size: 220px 88px; image-rendering: pixelated;
+  filter: brightness(0.32) saturate(0.6); animation: crowd-bob ease-in-out infinite alternate;
+}
+.crowd.hype .crowd-stands { animation-duration: 0.22s !important; filter: brightness(0.45) saturate(0.8); }
+@keyframes crowd-bob { from { transform: translateY(0); } to { transform: translateY(var(--bob)); } }
+.crowd-shout {
+  position: absolute; z-index: 2; transform: translate(-50%, -100%);
+  background: #fff; color: #111; font-size: 11px; font-weight: 800; line-height: 1.2; padding: 3px 7px; border-radius: 8px;
+  border: 1.5px solid #111; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis;
+  animation: crowd-shout 3.2s ease-out forwards;
+}
+.crowd-shout::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -4px; border-style: solid; border-color: #111 transparent transparent; border-width: 6px 4px 0; }
+@keyframes crowd-shout { 0% { opacity: 0; transform: translate(-50%, -85%); } 8% { opacity: 1; transform: translate(-50%, -100%); } 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .crowd-stands, .crowd.hype .crowd-stands { animation: none; }
+  .crowd-shout { animation-name: crowd-shout-still; }
+  @keyframes crowd-shout-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}
+
 
 .result {
+  z-index: 3;
   position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
   background: rgba(31, 34, 41, 0.95); border: 1px solid var(--border); border-radius: 10px;
   padding: 18px 26px; font-size: 20px; font-weight: bold; text-align: center;
@@ -172,24 +198,28 @@ footer a:hover { text-decoration: underline; }
 
 .hand { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .hand-group { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-width: 0; }
-.cards { display: flex; gap: 6px; }
+/* Top padding leaves room for the cost and "i" badges that sit on each card's top edge. */
+.cards { display: flex; gap: 6px; padding-top: 7px; }
 .card { position: relative; flex: 1; min-width: 0; text-align: left; padding: 5px 7px 6px; border-radius: 7px; border-width: 2px; line-height: 1.25; }
 .card.attack { border-color: #7f1d1d; }
 .card.defense { border-color: #1e3a8a; }
 .card.movement { border-color: #14532d; }
 .card.rest { border-color: #52525b; border-style: dashed; }
 .card.selected { outline: 2px solid #fff; background: #2a2e37; }
-.card-head { display: flex; justify-content: space-between; gap: 6px; font-weight: bold; font-size: 12px; }
-.card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-cost { color: var(--sta); white-space: nowrap; }
-.card-desc { font-size: 10px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The name gets the card's full width (wrapping to two lines rather than cutting off); the cost is a badge on the edge. */
+.card-head { font-weight: bold; font-size: 12px; }
+.card-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }
+.card-cost {
+  position: absolute; top: -7px; right: 5px; color: var(--sta); white-space: nowrap; font-size: 10px; line-height: 1;
+  padding: 2px 4px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border);
+}
+.card-brief { font-size: 10.5px; line-height: 1.25; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Full card details: hover on desktop, tap the "i" anywhere */
 .card-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
 .card-wrap .card { width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-.card-info-btn { position: absolute; bottom: 3px; right: 4px; width: 16px; height: 16px; padding: 0; font-size: 10px; line-height: 14px; border-radius: 50%; opacity: 0.55; z-index: 1; }
-.card-wrap .card { padding-right: 22px; }
-.card-info-btn:hover { opacity: 1; }
+.card-info-btn { position: absolute; top: -7px; left: 5px; width: 16px; height: 16px; padding: 0; font-size: 10px; line-height: 14px; border-radius: 50%; background: var(--bg); z-index: 1; }
+.card-info-btn:hover { border-color: var(--text); }
 .card-info { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; width: 240px; max-width: 80vw; background: #0f1114; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none; }
 .card-wrap.info-open .card-info { pointer-events: auto; cursor: pointer; }
 .card-info strong { display: block; margin-bottom: 4px; }
@@ -229,47 +259,79 @@ footer a:hover { text-decoration: underline; }
 .modal-body p, .modal-body ul, .modal-body ol { margin: 6px 0; }
 .modal-body li { margin: 2px 0; }
 
+/* Header actions sit inline on desktop; the ⋯ toggle only exists on a phone. */
+.menu-toggle { display: none; }
+.header-actions { display: contents; }
+
 /* ---------- Phone ---------- */
 @media (max-width: 800px) {
-  .app.fight { padding: 6px 8px; gap: 6px; }
-  .title-row h1 { font-size: 16px; }
-  .status { gap: 6px; }
-  .fighter-card { padding: 4px 8px; }
-  /* No room beside the bars on a phone; the board tokens carry the faces there */
-  .fighter-card .portrait { display: none; }
-  .fighter-name .muted { display: none; }
-  .bar { grid-template-columns: 24px 1fr 38px; margin-top: 2px; font-size: 10px; }
+  /* The board is guaranteed a real share of the screen; the card dock takes what's left and scrolls. */
+  .app.fight { padding: 6px 8px; gap: 6px; grid-template-rows: auto minmax(min(260px, 40dvh), 1fr) minmax(0, auto); }
 
-  .main { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .side { order: -1; }
-  .side .log-toggle { display: block; align-self: flex-start; }
-  .side .log { display: none; }
-  .side.open .log { display: block; flex: none; max-height: 30vh; margin-top: 4px; }
-  .side .log h3 { display: none; }
-  .side { flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
-  .side .log, .side .chat-lines, .side .chat-form { flex-basis: 100%; }
-  .chat { margin-top: 0; flex-direction: row; flex-wrap: wrap; flex-basis: auto; flex: 1; }
-  .chat.open { flex-basis: 100%; }
-  .side.open .log { flex-basis: 100%; }
-  .chat-lines { max-height: 22vh; }
-
-  /* The card dock stays in the layout; collapsing it hands the space back to the board. */
+  /* Title bar: one row. Clock, phase, sound and a ⋯ menu for the rest. */
+  .title-row { flex-wrap: nowrap; position: relative; gap: 6px; }
   .title-row h1, .title-row .subtitle { display: none; }
   .title-row button { white-space: nowrap; }
-  /* Clock, phase and five buttons don't fit one phone-width row: let the buttons wrap. */
-  .title-row { flex-wrap: wrap; gap: 6px; row-gap: 4px; }
-  .title-row .spacer { flex-basis: 0; }
-  .hand-toggle { display: inline-block; }
-  /* Builder text gets its own full-width line so it never truncates; buttons sit below it. */
-  .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; }
-  .builder-text { flex-basis: 100%; order: -1; white-space: normal; overflow: visible; font-size: 12px; line-height: 1.3; }
-  .hand-toggle { margin-right: auto; }
+  .phase-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .menu-toggle { display: inline-block; font-size: 16px; line-height: 1; padding: 3px 10px 6px; }
+  .header-actions {
+    display: none; position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; flex-direction: column; gap: 4px;
+    min-width: 160px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  }
+  .header-actions.open { display: flex; }
+  .header-actions button { text-align: left; padding: 9px 12px; font-size: 14px; }
 
-  .hand { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
-  .hand-group { padding: 4px 6px; }
+  /* Fighter cards: name, HP, STA, and head / body / legs as H / B / L. */
+  .status { gap: 6px; }
+  .fighter-card { padding: 4px 7px; }
+  .fighter-card .portrait { display: none; }
+  .fighter-name { font-size: 12px; }
+  .fighter-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fighter-name .muted { display: none; }
+  .bar { grid-template-columns: 22px 1fr auto; gap: 4px; margin-top: 2px; font-size: 10px; }
+  .areas { gap: 5px; margin-top: 3px; }
+  .area { gap: 2px; }
+  .area-label { font-size: 0; letter-spacing: 0; }
+  .area-label::before { content: attr(data-short); font-size: 9px; font-weight: bold; }
+  .area .bar-num { font-size: 9px; }
+  .area.broken .bar-num { color: #f87171; }
+
+  /* Last turn (and chat) float over the top of the board instead of taking a row from it. */
+  .main { position: relative; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .side {
+    position: absolute; top: 6px; left: 6px; right: 6px; z-index: 4; pointer-events: none;
+    flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: flex-start;
+  }
+  .side > * { pointer-events: auto; }
+  .side .log-toggle { display: block; background: rgba(15, 17, 20, 0.85); }
+  .side .log { display: none; }
+  .side.open .log { display: block; flex: none; flex-basis: 100%; max-height: 32dvh; background: rgba(15, 17, 20, 0.95); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+  .side .log h3 { display: none; }
+  .side .chat-lines, .side .chat-form { flex-basis: 100%; }
+  .chat { margin-top: 0; flex-direction: row; flex-wrap: wrap; flex: 1; }
+  .chat.open { flex-basis: 100%; }
+  .chat-toggle { background: rgba(15, 17, 20, 0.85); }
+  .chat-lines { max-height: 22dvh; }
+
+  /* Commit bar: what you've built on one line (two at most), buttons under it. */
+  .hand-dock { min-height: 0; }
+  .hand-toggle { display: inline-block; margin-right: auto; }
+  .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; flex: none; }
+  .commit-bar button { padding: 4px 12px; }
+  .builder-text {
+    flex-basis: 100%; order: -1; white-space: normal; font-size: 12px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  /* Hand: one row per kind; cards share the width and scroll sideways only when there are more than three. */
+  .hand { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* The card borders already say which row is which; the panels around the rows only cost height. */
+  .hand-group { padding: 0; background: none; border: none; }
   .hand-group h3 { display: none; }
-  .cards { overflow-x: auto; padding-bottom: 2px; }
-  .card-wrap { flex: 0 0 auto; width: 112px; }
+  .cards { overflow-x: auto; gap: 5px; }
+  .card-wrap { flex: 1 0 0; min-width: 78px; }
+  .card-wrap .card, .card { padding: 5px 6px 3px; }
   .card-info { position: fixed; left: 8px !important; right: 8px !important; bottom: auto; top: 50%; transform: translateY(-50%); width: auto; max-width: none; pointer-events: auto; }
 }
 
@@ -346,7 +408,6 @@ footer a:hover { text-decoration: underline; }
 .stats-table tr.sub td:first-child { padding-left: 22px; font-size: 12px; }
 .stats-table td.lead { font-weight: bold; color: var(--text, #fff); }
 .stats-table tr.health-row td { border-bottom: none; padding-top: 10px; }
-@media (max-width: 380px) { .areas { gap: 4px; font-size: 9px; } .area-label { letter-spacing: 0; } .area .bar-track { display: none; } .area.broken .bar-num { color: #f87171; } }
 
 /* Career mode */
 .career-name { width: min(320px, 100%); }

@@ -1,6 +1,6 @@
-import { GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
+import { DEFAULT_CONFIG, GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
 import { useEffect, useRef, useState } from "react";
-import type { Card, CardKind, FighterState } from "../engine";
+import type { Card, CardKind, FighterState, GuardKind } from "../engine";
 
 interface Props {
   fighter: FighterState;
@@ -14,29 +14,29 @@ interface Props {
   onRest: () => void;
 }
 
-function describe(c: Card): string {
+/** Target names short enough for a phone card. */
+const TARGET_SHORT = { head: "head", body: "body", legs: "legs", takedown: "TD", clinch: "clinch", trip: "trip", gnp: "G&P", sub: "sub" } as const;
+
+const GUARD_SHORT: Record<Exclude<GuardKind, "slip">, string> = {
+  high: "head", body: "body", check: "legs", sprawl: "TD/clinch", trip: "trip", gnp: "G&P", sub: "sub", getup: "getup", pass: "pass",
+};
+
+/** The one-line summary a card has room for; every detail is in `cardDetails` (hover, long-press or "i"). */
+function brief(c: Card): string {
   switch (c.kind) {
     case "attack": {
-      const shape = c.width === 1 ? "straight" : c.width === 2 ? "hook (sweeps 2)" : "sweep (sweeps 3)";
-      const bits = [c.target, shape, ...(c.damage ? [`${c.damage} dmg`] : [])];
-      if (c.range && c.range > 1) bits.splice(2, 0, `reach ${c.range}`);
-      if (c.requires) bits.unshift(`${c.requires} only`);
-      if (c.staminaDamage) bits.push(`-${c.staminaDamage} sta`);
-      if (c.knockback) bits.push("pushes back");
-      bits.push(`spd ${c.speed}`);
-      if (c.stun) bits.push("stun");
-      if (c.combo) bits.push("combo");
-      if (c.whiffStamina) bits.push(`whiff -${c.whiffStamina}`);
+      const bits = [c.damage ? `${TARGET_SHORT[c.target]} ${c.damage}` : c.staminaDamage ? `${TARGET_SHORT[c.target]} -${c.staminaDamage}⚡` : TARGET_SHORT[c.target]];
+      if (c.width === 2) bits.push("hook");
+      if (c.width === 3) bits.push("sweep");
+      // A push is the headline for a Push Kick; its reach is in the details and shows when aiming.
+      if (c.knockback) bits.push("push");
+      else if (c.range && c.range > 1) bits.push(`reach ${c.range}`);
       return bits.join(" · ");
     }
-    case "defense": {
-      const bits = [`guards ${GUARD_LABELS[c.guard]}`];
-      if (c.counter) bits.push(`counter ${c.counter}`);
-      if (c.counterStamina) bits.push(`drains ${c.counterStamina} sta`);
-      return bits.join(" · ");
-    }
+    case "defense":
+      return c.guard === "slip" ? "slips head" : `vs ${GUARD_SHORT[c.guard]}${c.counter ? ` · ${c.counter}` : ""}`;
     case "movement":
-      return { step: "1 hex any direction", circle: "keep distance", retreat: "increase distance", lunge: "2 hexes straight", getup: "back to standing", pass: c.phase === "clinch" ? "pinned only · turn them" : "top: mount · bottom: reverse / escape", break: "back to standing" }[c.move];
+      return { step: "1 hex", circle: "around", retreat: "away", lunge: "2 hexes", getup: "stand up", pass: c.phase === "clinch" ? "turn them" : "mount / sweep", break: "break off" }[c.move];
   }
 }
 
@@ -175,7 +175,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, sta
                       <span className="card-name">{c.name}</span>
                       <span className="card-cost">{c.stamina}⚡</span>
                     </div>
-                    <div className="card-desc">{describe(c)}</div>
+                    <div className="card-brief">{brief(c)}</div>
                   </button>
                   <button className="card-info-btn" aria-label="Card details" onClick={() => setInfo(info === key ? null : key)}>i</button>
                   <div className="card-info" onClick={() => setInfo(null)}>
@@ -191,16 +191,16 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, sta
                   <span className="card-name">Stand Up</span>
                   <span className="card-cost">{standUp.cost}⚡</span>
                 </div>
-                <div className="card-desc">you're down · uses a movement slot</div>
+                <div className="card-brief">you're down</div>
               </button>
             )}
             {kind === "movement" && (
               <button className={`card rest ${restCount ? "selected" : ""}`} data-tut="rest" disabled={restDisabled} onClick={onRest}>
                 <div className="card-head">
                   <span className="card-name">Rest{restCount > 1 ? ` ×${restCount}` : ""}</span>
-                  <span className="card-cost">+1⚡</span>
+                  <span className="card-cost">+{DEFAULT_CONFIG.restStamina}⚡</span>
                 </div>
-                <div className="card-desc">always available · uses a movement slot</div>
+                <div className="card-brief">any time</div>
               </button>
             )}
           </div>

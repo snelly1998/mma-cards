@@ -1,6 +1,6 @@
 // Interactive commit construction. UI-only state; the engine only sees the finished Commit.
 
-import { canMoveWith, getCard, hexEquals, isCardMove, isRest, isStandUp, legalAttacks, legalDefenses, legalFollowUps, legalMoves, moveCost, movePlayCard, naturalSweeps, opponentOf } from "../engine";
+import { canMoveWith, getCard, hexEquals, isCardMove, isLocked, isRest, isStandUp, legalAttacks, legalDefenses, legalFollowUps, legalMoves, moveCost, movePlayCard, naturalSweeps, opponentOf } from "../engine";
 import type { MovementCard } from "../engine";
 import type { AttackCard, Commit, FighterId, GameState, Hex, MovePlay, Sweep } from "../engine";
 
@@ -42,8 +42,22 @@ function movesFull(b: BuilderState): boolean {
   return b.moves.length >= 2 || (b.moves.length === 1 && b.defenseIndex !== null);
 }
 
+/**
+ * In the clinch and on the ground the fighters are locked together, so a strike's only target is the opponent's hex:
+ * aim it straight away instead of asking for a click.
+ */
+function autoAim(state: GameState, id: FighterId, b: BuilderState): BuilderState {
+  if (!isLocked(state) || !b.attack || b.attack.anchor) return b;
+  const { hexes, role } = clickableHexes(state, id, b);
+  return role === "anchor" && hexes.length === 1 ? clickHex(state, id, b, hexes[0]) : b;
+}
+
 /** The builder needs the fighter's hand to know whether an attack card is a straight (can move with it). */
 export function clickCard(state: GameState, id: FighterId, b: BuilderState, kind: "attack" | "defense" | "movement", index: number): BuilderState {
+  return autoAim(state, id, pickCard(state, id, b, kind, index));
+}
+
+function pickCard(state: GameState, id: FighterId, b: BuilderState, kind: "attack" | "defense" | "movement", index: number): BuilderState {
   const me = state.fighters[id];
   switch (kind) {
     case "attack": {
@@ -235,8 +249,8 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
   for (const m of b.moves) parts.push(isRest(m) ? `Rest (+${state.config.restStamina} stamina)` : slotName(state, id, m));
   if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
   if (b.defenseIndex !== null) parts.push(getCard(me.hand.defense[b.defenseIndex]).name);
-  if (!parts.length && me.downed) return "You're on the canvas! Stand Up (or catch a breather and cover up) — stay down and the next punch puts them on top of you, in mount unless you guard it.";
-  if (!parts.length) return state.phase !== "standing" ? "Pick an attack, or a movement / rest (then another movement, rest, or a guard)." : "Pick an attack, or a movement / rest (then another movement, rest, a guard, or a straight — a Circle lets you follow with any attack).";
+  if (!parts.length && me.downed) return "You're down! Stand Up, or Rest and cover up — stay down and a punch puts them on top of you.";
+  if (!parts.length) return state.phase !== "standing" ? "Pick an attack, or a move / rest — then another move, rest, or a guard." : "Pick an attack, or a move / rest — then another move, rest, a guard, or a straight.";
   if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) {
     // What can still follow this slot: on the ground never an attack; standing, a Circle opens up any attack, other moves only straights.
     const first = b.moves[0];
