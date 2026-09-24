@@ -373,3 +373,45 @@ button.danger:hover { background: #3a1f22; }
 .fight-history .result-win { color: #4ade80 !important; }
 .fight-history .result-loss { color: #f87171 !important; }
 .career > .danger { margin-top: 12px; }
+
+/* Fight night: walkouts, corners between rounds, the winner on the cage */
+.stage { transition: transform 0.45s ease-out; }
+.stage.walkin { animation: walkin var(--dur) ease-in-out var(--delay) both; }
+.stage.walkin .figure .bob { animation: walk-bob 0.2s ease-in-out infinite alternate; }
+@keyframes walkin { from { transform: translate(var(--wx), 0px); } to { transform: translate(0px, 0px); } }
+@keyframes walk-bob { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
+.stage.sitting { transform: translate(0px, 8px); }
+.stool-drop { animation: stool-drop 0.35s ease-out both; }
+@keyframes stool-drop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: translateY(0); } }
+.stool-seat { fill: #3a3f4a; stroke: #111; stroke-width: 1; }
+.stool-leg { fill: #9aa3b2; stroke: #111; stroke-width: 0.6; }
+.stool-leg.back { fill: #6b7280; }
+.stage.climb { animation: climb var(--climb-ms) ease-out var(--delay) both, cheer 0.45s ease-in-out calc(var(--delay) + var(--climb-ms)) infinite alternate; }
+@keyframes climb { from { transform: translateY(0px); } to { transform: translateY(-24px); } }
+@keyframes cheer { from { transform: translateY(-24px); } to { transform: translateY(-30px); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage.walkin, .stool-drop { animation-duration: 0.01s; }
+  .stage.climb { animation: climb 0.01s var(--delay) both; }
+}
+
+/* Walkout banner and the judges' scorecards, over the board */
+.walkout-banner { position: absolute; top: 12px; left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(15, 17, 20, 0.85); border: 1px solid var(--border); border-radius: 8px; font-weight: bold; }
+.walkout-banner .corner { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.walkout-banner .corner.f0 { color: var(--p0); }
+.walkout-banner .corner.f1 { color: var(--p1); }
+.walkout-banner .name { font-size: 18px; animation: banner-in 0.35s ease-out both; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.scorecards { position: absolute; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.scorecards .announcer { font-style: italic; color: var(--muted); font-size: 14px; }
+.scorecards .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); animation: banner-in 0.35s ease-out both; }
+.scorecards .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.scorecards .card-head .score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.scorecards .card .muted { font-size: 12px; }
+.scorecards .rounds { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.scorecards .rounds span { padding: 1px 6px; border-radius: 4px; background: #0f1114; }
+.scorecards .rounds .botched { background: #5a1f1f; color: #ffb4b4; }
+.scorecards .boo { color: #f87171; font-size: 12px; font-weight: bold; }
+.scorecards .verdict { font-size: 20px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
+.scorecards .verdict .how { display: block; font-size: 13px; font-weight: normal; color: var(--muted); }
+.scorecards .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.result .how-ended { font-size: 13px; font-weight: normal; }

@@ -1,5 +1,6 @@
 import type { FaceLook } from "../sprites/face";
 import type { Hex } from "./hex";
+import type { Decision } from "./judges";
 
 // ---------- Phases ----------
 
@@ -238,4 +239,5 @@ export type GameEvent =
   /** Clinch entry / pass: the fighter now against the cage, and where both ended up. */
   | { type: "pinned"; fighter: FighterId; hexes: [Hex, Hex] }
   | { type: "phaseChange"; phase: Phase; reason: string }
-  | { type: "gameOver"; winner: FighterId | "draw"; reason: string };
+  /** `decision`: the judges' scorecards, when it went the distance. */
+  | { type: "gameOver"; winner: FighterId | "draw"; reason: string; decision?: Decision };

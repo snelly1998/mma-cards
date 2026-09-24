@@ -1,10 +1,16 @@
 import { useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { REF_LIMBS } from "../sprites/body";
 import { Figure, FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
-import { refereeSprites } from "./PixelFace";
+import { coachSprites, refereeSprites } from "./PixelFace";
+import { CORNER_COLORS } from "./FighterFigure";
+import {
+  ARMS_UP, CLIMB_MS, COACH_LOOKS, COACH_TALK, COACH_WALK_MS, RED_WALK_DELAY_MS, SEATED, TO_CAGE_MS, TO_CORNER_MS, WALK_MS,
+} from "./fightNight";
+import type { Scene } from "./fightNight";
 import { strikePose } from "./poses";
 import { REFEREE_LOOK, REFEREE_POINT, REFEREE_REST, refereeFacing, refereeShout, refereeSpot } from "./referee";
-import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
+import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 
 const SIZE = 34;
@@ -27,6 +33,8 @@ interface Props {
   onHexClick: (h: Hex) => void;
   /** Events of the turn that just resolved, replayed as animations. `key` changes per turn to restart them. */
   effects?: { key: number; events: GameEvent[] } | null;
+  /** A walkout, the corners between rounds, or the winner on the cage. */
+  scene?: Scene | null;
 }
 
 function hexPoints(cx: number, cy: number): string {
@@ -173,7 +181,7 @@ function FencePost({ at }: { at: { x: number; y: number } }) {
   );
 }
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects }: Props) {
+export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects, scene }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
@@ -205,22 +213,41 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const { x, y } = hexToPixel(h, SIZE);
     return { x, y: y * TILT };
   };
-  const moveStyle = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` });
+  const moveStyle = (x: number, y: number, ms = MOVE_MS) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${ms}ms ease-in-out` });
+  // The winner goes up on the side of the cage nearest them.
+  const climbAt = scene?.kind === "celebrate" ? { x: Math.sign(screen(state.fighters[scene.winner].hex).x || 1) * cageR * 0.94, y: 0 } : null;
+  /** Where a cornerman stands: beside his fighter's corner, on the outside. */
+  const coachSide = (id: FighterId) => (id === 0 ? -1 : 1);
   const fighterNode = (f: FighterState) => {
-    const { x, y } = screen(f.hex);
+    const winner = scene?.kind === "celebrate" && scene.winner === f.id;
+    const { x, y } = winner ? climbAt! : screen(f.hex);
     const opp = state.fighters[opponentOf(f.id)];
     const dx = hexToPixel(opp.hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
-    const facing: 1 | -1 = Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
-    const lying = f.downed || (state.phase === "ground" && state.top !== f.id);
+    const facing: 1 | -1 = winner ? (x > 0 ? -1 : 1) : Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
+    const finished = scene?.kind === "celebrate" && !winner;
+    const lying = f.downed || finished || (state.phase === "ground" && state.top !== f.id);
     // Knocked down: flat on their back, away from the punch. Bottom on the ground: head toward the top fighter.
-    const lean = f.downed ? -84 : lying ? 84 : state.phase === "ground" ? 24 : state.phase === "clinch" ? 12 : 0;
+    const lean = f.downed || (finished && state.phase === "standing") ? -84 : lying ? 84 : state.phase === "ground" ? 24 : state.phase === "clinch" ? 12 : 0;
+    const seated = scene?.kind === "corner" && scene.seated;
+    const pose = seated ? SEATED : winner ? ARMS_UP : undefined;
+    const moveMs = scene?.kind === "corner" ? TO_CORNER_MS : winner ? TO_CAGE_MS : MOVE_MS;
+    // Walkouts come in from outside the cage on their own side: blue from the left, red from the right.
+    const walkFrom = (f.id === 0 ? -1 : 1) * (cageR + 40) - x;
+    const stage =
+      scene?.kind === "walkout"
+        ? { className: "walkin", style: { "--wx": `${walkFrom}px`, "--dur": `${WALK_MS}ms`, "--delay": `${f.id === 0 ? 0 : RED_WALK_DELAY_MS}ms` } }
+        : winner
+          ? { className: "climb", style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
+          : { className: seated ? "sitting" : "", style: {} };
     const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
     const shakes = fx.filter((a) => a.hitFighter === f.id);
     const headY = lying ? -26 : -FIGURE_HEIGHT - 6;
     return (
-      <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={moveStyle(x, y)}>
-        <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
-          <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} />
+      <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={moveStyle(x, y, moveMs)}>
+        <g key={`stage-${scene?.key ?? "none"}`} className={`stage ${stage.className}`} style={stage.style as CSSProperties}>
+          <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
+            <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} />
+          </g>
         </g>
         {(state.phase !== "standing" || f.downed) && (
           <text x={0} y={headY} className="guard-label">
@@ -244,7 +271,9 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const refPrev = useRef<Hex | null>(null);
   const fighterSpots = state.fighters.map((f) => hexKey(f.hex)).join("|");
   const refHex = useMemo(() => (refPrev.current = refereeSpot(board, state, SIZE, refPrev.current)), [fighterSpots, radius]);
-  const shout = useMemo(() => refereeShout(state, effects?.events ?? null), [effects?.key, state.turn, state.winner]);
+  const refShout = useMemo(() => refereeShout(state, effects?.events ?? null), [effects?.key, state.turn, state.winner]);
+  // Quiet while the fighters walk out and while they're in their corners.
+  const shout = scene?.kind === "walkout" || scene?.kind === "corner" ? null : refShout;
   const shoutDelay = effects ? Math.max(MOVE_MS + fx.length * ATTACK_GAP_MS + 150, REF_WALK_MS + MOVE_MS) : 400;
   const refAt = screen(refHex);
   const refMove = { transform: `translate(${refAt.x}px, ${refAt.y}px)`, transition: `transform ${REF_WALK_MS}ms ease-in-out ${MOVE_MS - 100}ms` };
@@ -263,6 +292,46 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       />
     </g>
   );
+  // Between rounds: a cornerman walks in beside each corner with a stool, and talks while his fighter sits.
+  const cornerNodes =
+    scene?.kind === "corner"
+      ? startHexes(state.config).flatMap((h, id) => {
+          const c = screen(h);
+          const side = coachSide(id as FighterId);
+          // A step out to the side and just behind, so he doesn't cover his fighter.
+          const at = { x: c.x + side * 36, y: c.y - 4 };
+          const coach = (
+            <g key={`coach-${id}`} pointerEvents="none" style={{ transform: `translate(${at.x}px, ${at.y}px)` }}>
+              <g className="stage walkin" style={{ "--wx": `${side * (cageR + 40) - at.x}px`, "--dur": `${COACH_WALK_MS}ms`, "--delay": `${TO_CORNER_MS}ms` } as CSSProperties}>
+                <Figure
+                  sprites={coachSprites(COACH_LOOKS[id], CORNER_COLORS[id])}
+                  limbs={REF_LIMBS}
+                  rest={REFEREE_REST}
+                  facing={side > 0 ? -1 : 1}
+                  lean={0}
+                  swings={scene.seated ? [{ pose: COACH_TALK, delayMs: 200 }, { pose: COACH_TALK, delayMs: 900 }] : []}
+                  animKey={scene.seated ? 1 : 0}
+                />
+              </g>
+            </g>
+          );
+          const stool = scene.seated && (
+            <g key={`stool-${id}`} className="stool" pointerEvents="none" style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
+              <g className="stool-drop">
+                <rect className="stool-leg back" x={-1.5} y={-11} width={3} height={9} />
+                <rect className="stool-leg" x={-13} y={-9} width={3} height={11} transform="rotate(12 -11.5 -9)" />
+                <rect className="stool-leg" x={10} y={-9} width={3} height={11} transform="rotate(-12 11.5 -9)" />
+                <rect className="stool-seat" x={-15} y={-13} width={30} height={5} rx={2} />
+              </g>
+            </g>
+          );
+          return [
+            { y: hexToPixel(h, SIZE).y - 0.5, node: stool },
+            { y: hexToPixel(h, SIZE).y - 4 / TILT, node: coach },
+          ];
+        })
+      : [];
+
   const bubble = (() => {
     if (!shout) return null;
     const w = shout.length * 5.4 + 16;
@@ -372,6 +441,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       {[
         ...state.fighters.map((f) => ({ y: hexToPixel(f.hex, SIZE).y, node: fighterNode(f) })),
         { y: hexToPixel(refHex, SIZE).y, node: refNode },
+        ...cornerNodes,
       ]
         .sort((a, b) => a.y - b.y)
         .map((a) => a.node)}

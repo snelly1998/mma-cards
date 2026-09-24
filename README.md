@@ -107,7 +107,12 @@ Engine contract: `createGame(opts)` → `GameState`; each turn `resolveTurn(stat
   - Matching guard played *this turn* → **counter** (the engine's `attackParried` event): no damage, attacker takes the card's counter damage plus its whiff penalty, guard stays.
   - Standing guards: High / Body / Check / Sprawl / Head Movement. Clinch guards: Defend Head / Body / Trip / Pass. Ground guards: Block (vs GnP), Sub Block, Block Getup, Block Pass (timed → the mover is also drained).
 - **Submission** (costs 6 stamina): a clean Sub drains 5 stamina; if that leaves the defender at 0 (checked before end-of-turn regen), they tap. Subs are a grind — drain them down, then finish.
-- **Win**: KO (health 0), submission, or higher health after the last round (decision).
+- **Win**: KO (health 0), submission, or the judges' decision after the last round. Three judges score every round on
+  the 10-point must system (10-9 to the round's winner, 10-8 for a beating, 10-10 if dead even). A round goes to the
+  first of these that separates the fighters: knockdowns (unless the other fighter did far more damage), damage,
+  strikes landed, control time, striking accuracy. Rex Knuckles leans on damage, Greta Grappleton moves takedowns,
+  passes, sub attempts and control up to right after knockdowns, and M'al Mamato goes by the book, except that half
+  the time he hands one or more rounds to the wrong fighter.
 - **Difficulty** (bot health): Glass Joe 20 · Standard 30 · Underdog 40. `?difficulty=glass|standard|underdog` pre-selects it.
 
 ## Deploying to Hostinger

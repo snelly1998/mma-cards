@@ -2,6 +2,8 @@
 
 import { getCard } from "./cards";
 import { drawUpTo } from "./deck";
+import { judgeFight } from "./judges";
+import type { Decision } from "./judges";
 import { roundOf, startHexes, totalTurns } from "./game";
 import { directionTo, hexAdd, hexDistance, hexEquals, hexRing, hexSub, neighbour, onBoard } from "./hex";
 import type { Hex } from "./hex";
@@ -481,17 +483,22 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
   const dead = [f[0].health <= 0, f[1].health <= 0];
   let reason = "";
+  let decision: Decision | undefined;
   if (dead[0] && dead[1]) (state.winner = "draw"), (reason = "KO");
   else if (dead[0]) (state.winner = 1), (reason = "KO");
   else if (dead[1]) (state.winner = 0), (reason = "KO");
   else if (submittedBy.length === 1) (state.winner = submittedBy[0]), (reason = "submission");
   else if (state.turn >= totalTurns(state.config)) {
-    state.winner = f[0].health === f[1].health ? "draw" : f[0].health > f[1].health ? 0 : 1;
+    // To the judges, who score every round from the whole log (this turn's events included).
+    const judged = judgeFight({ ...state, log: [...state.log, ...events] }, state.rngState);
+    decision = judged.decision;
+    state.rngState = judged.rngState;
+    state.winner = decision.winner;
     reason = "decision";
   }
   if (state.winner !== null) {
     // The fight's over: no end-of-turn regen, so the final numbers are the ones the finish left (a tap shows 0 stamina).
-    events.push({ type: "gameOver", winner: state.winner, reason });
+    events.push({ type: "gameOver", winner: state.winner, reason, ...(decision && { decision }) });
   } else {
     for (const me of f) {
       // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.

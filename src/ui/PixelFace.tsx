@@ -1,5 +1,5 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
-import { composeBody, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
+import { composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
 import type { FighterState, GameConfig } from "../engine";
 
 const cache = new Map<string, string>();
@@ -63,6 +63,17 @@ export function refereeSprites(look: FaceLook): Sprites {
     upperArm: gridDataUrl(`refUpperArm/${key}`, () => composeRefLimb("upperArm", look)),
     forearm: gridDataUrl(`refForearm/${key}`, () => composeRefLimb("forearm", look)),
     leg: gridDataUrl(`refLeg/${key}`, () => composeRefLimb("leg", look)),
+  };
+}
+
+/** A cornerman's sprite pieces, in their fighter's corner colours. */
+export function coachSprites(look: FaceLook, corner: string): Sprites {
+  const key = `${lookKey(look)}/${corner}`;
+  return {
+    body: gridDataUrl(`coachBody/${key}`, () => composeCoachBody(look, corner)),
+    upperArm: gridDataUrl(`coachUpperArm/${key}`, () => composeCoachLimb("upperArm", look, corner)),
+    forearm: gridDataUrl(`coachForearm/${key}`, () => composeCoachLimb("forearm", look, corner)),
+    leg: gridDataUrl(`coachLeg/${key}`, () => composeCoachLimb("leg", look, corner)),
   };
 }
 

@@ -291,7 +291,7 @@ const BASIC: Lesson[] = [
     act: guardUp("rest", "Coach wants to stand up with **Getup**. **Rest** first.", "block_getup", `**Block Getup** stops it and drains him ${def("block_getup").counterStamina}⚡.`),
     check: (s, c) => isGuardPlay(s, c, "rest", "block_getup"),
     outro: () => [
-      tip(["sta-1"], `Stuck, and drained. Down here a **Submission** (-${atk("sub").staminaDamage}⚡) that leaves someone at 0 makes them tap. ${cfg.rounds} rounds of ${cfg.turnsPerRound} turns; no finish, most health wins. Every detail is under **Rules**, and the **Advanced** tutorial covers the tricks.`),
+      tip(["sta-1"], `Stuck, and drained. Down here a **Submission** (-${atk("sub").staminaDamage}⚡) that leaves someone at 0 makes them tap. ${cfg.rounds} rounds of ${cfg.turnsPerRound} turns; no finish, and it goes to the judges' scorecards. Every detail is under **Rules**, and the **Advanced** tutorial covers the tricks.`),
     ],
   },
 ];
