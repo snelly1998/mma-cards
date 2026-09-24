@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { FighterState, GameConfig } from "../engine";
-import { ELBOW, FEET, JOINTS, LIMBS, type LimbKind } from "../sprites/body";
+import { BODY_H, BODY_W, ELBOW, FEET, HEAD_ROWS, JOINTS, LIMBS, type LimbKind } from "../sprites/body";
+import { buildScale } from "../sprites/build";
 import type { Grid } from "../sprites/face";
 import { fighterSprites, type Sprites } from "./PixelFace";
 import { GUARD, type Joint, type Pose } from "./poses";
@@ -16,11 +17,16 @@ export const FIGURE_HEIGHT = FEET.y * SPRITE_PX;
 export interface Swing {
   pose: Partial<Pose>;
   delayMs: number;
+  /** How long the whole swing takes, there and back; strikes default to SWING_MS. */
+  ms?: number;
 }
 
 const SWING_MS = 420;
 /** Up to this many swings per fighter per turn get their own animation slot (see limb-N keyframes). */
-const MAX_SWINGS = 4;
+const MAX_SWINGS = 6;
+
+/** The swings that get a slot, in the order they play: when two overlap, the later one wins the limb. */
+const slotted = (swings: Swing[]) => [...swings].sort((a, b) => a.delayMs - b.delayMs).slice(0, MAX_SWINGS);
 
 /**
  * CSS for one joint: sits at its resting angle, and for each swing that moves it runs a limb-N animation whose target
@@ -29,11 +35,11 @@ const MAX_SWINGS = 4;
 function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
   const style: Record<string, string> = { "--rest": `${rest[joint]}deg` };
   const anims: string[] = [];
-  swings.slice(0, MAX_SWINGS).forEach((s, i) => {
+  slotted(swings).forEach((s, i) => {
     const to = s.pose[joint];
     if (to === undefined) return;
     style[`--to${i}`] = `${to}deg`;
-    anims.push(`limb-${i} ${SWING_MS}ms ease-out ${s.delayMs}ms`);
+    anims.push(`limb-${i} ${s.ms ?? SWING_MS}ms ease-out ${s.delayMs}ms`);
   });
   if (anims.length) style.animation = anims.join(", ");
   return style as CSSProperties;
@@ -42,10 +48,10 @@ function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
 function lungeStyle(swings: Swing[]): CSSProperties {
   const style: Record<string, string> = {};
   const anims: string[] = [];
-  swings.slice(0, MAX_SWINGS).forEach((s, i) => {
+  slotted(swings).forEach((s, i) => {
     if (!s.pose.lunge) return;
     style[`--lunge${i}`] = `${s.pose.lunge}px`;
-    anims.push(`lunge-${i} ${SWING_MS}ms ease-out ${s.delayMs}ms`);
+    anims.push(`lunge-${i} ${s.ms ?? SWING_MS}ms ease-out ${s.delayMs}ms`);
   });
   if (anims.length) style.animation = anims.join(", ");
   return style as CSSProperties;
@@ -64,14 +70,23 @@ interface FigureProps {
   swings: Swing[];
   /** Changes every turn so the swing animations restart. */
   animKey: number;
+  /** Stretch for their build: wider and taller than average above 1 (see buildScale). */
+  build?: { x: number; y: number };
 }
 
 /** A pixel-art person standing at the origin (feet), limbs hung from their joints so they can swing. */
-export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey }: FigureProps) {
+export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build }: FigureProps) {
   const legW = limbs.leg[0].length;
   const legH = limbs.leg.length;
+  // A build stretches the torso and legs out from the feet. The head and arms stay their own size: the head sits on the
+  // stretched neck and the arms hang from the stretched shoulders.
+  const bx = build?.x ?? 1;
+  const by = build?.y ?? 1;
+  const stretch = build ? `translate(${FEET.x} ${FEET.y}) scale(${bx} ${by}) translate(${-FEET.x} ${-FEET.y})` : undefined;
+  const headDrop = (FEET.y - HEAD_ROWS) * (1 - by);
   const arm = (side: "rear" | "lead") => {
-    const at = JOINTS[`${side}Shoulder`];
+    const joint = JOINTS[`${side}Shoulder`];
+    const at = { x: FEET.x + (joint.x - FEET.x) * bx, y: FEET.y + (joint.y - FEET.y) * by };
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
         <g className="limb" style={jointStyle(`${side}Upper`, swings, rest)}>
@@ -96,14 +111,23 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey }: 
       </g>
     );
   };
+  /** Rows y0..y1 of the body sprite (the head, or the torso below it). */
+  const bodyRows = (y0: number, y1: number) => (
+    <svg x={0} y={y0} width={BODY_W} height={y1 - y0} viewBox={`0 ${y0} ${BODY_W} ${y1 - y0}`} overflow="hidden">
+      <image href={sprites.body} x={0} y={0} width={BODY_W} height={BODY_H} />
+    </svg>
+  );
   return (
     <g className="figure" transform={`scale(${SPRITE_PX * facing} ${SPRITE_PX}) rotate(${lean})`}>
       <g key={animKey} className="lunge" style={lungeStyle(swings)}>
         <g className="bob">
           <g transform={`translate(${-FEET.x} ${-FEET.y})`}>
-            <image href={sprites.body} x={0} y={0} width={32} height={44} />
-            {leg("rear")}
-            {leg("lead")}
+            <g transform={stretch}>
+              {bodyRows(HEAD_ROWS, BODY_H)}
+              {leg("rear")}
+              {leg("lead")}
+            </g>
+            <g transform={headDrop ? `translate(0 ${headDrop})` : undefined}>{bodyRows(0, HEAD_ROWS)}</g>
             {arm("rear")}
             {arm("lead")}
           </g>
@@ -129,5 +153,5 @@ interface Props {
 
 /** A fighter in their corner's kit, in guard between strikes. */
 export function FighterFigure({ fighter, config, pose, ...rest }: Props) {
-  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={pose ?? GUARD} {...rest} />;
+  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
 }

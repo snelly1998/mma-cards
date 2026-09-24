@@ -212,6 +212,15 @@ let excitedFrom = 0;
 let excitedUntil = 0;
 
 const CROWD_LEVEL = 0.5;
+/** How worked up the crowd is (0 settled … 3 on their feet): louder, higher and shoutier the more it is. */
+let excitement = 0;
+const crowdLevel = () => CROWD_LEVEL * (1 + 0.3 * excitement);
+
+/** Set the crowd's mood; the murmur swells or settles over a second or so. */
+export function setCrowdExcitement(level: number) {
+  excitement = level;
+  if (crowd && ctx) crowd.bus.gain.setTargetAtTime(crowdLevel(), ctx.currentTime, 0.6);
+}
 const VOICES = 26;
 /** F1–F3 (Hz) for a lower voice: a, e, i, o, u, and the neutral "uh". */
 const VOWELS: [number, number, number][] = [
@@ -304,11 +313,11 @@ function speak(v: Voice, t: number) {
       v.next = t + 0.6 + Math.random() * 2.4;
       return;
     }
-    const shout = Math.random() < 0.015;
+    const shout = Math.random() < 0.015 + excitement * 0.03;
     dur = shout ? 0.35 + Math.random() * 0.3 : 0.08 + Math.random() * 0.2;
     vowel = pick(VOWELS);
-    pitch = v.f0 * (shout ? 1.35 : 0.92 + Math.random() * 0.2);
-    level = shout ? 0.9 : 0.2 + Math.random() * 0.2;
+    pitch = v.f0 * (shout ? 1.35 : 0.92 + Math.random() * 0.2) * (1 + excitement * 0.05);
+    level = shout ? 0.9 : (0.2 + Math.random() * 0.2) * (1 + excitement * 0.25);
     glide = shout ? 1.05 : 0.94;
     gap = 0.03 + Math.random() * 0.16;
   }
@@ -335,7 +344,7 @@ export function startCrowd() {
   if (!c || crowd) return;
   const bus = c.createGain();
   bus.gain.setValueAtTime(0.0001, c.currentTime);
-  bus.gain.exponentialRampToValueAtTime(CROWD_LEVEL, c.currentTime + 2);
+  bus.gain.exponentialRampToValueAtTime(crowdLevel(), c.currentTime + 2);
   bus.connect(c.destination);
   const into = room(c, bus);
   const sources: AudioScheduledSourceNode[] = [];
@@ -372,7 +381,7 @@ function silenceCrowd() {
   if (bus.gain.cancelAndHoldAtTime) bus.gain.cancelAndHoldAtTime(t);
   else {
     bus.gain.cancelScheduledValues(t);
-    bus.gain.setValueAtTime(CROWD_LEVEL, t);
+    bus.gain.setValueAtTime(crowdLevel(), t);
   }
   bus.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
   for (const s of sources) s.stop(t + 0.7);

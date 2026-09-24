@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LADDER } from "../career/ladder";
 import type { Career, FightRecord, Method } from "../career/store";
+import { AVERAGE, division, formatHeight, formatWeight } from "../sprites/build";
 import type { FaceLook } from "../sprites/face";
 import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
 import { ROWS } from "./StatsModal";
@@ -40,7 +41,11 @@ function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLoo
     return (
       <div className="career-look">
         <FighterPreview look={career.look} height={110} />
-        <button className="small" onClick={() => { setLook(career.look); setOpen(true); }}>Change look</button>
+        <div className="career-build">
+          <span className="muted">{formatHeight(career.look.height ?? AVERAGE.height)}</span>
+          <span className="muted">{formatWeight(career.look.weight ?? AVERAGE.weight)} · {division(career.look.weight ?? AVERAGE.weight)}</span>
+          <button className="small" onClick={() => { setLook(career.look); setOpen(true); }}>Change look</button>
+        </div>
       </div>
     );
   return (

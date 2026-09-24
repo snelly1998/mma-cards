@@ -46,7 +46,18 @@ export type SkinTone = keyof typeof SKIN_TONES;
 export type HairColor = keyof typeof HAIR_COLORS;
 export type HairStyle = keyof typeof HAIR;
 export type Tattoo = keyof typeof TATTOOS;
-export type FaceLook = { skin: SkinTone; hair: HairStyle; hairColor: HairColor; tattoo: Tattoo };
+export type FacialHair = keyof typeof FACIAL_HAIR;
+export type FaceLook = {
+  skin: SkinTone;
+  hair: HairStyle;
+  hairColor: HairColor;
+  tattoo: Tattoo;
+  /** In the hair colour; clean-shaven when unset. */
+  facialHair?: FacialHair;
+  /** Height in inches and weight in pounds; anyone without them is average (see build.ts). */
+  height?: number;
+  weight?: number;
+};
 /** 0 fresh · 1 marked up · 2 black eye and a cut · 3 eye swollen shut, bloody nose. */
 export type FaceDamage = 0 | 1 | 2 | 3;
 
@@ -183,6 +194,30 @@ export const HAIR = {
   ),
 } satisfies Record<string, Grid>;
 
+export const FACIAL_HAIR = {
+  none: rows(0),
+  // A moustache over the lip, running down round the mouth to a patch on the chin.
+  goatee: rows(20,
+    "...........dHHHHHHHHd",
+    "..........H..........H",
+    "..........H..........H",
+    "..........HH........HH",
+    "...........H........H",
+    "...........dHHHHHHHHd",
+    "............dHHHHHHd",
+  ),
+  // Thick over the lip, then straight down either side of the mouth to the jaw.
+  handlebar: rows(19,
+    "..........dHHHdddHHHd",
+    ".........HHHHHHHHHHHHHH",
+    ".........HHH........HHH",
+    ".........HH..........HH",
+    ".........HH..........HH",
+    ".........HH..........HH",
+    ".........dd..........dd",
+  ),
+} satisfies Record<string, Grid>;
+
 export const TATTOOS = {
   none: rows(0),
   teardrop: rows(16, "....................t", "...................tt", "...................tt"),
@@ -262,7 +297,7 @@ export function paint(layers: Grid[], palette: Record<string, string>, width: nu
 
 /** The face's layers, bottom to top, for a look at a damage stage. */
 export function faceLayers(look: FaceLook, damage: FaceDamage = 0): Grid[] {
-  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES];
+  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, FACIAL_HAIR[look.facialHair ?? "none"]];
   if (damage >= 1) layers.push(DAMAGE[1]);
   if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
   layers.push(HAIR[look.hair]);

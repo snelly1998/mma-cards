@@ -3,8 +3,31 @@ import type { GameEvent, GameState, Hex } from "../engine";
 import type { FaceLook } from "../sprites/face";
 import type { Pose } from "./poses";
 
-/** The third man in the cage. */
-export const REFEREE_LOOK: FaceLook = { skin: "dark", hair: "dreads", hairColor: "black", tattoo: "none" };
+/** The third man in the cage, and how he starts a round: `opening` for the first, `round` for the rest. */
+export interface Referee {
+  look: FaceLook;
+  opening: string;
+  round: string;
+}
+
+export const REFEREES: Referee[] = [
+  { look: { skin: "dark", hair: "dreads", hairColor: "black", tattoo: "none" }, opening: "Protect yourselves at all times! Fight!", round: "Fight!" },
+  {
+    look: { skin: "light", hair: "buzz", hairColor: "black", tattoo: "none", facialHair: "goatee" },
+    opening: "Protect yourselves at all times! Get it on!",
+    round: "Get it on!",
+  },
+  {
+    look: { skin: "tan", hair: "bald", hairColor: "brown", tattoo: "none", facialHair: "handlebar" },
+    opening: "Are you ready? Fight!",
+    round: "Are you ready? Fight!",
+  },
+];
+
+/** A referee for a new fight, at random. */
+export function randomReferee(): Referee {
+  return REFEREES[Math.floor(Math.random() * REFEREES.length)];
+}
 
 /** Hands low and relaxed, ready to jump in. */
 export const REFEREE_REST: Pose = { rearUpper: 14, rearFore: -26, leadUpper: -14, leadFore: 26, rearLeg: 4, leadLeg: -4, lunge: 0 };
@@ -76,8 +99,6 @@ const LINES = {
   ],
   down: ["Get up! Get up!", "Defend yourself!", "I'm watching! I'm watching!", "Intelligently defend!"],
   stalemate: ["Work! Or I stand you up!", "Somebody do something!", "Come on, work!"],
-  round: ["Here we go! Fight!", "Touch 'em up and fight!", "Let's go! Fight!"],
-  open: ["Protect yourselves at all times! Fight!"],
   over: ["That's it! It's over!", "Stop! Stop! It's over!"],
   crit: ["Ooh! Watch it!", "That one hurt!"],
 };
@@ -96,12 +117,14 @@ const pick = (lines: string[], seed: string) => lines[Math.floor(roll(seed) * li
  * knockdown, a new round or position, a stalemate); otherwise he pipes up about half the time with something for the
  * position they're in.
  */
-export function refereeShout(state: GameState, events: GameEvent[] | null): string | null {
+export function refereeShout(state: GameState, events: GameEvent[] | null, referee: Referee): string | null {
   const seed = `${state.turn}/${state.log.length}`;
   if (state.winner !== null) return pick(LINES.over, seed);
-  if (!events) return state.turn === 0 ? LINES.open[0] : null;
+  // The bell, before anyone has thrown anything: his opening line for the fight, his round line after that.
+  if (!events) return state.turn === 0 ? referee.opening : state.turn % state.config.turnsPerRound === 0 ? referee.round : null;
   if (events.some((e) => e.type === "areaBroken" && e.knockdown) || state.fighters.some((f) => f.downed)) return pick(LINES.down, seed);
-  if (events.some((e) => e.type === "roundStart")) return pick(LINES.round, seed);
+  // The round's last turn: the bell says it all.
+  if (events.some((e) => e.type === "roundStart")) return null;
   if (events.some((e) => e.type === "stalemate")) return pick(LINES.stalemate, seed);
   if (events.some((e) => e.type === "positionChange")) return pick(LINES[state.phase], seed);
   if (events.some((e) => e.type === "attackLanded" && e.crit) && roll(seed + "c") < 0.35) return pick(LINES.crit, seed);

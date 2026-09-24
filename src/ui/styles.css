@@ -93,7 +93,8 @@ footer a:hover { text-decoration: underline; }
 
 /* ---------- Fighters: pixel sprites whose limbs swing from their joints ---------- */
 .figure image { image-rendering: pixelated; }
-.figure .limb { transform: rotate(var(--rest)); transform-box: view-box; transform-origin: 0 0; }
+/* Easing between rests, so a guard goes up (and comes down) rather than snapping */
+.figure .limb { transform: rotate(var(--rest)); transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease-out; }
 .figure .bob { animation: fig-bob 1.3s ease-in-out infinite alternate; }
 .fighter.f1 .figure .bob { animation-delay: -0.65s; }
 @keyframes fig-bob { from { transform: translateY(0); } to { transform: translateY(0.9px); } }
@@ -102,10 +103,15 @@ footer a:hover { text-decoration: underline; }
 @keyframes limb-1 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to1)); } }
 @keyframes limb-2 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to2)); } }
 @keyframes limb-3 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to3)); } }
+@keyframes limb-4 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to4)); } }
+@keyframes limb-5 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to5)); } }
 @keyframes lunge-0 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge0)); } }
 @keyframes lunge-1 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge1)); } }
 @keyframes lunge-2 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge2)); } }
 @keyframes lunge-3 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge3)); } }
+@keyframes lunge-4 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge4)); } }
+@keyframes lunge-5 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge5)); } }
+@media (prefers-reduced-motion: reduce) { .figure .limb { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .figure .bob { animation: none; } }
 
 /* ---------- Referee: follows the action and shouts at the fighters ---------- */
@@ -152,24 +158,30 @@ footer a:hover { text-decoration: underline; }
 
 /* The fans: dim stands behind the cage (showing through the chain-link). Each layer of fans bobs on its own rhythm;
    on a knockdown or a finish they all go wild. Every few turns a shout points down into the stands. */
-.crowd { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; --bob: -1.5px; }
-.crowd.hype { --bob: -9px; }
-.crowd-stands {
-  position: absolute; inset: -12px 0 0 0; background-repeat: repeat; background-size: 220px 88px; image-rendering: pixelated;
-  filter: brightness(0.32) saturate(0.6); animation: crowd-bob ease-in-out infinite alternate;
-}
-.crowd.hype .crowd-stands { animation-duration: 0.22s !important; filter: brightness(0.45) saturate(0.8); }
+.crowd { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; --bob: -1.5px; --speed: 1; }
+/* Excitement: the more worked up, the higher and faster they bounce (and the brighter they look). */
+.crowd[data-hype="1"] { --bob: -3px; --speed: 0.6; }
+.crowd[data-hype="2"] { --bob: -5px; --speed: 0.38; }
+.crowd[data-hype="3"] { --bob: -9px; --speed: 0.2; }
+.crowd[data-hype="2"] .crowd-layer, .crowd[data-hype="3"] .crowd-fans .crowd-layer { filter: brightness(1.25); }
+.crowd-layer { position: absolute; inset: 0; image-rendering: pixelated; }
+.crowd-fans { position: absolute; inset: 0; animation: crowd-bob calc(var(--d) * var(--speed)) ease-in-out infinite alternate; }
+/* Fans in front of the cage, the desk, and the bubbles sit over the board (they never cover the mat). */
+.crowd-fans.in-front { z-index: 2; }
+/* While fighters and corner teams walk in or out, they go over the crowd: the front stands drop behind the board. */
+.crowd.walkers .crowd-fans.in-front { z-index: 0; }
+.crowd-talk, .desk-call { z-index: 3; }
 @keyframes crowd-bob { from { transform: translateY(0); } to { transform: translateY(var(--bob)); } }
 .crowd-shout {
   position: absolute; z-index: 2; transform: translate(-50%, -100%);
   background: #fff; color: #111; font-size: 11px; font-weight: 800; line-height: 1.2; padding: 3px 7px; border-radius: 8px;
-  border: 1.5px solid #111; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis;
+  border: 1.5px solid #111; width: max-content; max-width: 130px; text-align: center;
   animation: crowd-shout 3.2s ease-out forwards;
 }
 .crowd-shout::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -4px; border-style: solid; border-color: #111 transparent transparent; border-width: 6px 4px 0; }
 @keyframes crowd-shout { 0% { opacity: 0; transform: translate(-50%, -85%); } 8% { opacity: 1; transform: translate(-50%, -100%); } 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .crowd-stands, .crowd.hype .crowd-stands { animation: none; }
+  .crowd-fans { animation: none; }
   .crowd-shout { animation-name: crowd-shout-still; }
   @keyframes crowd-shout-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 }
@@ -444,6 +456,10 @@ button.danger:hover { background: #3a1f22; }
 .look-picker { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .look-picker fieldset { border: none; margin: 0; padding: 0; width: 100%; }
 .look-picker legend { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.build-slider { display: grid; grid-template-columns: 52px minmax(80px, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
+.build-slider input { width: 100%; accent-color: var(--p0); }
+.build-slider output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.look-picker .division { display: block; font-size: 12px; margin-top: 2px; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--swatch); border: 2px solid var(--border); }
 .swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px var(--p0); }
@@ -452,12 +468,12 @@ button.danger:hover { background: #3a1f22; }
 .face-option img { background: #0f1114; border-radius: 4px; }
 .face-option.selected { border-color: var(--p0); background: #2a2e37; }
 .career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
+.career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
 
 /* Fight night: walkouts, corners between rounds, the winner on the cage */
 .stage { transition: transform 0.45s ease-out; }
-.stage.walkin { animation: walkin var(--dur) ease-in-out var(--delay) both; }
-.stage.walkin .figure .bob { animation: walk-bob 0.2s ease-in-out infinite alternate; }
-@keyframes walkin { from { transform: translate(var(--wx), 0px); } to { transform: translate(0px, 0px); } }
+.stage.walking .figure .bob { animation: walk-bob 0.2s ease-in-out infinite alternate; }
+.turn { transform-box: view-box; transform-origin: 0 0; }
 @keyframes walk-bob { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
 .stage.sitting { transform: translate(0px, 8px); }
 .stool-drop { animation: stool-drop 0.35s ease-out both; }
@@ -469,7 +485,7 @@ button.danger:hover { background: #3a1f22; }
 @keyframes climb { from { transform: translateY(0px); } to { transform: translateY(-24px); } }
 @keyframes cheer { from { transform: translateY(-24px); } to { transform: translateY(-30px); } }
 @media (prefers-reduced-motion: reduce) {
-  .stage.walkin, .stool-drop { animation-duration: 0.01s; }
+  .stool-drop { animation-duration: 0.01s; }
   .stage.climb { animation: climb 0.01s var(--delay) both; }
 }
 

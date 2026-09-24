@@ -12,7 +12,7 @@ import { hostGame, joinGame } from "../net/peerMatch";
 import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
 import { Scorecards, totalsText, verdictText } from "./Scorecards";
-import { CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_DELAY_MS, WALKOUT_MS } from "./fightNight";
+import { CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
 import type { Scene } from "./fightNight";
 import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
 import { isMuted, playBell, playClapper, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
@@ -63,7 +63,7 @@ export function App() {
     if (t) return tutorialMatch(t);
     const vs = params.get("vs");
     const o = vs !== null ? LADDER[Number(vs)] : undefined;
-    return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds) : null;
+    return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds, undefined, undefined, o.build) : null;
   });
   /** The saved career (undefined while IndexedDB is still loading), and which ladder rung the current fight is. */
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
@@ -95,7 +95,7 @@ export function App() {
     if (!career) return;
     const c = LADDER[rung];
     updateCareer(careerStartFight(career, rung, c.label));
-    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look), null, rung);
+    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look, c.build), null, rung);
   }
 
   // Network lobby state
@@ -384,7 +384,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     const key = ++sceneKey.current;
     setScene({ kind: "walkout", key });
     setAnnounce(0);
-    later(RED_WALK_DELAY_MS, () => sceneKey.current === key && setAnnounce(1));
+    later(RED_WALK_AT_MS, () => sceneKey.current === key && setAnnounce(1));
     later(WALKOUT_MS, () => endWalkout(key));
   }
   function endWalkout(key: number) {
@@ -607,11 +607,16 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   }
 
   function closeStats() {
-    // Closing the between-rounds sheet starts the next round.
+    // Closing the between-rounds sheet starts the next round: the corner teams file out, the door shuts, then the bell.
     if (statsSheet?.title && roundBreak) {
-      setRoundBreak(false);
-      clearScene();
-      playBell(1);
+      const key = ++sceneKey.current;
+      setScene({ kind: "roundStart", key });
+      later(ROUND_START_MS, () => {
+        if (sceneKey.current !== key) return;
+        setRoundBreak(false);
+        clearScene();
+        playBell(1);
+      });
     }
     setStatsSheet(null);
   }
@@ -727,9 +732,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
       <div className="main">
         <div className="board-wrap" data-tut="board">
-          <Crowd phase={view.phase} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
+          <Crowd phase={view.phase} turn={state.turn} walkers={scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart"} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
           <Board
-            state={scene?.kind === "corner" ? state : view}
+            state={scene?.kind === "corner" || scene?.kind === "roundStart" ? state : view}
             scene={scene}
             playerId={PLAYER}
             clickable={clickable}
@@ -738,7 +743,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             lockedArc={openerArc}
             plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
-            effects={replay && scene?.kind !== "corner" ? { key: state.turn, events: lastEvents } : null}
+            effects={replay && scene?.kind !== "corner" && scene?.kind !== "roundStart" ? { key: state.turn, events: lastEvents } : null}
           />
           {walkingOut && announce !== null && (
             <div className="walkout-banner">

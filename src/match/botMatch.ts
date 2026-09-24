@@ -5,11 +5,24 @@ import type { Match } from "./types";
 
 /**
  * `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
- * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look.
+ * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botBuild` gives the
+ * bot's (otherwise random) look a height and weight.
  */
-export function botMatch(bot: Bot, label: string, botHealth: number, playerHealth: number, rounds = 3, playerName = "You", playerLook?: FaceLook): Match {
-  const newGame = () =>
-    createGame({ names: [playerName, label], health: [playerHealth, botHealth], config: { rounds }, decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK], looks: [playerLook, undefined] });
+export function botMatch(
+  bot: Bot,
+  label: string,
+  botHealth: number,
+  playerHealth: number,
+  rounds = 3,
+  playerName = "You",
+  playerLook?: FaceLook,
+  botBuild?: { height: number; weight: number },
+): Match {
+  const newGame = () => {
+    const game = createGame({ names: [playerName, label], health: [playerHealth, botHealth], config: { rounds }, decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK], looks: [playerLook, undefined] });
+    if (botBuild) game.fighters[1] = { ...game.fighters[1], look: { ...game.fighters[1].look, ...botBuild } };
+    return game;
+  };
   return {
     label,
     playerId: 0,

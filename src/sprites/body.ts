@@ -26,7 +26,7 @@ export const JOINTS = {
 export const ELBOW = 9;
 
 /** The face grid's rows kept for the head and neck; the torso replaces its shoulders. */
-const HEAD_ROWS = 29;
+export const HEAD_ROWS = 29;
 
 const TORSO: Grid = [
   ...Array<string>(29).fill(""),

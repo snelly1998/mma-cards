@@ -1,16 +1,18 @@
-import { useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { REF_LIMBS } from "../sprites/body";
 import { Figure, FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
 import { coachSprites, refereeSprites } from "./PixelFace";
 import { CORNER_COLORS } from "./FighterFigure";
 import {
-  ARMS_UP, CLIMB_MS, COACH_LOOKS, COACH_TALK, COACH_WALK_MS, RED_WALK_DELAY_MS, SEATED, TO_CAGE_MS, TO_CORNER_MS, WALK_MS,
+  ARMS_UP, BLUE_WALK_AT_MS, CLIMB_MS, COACH_TALK, CORNER_DOOR_OPEN_AT_MS, CUTMAN_SHIRT, CUTMAN_WORK, DOOR_OPEN_AT_MS, DOOR_REACH,
+  DOOR_SWING_MS, RED_WALK_AT_MS, ROUND_START_MS, SEATED, TEAM_GAP_MS, TEAM_IN_AT_MS, TEAM_LOOKS, TEAM_OUT_GAP_MS, TEAM_SIZE,
+  TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS,
 } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { MOUNT_POSE, strikePose } from "./poses";
-import { REFEREE_LOOK, REFEREE_POINT, REFEREE_REST, refereeFacing, refereeShout, refereeSpot } from "./referee";
-import { attackArc, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
+import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
+import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
+import { GUARD_FOR_TARGET, attackArc, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 
 const SIZE = 34;
@@ -116,6 +118,8 @@ interface AttackFx {
   grapple: "shot" | "trip" | "tie" | "sub" | null;
   /** A clean takedown or trip: the victim is lifted (or swept) and dumped on the mat. */
   slam: boolean;
+  /** How the victim stopped it, for their reaction: covered up, countered through a timed guard, or swayed off it. */
+  defense: "block" | "counter" | "slip" | null;
 }
 
 const GRAPPLE_KIND = { takedown: "shot", trip: "trip", clinch: "tie", sub: "sub" } as const;
@@ -132,7 +136,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     const grapple = (GRAPPLE_KIND as Record<string, AttackFx["grapple"]>)[target] ?? null;
     // Grapples don't rock anyone's head back: no hit-shake, and a word instead of a bare number.
     const struck = grapple ? null : opp;
-    const base = { fighter: e.fighter, card, arc: e.arc, delayMs, grapple, slam: false };
+    const base = { fighter: e.fighter, card, arc: e.arc, delayMs, grapple, slam: false, defense: null };
     switch (e.type) {
       case "attackLanded": {
         const dmg = e.damage ? ` -${e.damage}` : "";
@@ -141,17 +145,17 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         break;
       }
       case "attackBlocked":
-        out.push({ ...base, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: struck });
+        out.push({ ...base, at: e.at, label: `BLOCK -${e.damage}`, cls: "block", hitFighter: struck, defense: "block" });
         break;
       case "attackParried":
         if (e.mounted) {
-          out.push({ ...base, at: e.at, label: "BLOCK", cls: "block", hitFighter: null });
+          out.push({ ...base, at: e.at, label: "BLOCK", cls: "block", hitFighter: null, defense: "block" });
           break;
         }
-        out.push({ ...base, at: e.at, label: grapple === "shot" ? "SPRAWL" : "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined });
+        out.push({ ...base, at: e.at, label: grapple === "shot" ? "SPRAWL" : "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, defense: "counter" });
         break;
       case "attackWhiff":
-        out.push({ ...base, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null });
+        out.push({ ...base, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, defense: e.slipped ? "slip" : null });
         break;
       case "attackCancelled":
         // A cancelled attack is never thrown, so there's no arc to flash — just the label.
@@ -160,6 +164,25 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     }
   }
   return out;
+}
+
+/**
+ * The victim's side of a defended attack. A block: the guard snaps up just before impact and they're jolted back
+ * into it. A counter: the timed guard meets it, then they fire back. A slip: they sway out of the way. Lying down
+ * there's no stepping back, so no lunge.
+ */
+function defenseSwings(defended: AttackFx[], lying: boolean, phase: GameState["phase"]): Swing[] {
+  return defended.flatMap((a): Swing[] => {
+    if (a.defense === "slip") return [{ pose: { ...GUARD_POSES.slip, lunge: -9 }, delayMs: a.delayMs - 60, ms: 480 }];
+    const kind = GUARD_FOR_TARGET[(getCard(a.card) as AttackCard).target];
+    if (!kind) return [];
+    const guard = GUARD_POSES[kind];
+    if (a.defense === "block") return [{ pose: { ...guard, lunge: lying ? 0 : -5 }, delayMs: a.delayMs - 80, ms: 600 }];
+    // A sprawl drives the hips down onto the shooter rather than giving ground.
+    const out: Swing[] = [{ pose: { ...guard, lunge: lying ? 0 : kind === "sprawl" ? 4 : -2 }, delayMs: a.delayMs - 80, ms: 440 }];
+    if (a.counterLabel) out.push({ pose: strikePose(phase === "ground" ? "gnp" : phase === "clinch" ? "clinch_punch" : "cross"), delayMs: a.delayMs + 160 });
+    return out;
+  });
 }
 
 /** Corners of the hexagonal cage around a board of `radius`, on the (untilted) floor, clockwise from +x. */
@@ -195,6 +218,149 @@ function FencePost({ at }: { at: { x: number; y: number } }) {
   );
 }
 
+type Pt = { x: number; y: number };
+
+/** How far the door swings open, past square to the fence. */
+const DOOR_OPEN_DEG = 100;
+
+/**
+ * The cage door, in the front-left side of the fence (corners 2 to 3). It's hinged at its front end and swings
+ * outward. Also the walkers' waypoints through it and where the referee stands to open it. All on the floor, untilted.
+ */
+function cageDoor(corners: Pt[]) {
+  const [a, b] = [corners[2], corners[3]];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const along = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const m = Math.hypot(a.x + b.x, a.y + b.y);
+  const out = { x: (a.x + b.x) / m, y: (a.y + b.y) / m };
+  const width = len * 0.4;
+  const hinge = { x: a.x + along.x * len * 0.3, y: a.y + along.y * len * 0.3 };
+  /** `d` along the fence from the hinge toward the far jamb, `o` out of the cage. */
+  const at = (d: number, o: number) => ({ x: hinge.x + along.x * d + out.x * o, y: hinge.y + along.y * d + out.y * o });
+  return {
+    hinge,
+    jamb: at(width, 0),
+    width,
+    angle: Math.atan2(along.y, along.x),
+    outside: at(width / 2, 28),
+    doorway: at(width / 2, 0),
+    inside: at(width / 2, -26),
+    referee: at(-6, -16),
+  };
+}
+
+/** How far along `path` each waypoint is, from 0 to 1, walking it at an even pace. */
+function pathOffsets(path: Pt[]): number[] {
+  const lens = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.y - path[i].y));
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  const offs = [0];
+  lens.forEach((l) => offs.push(offs[offs.length - 1] + l / total));
+  offs[offs.length - 1] = 1;
+  return offs;
+}
+
+const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Walks its children along `path` (floor points) at an even pace, ending at its last point, which is where the parent
+ * has put them. They face the way they're walking, then turn to `facing` on arrival. `through` splits the walk at a
+ * waypoint and shows only the part before or after it, so a walker can be drawn in front of the fence while outside
+ * the cage and behind it once in. They're hidden until they set off, unless `waitShown` (standing at the start in
+ * view). `onPhase` hears when they set off and when they get there.
+ */
+function Walk({ path, delayMs, durMs = WALK_MS, facing, through, waitShown, runKey, onPhase, children }: {
+  path: Pt[];
+  delayMs: number;
+  durMs?: number;
+  facing: 1 | -1;
+  through?: { at: number; show: "before" | "after" };
+  waitShown?: boolean;
+  runKey: number;
+  onPhase?: (phase: "walking" | "done") => void;
+  children: ReactNode;
+}) {
+  const move = useRef<SVGGElement>(null);
+  const turn = useRef<SVGGElement>(null);
+  const [phase, setPhase] = useState<"waiting" | "walking" | "done">("waiting");
+  useLayoutEffect(() => {
+    setPhase("waiting");
+    const offs = pathOffsets(path);
+    const end = path[path.length - 1];
+    const timing = { duration: durMs, delay: delayMs, fill: "both" as const };
+    const last = path.length - 2;
+    const steps = path.map((p, i) => ({
+      transform: `translate(${p.x - end.x}px, ${(p.y - end.y) * TILT}px)`,
+      offset: offs[i],
+      easing: i === 0 ? "ease-in" : i === last ? "ease-out" : "linear",
+    }));
+    const anims = [move.current!.animate(steps, timing)];
+    const turns: Keyframe[] = [];
+    let s = 1;
+    path.slice(1).forEach((p, i) => {
+      const dx = p.x - path[i].x;
+      if (Math.abs(dx) > 2) s = Math.sign(dx) === facing ? 1 : -1;
+      turns.push({ transform: `scaleX(${s})`, offset: offs[i] }, { transform: `scaleX(${s})`, offset: offs[i + 1] });
+    });
+    turns.push({ transform: "scaleX(1)", offset: 1 });
+    anims.push(turn.current!.animate(turns, timing));
+    // Out of sight until they set off (the base style hides them), then shown for their part of the walk.
+    const [a, b] = through ? (through.show === "before" ? [1, 0] : [0, 1]) : [1, 1];
+    const o = through ? offs[through.at] : 0;
+    anims.push(move.current!.animate([{ opacity: a }, { opacity: a, offset: o }, { opacity: b, offset: o }, { opacity: b }], { ...timing, fill: "forwards" }));
+    const to = (p: "walking" | "done") => () => {
+      setPhase(p);
+      onPhase?.(p);
+    };
+    const timers = [window.setTimeout(to("walking"), delayMs), window.setTimeout(to("done"), delayMs + durMs)];
+    return () => {
+      anims.forEach((a) => a.cancel());
+      timers.forEach(clearTimeout);
+    };
+  }, [runKey]);
+  // Once there, the base style matches where the animations left them.
+  const shown = phase === "done" ? through?.show !== "before" : phase === "waiting" && !!waitShown;
+  return (
+    <g ref={move} className={`stage ${phase === "walking" ? "walking" : ""}`} style={{ opacity: shown ? 1 : 0 }}>
+      <g ref={turn} className="turn">{children}</g>
+    </g>
+  );
+}
+
+/** How the door moves through a scene: whether it starts open, and when (ms in) it swings open and swings shut. */
+type DoorMoves = { startOpen?: boolean; openAt?: number; closeAt?: number };
+
+/** The door's swinging half, moving through the scene `runKey` as `moves` says; shut with no scene. */
+function CageDoor({ door, moves, runKey }: { door: ReturnType<typeof cageDoor>; moves: DoorMoves; runKey: number | null }) {
+  const base = runKey !== null && moves.startOpen ? 1 : 0;
+  const [open, setOpen] = useState(base);
+  useEffect(() => {
+    setOpen(base);
+    if (runKey === null) return;
+    const start = performance.now();
+    const swing = (from: number | undefined, now: number) => {
+      if (from === undefined) return 0;
+      const t = Math.min(1, Math.max(0, (now - start - from) / DOOR_SWING_MS));
+      return t * t * (3 - 2 * t);
+    };
+    const until = Math.max(moves.openAt ?? 0, moves.closeAt ?? 0) + DOOR_SWING_MS;
+    let raf = 0;
+    const tick = (now: number) => {
+      setOpen(base + swing(moves.openAt, now) - swing(moves.closeAt, now));
+      if (now - start < until) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [runKey]);
+  const angle = door.angle - (open * DOOR_OPEN_DEG * Math.PI) / 180;
+  const end = { x: door.hinge.x + door.width * Math.cos(angle), y: door.hinge.y + door.width * Math.sin(angle) };
+  return (
+    <g className="fence-front" pointerEvents="none">
+      <FencePanel a={door.hinge} b={end} />
+      <FencePost at={door.hinge} />
+    </g>
+  );
+}
+
 export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects, scene }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
@@ -208,6 +374,87 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const viewBox = `${-cageR - 8} ${top} ${2 * cageR + 16} ${bottom - top}`;
   // Fence sides whose middle is behind the centre are drawn before the fighters; the rest in front of them.
   const sides = corners.map((a, i) => ({ a, b: corners[(i + 1) % 6], back: a.y + corners[(i + 1) % 6].y < 0 }));
+  const door = cageDoor(corners);
+  const motion = !reducedMotion();
+  // Walkouts: the referee opens the door, and each fighter comes out of the tunnel, through it, to their corner.
+  const walkout = scene?.kind === "walkout" && motion ? scene : null;
+  /**
+   * A way into the cage: `from` (the approach), up to the door, through it and on to `to`, with the index of the
+   * doorway in it. Leaving is the same the other way.
+   */
+  type Route = { path: Pt[]; doorway: number };
+  const route = (from: Pt[], to: Pt): Route => ({ path: [...from, door.outside, door.doorway, door.inside, to], doorway: from.length + 1 });
+  /** The tunnel's far end, off in the stands. */
+  const tunnel: Pt[] = [{ x: cageR * TUNNEL.mouth * Math.cos(TUNNEL.angle), y: cageR * TUNNEL.mouth * Math.sin(TUNNEL.angle) }];
+  /** From just outside the cage at a corner, round the outside of the fence the shorter way, to the door. */
+  const aroundFrom = (toward: Pt): Pt[] => {
+    const out = cageR * 1.13;
+    const start = Math.atan2(toward.y, toward.x);
+    let delta = TUNNEL.angle - start;
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta <= -Math.PI) delta += 2 * Math.PI;
+    const via = corners
+      .map((_, i) => (Math.PI / 3) * i)
+      .map((a) => ({ a, d: ((((a - start) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI }))
+      .filter(({ d }) => (delta > 0 ? d > 0.05 && d < delta - 0.05 : d < -0.05 && d > delta + 0.05))
+      .sort((p, q) => Math.abs(p.d) - Math.abs(q.d))
+      .map(({ a }) => ({ x: out * Math.cos(a), y: out * Math.sin(a) }));
+    return [{ x: out * Math.cos(start), y: out * Math.sin(start) }, ...via];
+  };
+  const walkRoute = (f: FighterState): Route => route(tunnel, hexToPixel(f.hex, SIZE));
+  const walkDelay = (f: FighterState) => (f.id === 0 ? BLUE_WALK_AT_MS : RED_WALK_AT_MS);
+  // He shuts it behind the red corner.
+  const redRoute = walkRoute(state.fighters[1]);
+  const redThrough = RED_WALK_AT_MS + WALK_MS * pathOffsets(redRoute.path)[redRoute.doorway];
+  const doorCloseAt = Math.min(redThrough + 400, WALKOUT_MS - DOOR_SWING_MS - 100);
+
+  // Between rounds each corner's team (two coaches and a cutman) comes in through the door, blue and red taking turns,
+  // and files back out when the next round starts; the door stays open in between.
+  const teamIn = scene?.kind === "corner" ? scene : null;
+  const teamOut = scene?.kind === "roundStart" && motion ? scene : null;
+  const team = ([0, 1] as FighterId[]).flatMap((id) => {
+    const f = hexToPixel(startHexes(state.config)[id], SIZE);
+    const d = Math.hypot(f.x, f.y) || 1;
+    const u = { x: -f.x / d, y: -f.y / d };
+    const p = { x: -u.y, y: u.x };
+    // The coaches either side of their fighter; the cutman just past them on the far side from us, so he doesn't
+    // cover them.
+    const back = u.y < 0 ? u : { x: -u.x, y: -u.y };
+    const spots = [
+      { x: f.x + p.x * 46, y: f.y + p.y * 46 },
+      { x: f.x - p.x * 46, y: f.y - p.y * 46 },
+      { x: f.x + back.x * 20, y: f.y + back.y * 20 },
+    ];
+    return spots.map((spot, i) => {
+      const order = i * 2 + id;
+      return {
+        id,
+        i,
+        key: `team-${id}-${i}`,
+        spot,
+        // The coaches come round from their own corner; the cutman, like the fighters, from the tunnel.
+        route: route(i === TEAM_SIZE - 1 ? tunnel : aroundFrom(f), spot),
+        order,
+        facing: (f.x - spot.x >= 0 ? 1 : -1) as 1 | -1,
+        sprites: coachSprites(TEAM_LOOKS[id][i], i === TEAM_SIZE - 1 ? CUTMAN_SHIRT : CORNER_COLORS[id]),
+        inDelay: TEAM_IN_AT_MS + order * TEAM_GAP_MS,
+        outDelay: order * TEAM_OUT_GAP_MS,
+      };
+    });
+  });
+  const lastOut = Math.max(...team.map((t) => t.outDelay + TEAM_WALK_MS * (1 - pathOffsets(t.route.path)[t.route.doorway])));
+  const teamCloseAt = Math.min(lastOut + 250, ROUND_START_MS - DOOR_SWING_MS);
+  /** Who's on the move right now, so they're drawn at the door's depth rather than their spot's. */
+  const [walkPhase, setWalkPhase] = useState<Record<string, "walking" | "done">>({});
+  const doorMoves: DoorMoves | null = walkout
+    ? { openAt: DOOR_OPEN_AT_MS, closeAt: doorCloseAt }
+    : teamIn && motion
+      ? { openAt: CORNER_DOOR_OPEN_AT_MS }
+      : teamOut
+        ? { startOpen: true, closeAt: teamCloseAt }
+        : null;
+  /** The referee minds the door for the walkouts and the corners. */
+  const refAtDoor = doorMoves !== null;
 
   // Arc preview: the anchor actually chosen, otherwise the hovered clickable anchor.
   let arc: Hex[] = [];
@@ -230,8 +477,6 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const moveStyle = (x: number, y: number, ms = MOVE_MS) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${ms}ms ease-in-out` });
   // The winner goes up on the side of the cage nearest them.
   const climbAt = scene?.kind === "celebrate" ? { x: Math.sign(screen(state.fighters[scene.winner].hex).x || 1) * cageR * 0.94, y: 0 } : null;
-  /** Where a cornerman stands: beside his fighter's corner, on the outside. */
-  const coachSide = (id: FighterId) => (id === 0 ? -1 : 1);
   /** Which way a fighter faces, from where the two of them stand. */
   const facingOf = (f: FighterState): 1 | -1 => {
     const dx = hexToPixel(state.fighters[opponentOf(f.id)].hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
@@ -260,7 +505,9 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     // Top in guard: kneeling, leaning over them. Mount: sat up straight.
     const lean = f.downed || (finished && state.phase === "standing") ? -84 : lying ? 84 : onTop ? (state.mount ? 0 : 36) : state.phase === "clinch" ? 12 : 0;
     const seated = scene?.kind === "corner" && scene.seated;
-    const pose = seated ? SEATED : winner ? ARMS_UP : onTop && state.mount ? MOUNT_POSE : undefined;
+    // A held guard shows as a stance over whatever they're otherwise doing (kneeling, mounted, flat on their back).
+    const basePose = seated ? SEATED : winner ? ARMS_UP : onTop && state.mount ? MOUNT_POSE : undefined;
+    const pose = f.guard && !scene ? { ...(basePose ?? GUARD), ...GUARD_POSES[f.guard] } : basePose;
     const moveMs = scene?.kind === "corner" ? TO_CORNER_MS : winner ? TO_CAGE_MS : MOVE_MS;
     const moveDelay = onTop && slamFx ? slamFx.delayMs + 280 : 0;
     // Kneeling or sat astride sits lower than standing.
@@ -276,15 +523,12 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         : mine.some((a) => a.grapple === "shot" || a.grapple === "trip")
           ? { className: "grapple shooting", delay: mine.find((a) => a.grapple === "shot" || a.grapple === "trip")!.delayMs - 40 }
           : null;
-    // Walkouts come in from outside the cage on their own side: blue from the left, red from the right.
-    const walkFrom = (f.id === 0 ? -1 : 1) * (cageR + 40) - x;
     const stage =
-      scene?.kind === "walkout"
-        ? { className: "walkin", style: { "--wx": `${walkFrom}px`, "--dur": `${WALK_MS}ms`, "--delay": `${f.id === 0 ? 0 : RED_WALK_DELAY_MS}ms` } }
-        : winner
+      winner
           ? { className: "climb", style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
           : { className: seated ? "sitting" : "", style: lower ? { transform: `translate(0px, ${lower}px)` } : {} };
     const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
+    swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
     const grappleStyle = grappleAnim && {
       "--unlean": unlean,
       "--shoot": `${-facing * lean + facing * 38}deg`,
@@ -299,13 +543,20 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const headY = lying ? (f.guard ? 26 : 14) : onTop ? -FIGURE_HEIGHT + lower + (state.mount ? 2 : 16) : -FIGURE_HEIGHT - 6;
     return (
       <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={{ ...moveStyle(x, y, moveMs), transitionDelay: `${moveDelay}ms` }}>
-        <g key={`stage-${scene?.key ?? "none"}`} className={`stage ${stage.className}`} style={stage.style as CSSProperties}>
-          <g key={`grapple-${effects?.key ?? 0}`} className={grappleAnim?.className} style={grappleStyle as CSSProperties | undefined}>
-            <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
-              <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} />
+        {walkout ? (
+          // Inside the cage: shown from the doorway on (outsideNode draws the way up to it).
+          <Walk key={`walk-${walkout.key}`} path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facing} through={{ at: walkRoute(f).doorway, show: "after" }} runKey={walkout.key}>
+            <FighterFigure fighter={f} config={state.config} facing={facing} lean={0} swings={[]} animKey={0} />
+          </Walk>
+        ) : (
+          <g key={`stage-${scene?.key ?? "none"}`} className={`stage ${stage.className}`} style={stage.style as CSSProperties}>
+            <g key={`grapple-${effects?.key ?? 0}`} className={grappleAnim?.className} style={grappleStyle as CSSProperties | undefined}>
+              <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
+                <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} />
+              </g>
             </g>
           </g>
-        </g>
+        )}
         {(state.phase !== "standing" || f.downed) && (
           <text x={0} y={headY} className="guard-label">
             {f.downed
@@ -324,55 +575,115 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     );
   };
 
+  /** A walking-out fighter on their way up to the door, drawn in front of the fence; `Walk` hides them once through. */
+  const outsideNode = (f: FighterState) => {
+    const { x, y } = screen(f.hex);
+    return (
+      <g key={`outside-${f.id}`} className={`fighter f${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)` }}>
+        <Walk path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facingOf(f)} through={{ at: walkRoute(f).doorway, show: "before" }} runKey={walkout!.key}>
+          <FighterFigure fighter={f} config={state.config} facing={facingOf(f)} lean={0} swings={[]} animKey={0} />
+        </Walk>
+      </g>
+    );
+  };
+
   // The referee walks over once the fighters have moved, and shouts at them after the replay.
   const refPrev = useRef<Hex | null>(null);
   const fighterSpots = state.fighters.map((f) => hexKey(f.hex)).join("|");
   const refHex = useMemo(() => (refPrev.current = refereeSpot(board, state, SIZE, refPrev.current)), [fighterSpots, radius]);
-  const refShout = useMemo(() => refereeShout(state, effects?.events ?? null), [effects?.key, state.turn, state.winner]);
+  // A new referee for each fight: rolled on the first board, and again whenever the turn count goes back (a new game).
+  const refPick = useRef<{ referee: Referee; turn: number } | null>(null);
+  if (!refPick.current || state.turn < refPick.current.turn) refPick.current = { referee: randomReferee(), turn: state.turn };
+  else refPick.current.turn = state.turn;
+  const referee = refPick.current.referee;
+  const refShout = useMemo(() => refereeShout(state, effects?.events ?? null, referee), [effects?.key, state.turn, state.winner, referee]);
   // Quiet while the fighters walk out and while they're in their corners.
-  const shout = scene?.kind === "walkout" || scene?.kind === "corner" ? null : refShout;
+  const shout = scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart" ? null : refShout;
   const shoutDelay = effects ? Math.max(MOVE_MS + fx.length * ATTACK_GAP_MS + 150, REF_WALK_MS + MOVE_MS) : 400;
-  const refAt = screen(refHex);
-  const refMove = { transform: `translate(${refAt.x}px, ${refAt.y}px)`, transition: `transform ${REF_WALK_MS}ms ease-in-out ${MOVE_MS - 100}ms` };
+  // At the door for walkouts (from the start) and corners (walking over as the round ends), and off to his spot once
+  // it's shut.
+  const refAt = refAtDoor ? { x: door.referee.x, y: door.referee.y * TILT } : screen(refHex);
+  const refWalk = teamIn ? `transform ${CORNER_DOOR_OPEN_AT_MS - 100}ms ease-in-out` : refAtDoor ? "none" : `transform ${REF_WALK_MS}ms ease-in-out ${MOVE_MS - 100}ms`;
+  const refMove = { transform: `translate(${refAt.x}px, ${refAt.y}px)`, transition: refWalk };
+  const doorSwings: Swing[] = walkout
+    ? [{ pose: DOOR_REACH, delayMs: DOOR_OPEN_AT_MS - 150 }, { pose: DOOR_REACH, delayMs: doorCloseAt - 150 }]
+    : teamIn
+      ? [{ pose: DOOR_REACH, delayMs: CORNER_DOOR_OPEN_AT_MS - 150 }]
+      : teamOut
+        ? [{ pose: DOOR_REACH, delayMs: teamCloseAt - 150 }]
+        : [];
   // See-through while he's standing on a hex you might want to click.
   const refFaded = [...clickable, ...shownArc, ...plannedMoves].some((h) => hexEquals(h, refHex));
   const refNode = (
     <g key="ref" className={`referee ${refFaded ? "faded" : ""}`} pointerEvents="none" style={refMove}>
       <Figure
-        sprites={refereeSprites(REFEREE_LOOK)}
+        sprites={refereeSprites(referee.look)}
         limbs={REF_LIMBS}
         rest={REFEREE_REST}
-        facing={refereeFacing(state, refHex, SIZE)}
+        facing={refAtDoor ? -1 : refereeFacing(state, refHex, SIZE)}
         lean={0}
-        swings={shout ? [{ pose: REFEREE_POINT, delayMs: shoutDelay }] : []}
-        animKey={effects?.key ?? -1}
+        swings={refAtDoor ? doorSwings : shout ? [{ pose: REFEREE_POINT, delayMs: shoutDelay }] : []}
+        animKey={refAtDoor ? -2 - scene!.key : effects?.key ?? -1}
       />
     </g>
   );
-  // Between rounds: a cornerman walks in beside each corner with a stool, and talks while his fighter sits.
-  const cornerNodes =
-    scene?.kind === "corner"
-      ? startHexes(state.config).flatMap((h, id) => {
-          const c = screen(h);
-          const side = coachSide(id as FighterId);
-          // A step out to the side and just behind, so he doesn't cover his fighter.
-          const at = { x: c.x + side * 36, y: c.y - 4 };
-          const coach = (
-            <g key={`coach-${id}`} pointerEvents="none" style={{ transform: `translate(${at.x}px, ${at.y}px)` }}>
-              <g className="stage walkin" style={{ "--wx": `${side * (cageR + 40) - at.x}px`, "--dur": `${COACH_WALK_MS}ms`, "--delay": `${TO_CORNER_MS}ms` } as CSSProperties}>
-                <Figure
-                  sprites={coachSprites(COACH_LOOKS[id], CORNER_COLORS[id])}
-                  limbs={REF_LIMBS}
-                  rest={REFEREE_REST}
-                  facing={side > 0 ? -1 : 1}
-                  lean={0}
-                  swings={scene.seated ? [{ pose: COACH_TALK, delayMs: 200 }, { pose: COACH_TALK, delayMs: 900 }] : []}
-                  animKey={scene.seated ? 1 : 0}
-                />
-              </g>
+  // Between rounds: the teams walk in, the stools go down and the fighters sit, the coaches talk and the cutman works.
+  // Each walker is drawn twice: inside the cage (depth-sorted with everyone else) and outside it (in front of the fence).
+  const teamScene = teamIn ?? teamOut;
+  const teamFigure = (t: (typeof team)[number]) => {
+    const talk = teamIn?.seated
+      ? t.i === 0
+        ? [{ pose: COACH_TALK, delayMs: 200 }, { pose: COACH_TALK, delayMs: 900 }]
+        : t.i === TEAM_SIZE - 1
+          ? [{ pose: CUTMAN_WORK, delayMs: 300 }, { pose: CUTMAN_WORK, delayMs: 1200 }]
+          : [{ pose: COACH_TALK, delayMs: 650 }]
+      : [];
+    return <Figure sprites={t.sprites} limbs={REF_LIMBS} rest={REFEREE_REST} facing={t.facing} lean={0} swings={talk} animKey={teamIn?.seated ? 1 : 0} />;
+  };
+  const teamWalker = (t: (typeof team)[number], side: "inside" | "outside") => {
+    const path = teamIn ? t.route.path : [...t.route.path].reverse();
+    const doorway = teamIn ? t.route.doorway : path.length - 1 - t.route.doorway;
+    const end = path[path.length - 1];
+    const walkKey = `${teamScene!.key}-${t.key}`;
+    // Coming in, the outside part comes first; going out, the inside part does.
+    const show = (side === "outside") === !!teamIn ? "before" : "after";
+    return (
+      <g key={`${t.key}-${side}`} pointerEvents="none" style={{ transform: `translate(${end.x}px, ${end.y * TILT}px)` }}>
+        <Walk
+          key={walkKey}
+          path={path}
+          delayMs={teamIn ? t.inDelay : t.outDelay}
+          durMs={TEAM_WALK_MS}
+          facing={t.facing}
+          through={{ at: doorway, show }}
+          waitShown={!teamIn && side === "inside"}
+          runKey={teamScene!.key}
+          onPhase={side === "inside" ? (ph) => setWalkPhase((w) => ({ ...w, [walkKey]: ph })) : undefined}
+        >
+          {teamFigure(t)}
+        </Walk>
+      </g>
+    );
+  };
+  const teamNodes = teamScene
+    ? team.map((t) => {
+        if (!motion) {
+          const node = (
+            <g key={`${t.key}-inside`} pointerEvents="none" style={{ transform: `translate(${t.spot.x}px, ${t.spot.y * TILT}px)` }}>
+              {teamFigure(t)}
             </g>
           );
-          const stool = scene.seated && (
+          return { y: t.spot.y, node };
+        }
+        const walking = walkPhase[`${teamScene.key}-${t.key}`] === "walking";
+        return { y: walking ? door.inside.y : t.spot.y, node: teamWalker(t, "inside") };
+      })
+    : [];
+  const stoolNodes =
+    teamIn?.seated
+      ? startHexes(state.config).map((h, id) => {
+          const c = screen(h);
+          const node = (
             <g key={`stool-${id}`} className="stool" pointerEvents="none" style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
               <g className="stool-drop">
                 <rect className="stool-leg back" x={-1.5} y={-11} width={3} height={9} />
@@ -382,10 +693,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               </g>
             </g>
           );
-          return [
-            { y: hexToPixel(h, SIZE).y - 0.5, node: stool },
-            { y: hexToPixel(h, SIZE).y - 4 / TILT, node: coach },
-          ];
+          return { y: hexToPixel(h, SIZE).y - 0.5, node };
         })
       : [];
 
@@ -498,19 +806,35 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       {[
         ...state.fighters.map((f) => ({
           // On the ground the top fighter is drawn over the one underneath.
-          y: groundTop && groundSpot ? hexToPixel(state.fighters[opponentOf(groundTop.id)].hex, SIZE).y + (f.id === groundTop.id ? 0.5 : 0) : hexToPixel(f.hex, SIZE).y,
+          // Walking out, both come in the same door, blue ahead of red, and pass behind the referee there.
+          y: walkout ? door.inside.y - 1 + f.id : groundTop && groundSpot ? hexToPixel(state.fighters[opponentOf(groundTop.id)].hex, SIZE).y + (f.id === groundTop.id ? 0.5 : 0) : hexToPixel(f.hex, SIZE).y,
           node: fighterNode(f),
         })),
-        { y: hexToPixel(refHex, SIZE).y, node: refNode },
-        ...cornerNodes,
+        { y: refAtDoor ? door.referee.y : hexToPixel(refHex, SIZE).y, node: refNode },
+        ...teamNodes,
+        ...stoolNodes,
       ]
         .sort((a, b) => a.y - b.y)
         .map((a) => a.node)}
       {/* The near side of the cage, see-through, in front of everything on the mat */}
       <g className="fence-front" pointerEvents="none">
-        {sides.filter((s) => !s.back).map((s, i) => <FencePanel key={`front-${i}`} a={s.a} b={s.b} />)}
+        {sides.map((s, i) =>
+          s.back ? null : i === 2 ? (
+            // The door's side: fence either side of the doorway; the door itself goes on top, after anyone outside.
+            <g key="front-door">
+              <FencePanel a={s.a} b={door.hinge} />
+              <FencePanel a={door.jamb} b={s.b} />
+              <FencePost at={door.jamb} />
+            </g>
+          ) : (
+            <FencePanel key={`front-${i}`} a={s.a} b={s.b} />
+          ),
+        )}
         {corners.filter((c) => c.y >= -1).map((c, i) => <FencePost key={`fpost-${i}`} at={c} />)}
       </g>
+      {walkout && state.fighters.map(outsideNode)}
+      {teamScene && motion && team.map((t) => teamWalker(t, "outside"))}
+      <CageDoor door={door} moves={doorMoves ?? {}} runKey={doorMoves ? scene!.key : null} />
       {/* Replay labels float over the fighters' heads */}
       {fx.length > 0 && (
         <g key={`fxt-${effects!.key}`} className="fx" pointerEvents="none">

@@ -26,7 +26,7 @@ function gridDataUrl(key: string, make: () => (string | null)[][]): string {
   return url;
 }
 
-const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}`;
+const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}`;
 
 function headDamage(f: FighterState, config: GameConfig): FaceDamage {
   return faceDamage(f.areas.head, config.areaHealth, f.broken.head);

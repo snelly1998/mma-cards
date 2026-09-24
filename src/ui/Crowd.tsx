@@ -1,12 +1,13 @@
-// The fans: dimmed stands behind the cage, always shifting a little and going wild on a knockdown or a finish, and
-// every few turns a shout from somewhere in the stands (a reaction to the turn if there was one, idle chatter if not).
+// The crowd around the cage (painted by arena.ts): fans always shifting a little, bouncing harder the more excited
+// they are — a knockdown or a finish sends them wild, and they calm down one step per round until the next one.
+// Every few turns a fan shouts in a bubble over their head, and the commentary desk at the front right chips in.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { composeFace, randomLook } from "../sprites/face";
-import { nextRandom } from "../engine/rng";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { getCard } from "../engine";
 import type { AttackCard, GameEvent, Phase } from "../engine";
 import { ATTACK_GAP_MS, MOVE_MS } from "./Board";
+import { LAYERS, paintArena, type Fan, type Seat } from "./arena";
+import { setCrowdExcitement } from "./sound";
 
 const IDLE: Record<Phase, string[]> = {
   standing: [
@@ -34,57 +35,37 @@ const REACT = {
   decision: ["Robbery!", "Boooo!", "Judges are blind!", "Easy decision!"],
 } as const;
 
-const STAND_COLS = 10;
-const STAND_ROWS = 4;
-const CELL = 22;
-/** The fans are split across this many layers, each bobbing on its own rhythm, so they move as individuals. */
-const LAYERS = 4;
-const SHIRTS = ["#a33", "#335", "#2a5", "#aa3", "#666", "#fff", "#248", "#824", "#222", "#c63"];
+/** The desk, left to right: play-by-play, the big fella, and the blonde analyst. Anything goes, whatever's happening. */
+const CALLS: Record<"hurt" | "big" | "any", [number, string][]> = {
+  hurt: [
+    [0, "HE'S HURT!"], [0, "HE'S HURT! HE'S HURT!"], [1, "Oh he felt THAT one"], [2, "That's a fight-changer!"],
+    [0, "He's in trouble!"], [1, "You can't teach that power"], [2, "His legs are gone!"],
+  ],
+  big: [[0, "IT'S ALL OVER!"], [1, "OH MY GOD!"], [2, "What a moment!"], [0, "WOW WOW WOW!"], [1, "Somebody check on him!"]],
+  any: [
+    [1, "He's got that submission locked on!"], [1, "He's got that submission locked on"], [0, "HE'S HURT!"],
+    [2, "Great technique there"], [0, "What a war!"], [1, "You can't teach that"], [2, "His corner's loving this"],
+    [0, "That's the fight right there"], [1, "He's making it look easy"], [2, "He needs to pick up the pace"],
+    [1, "That's a 10-8 round"], [0, "Fighters are fighting!"], [2, "Beautiful footwork"], [1, "He's got a chin made of granite"],
+    [0, "Unbelievable!"], [1, "Look at the pressure"],
+  ],
+};
 
-/** Tiles of the stands (one per layer): staggered rows of fans (face on a shirt), repeated across the background. */
-function standsTiles(): string[] {
-  const canvases = Array.from({ length: LAYERS }, () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = STAND_COLS * CELL;
-    canvas.height = STAND_ROWS * CELL;
-    return canvas.getContext("2d")!;
-  });
-  let seed = 7331;
-  const rand = () => {
-    const r = nextRandom(seed);
-    seed = r.state;
-    return r.value;
-  };
-  for (let row = 0; row < STAND_ROWS; row++) {
-    for (let col = -1; col <= STAND_COLS; col++) {
-      const ctx = canvases[Math.floor(rand() * LAYERS)];
-      const x = col * CELL + (row % 2 ? CELL / 2 : 0) + Math.floor(rand() * 4) - 2;
-      const y = row * CELL - 6 + Math.floor(rand() * 3);
-      ctx.fillStyle = SHIRTS[Math.floor(rand() * SHIRTS.length)];
-      ctx.fillRect(x + 3, y + 22, 16, 10);
-      const face = composeFace(randomLook(Math.floor(rand() * 2 ** 31)).look);
-      // Faces drawn at 2/3 size: sample every 1.5 source pixels.
-      for (let py = 0; py < 22; py++) {
-        for (let px = 0; px < 22; px++) {
-          const c = face[Math.floor(py * 1.5)]?.[Math.floor(px * 1.5)];
-          if (!c) continue;
-          ctx.fillStyle = c;
-          ctx.fillRect(x + px, y + py, 1, 1);
-        }
-      }
-    }
-  }
-  return canvases.map((ctx) => ctx.canvas.toDataURL());
-}
+/** How wild the stands are: 0 settled … 3 on their feet. */
+const MAX_HYPE = 3;
+/** Widest a shout bubble gets before it wraps (keep in step with .crowd-shout's max-width). */
+const SHOUT_MAX_W = 130;
 
-let tileUrls: string[] | null = null;
-
-interface Bubble {
+interface Shout {
   id: number;
   text: string;
-  /** Position inside the board area, in px from its top-left: the fan the bubble points down at. */
-  x: number;
-  y: number;
+  fan: Fan;
+}
+
+interface Call {
+  id: number;
+  text: string;
+  seat: Seat;
 }
 
 const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
@@ -135,97 +116,224 @@ function reactions(events: GameEvent[]): { at: number; kind: keyof typeof REACT;
 
 interface Props {
   phase: Phase;
+  /** The fight's turn: back at 0 means a new fight, so the crowd settles. */
+  turn: number;
+  /**
+   * People are walking in or out (fighters, corner teams): the front stands drop behind the board so the walkers are
+   * drawn over the crowd rather than under it.
+   */
+  walkers?: boolean;
   /** The turn being replayed on the board (same as the board's `effects`). */
   replay: { key: number; events: GameEvent[] } | null;
   /** No shouts while the fight is paused (tutorial reading, stats, rules) or over. */
   quiet?: boolean;
 }
 
+/** Big moments: always get a shout and a call, and the stands go wild. */
+const BIG: (keyof typeof REACT)[] = ["knockdown", "ko", "sub", "decision"];
+
 /** Each layer's own bob: a slightly different speed, started a quarter-cycle apart so the layers never move together. */
 function bobTiming(k: number) {
   const dur = 1.1 + k * 0.23;
-  return { animationDuration: `${dur}s`, animationDelay: `${-((k * 0.25 + 0.1) % 1) * 2 * dur}s` };
+  return { "--d": `${dur}s`, animationDelay: `${-((k * 0.25 + 0.1) % 1) * 2 * dur}s` } as CSSProperties;
 }
 
-/** Big moments: always get a shout, and the stands go wild. */
-const BIG: (keyof typeof REACT)[] = ["knockdown", "ko", "sub", "decision"];
+type Rect = { left: number; top: number; right: number; bottom: number };
+const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-export function Crowd({ phase, replay, quiet }: Props) {
-  const layer = useRef<HTMLDivElement>(null);
-  const [bubble, setBubble] = useState<Bubble | null>(null);
-  const [hype, setHype] = useState(false);
+export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLCanvasElement>(null);
+  const fixturesRef = useRef<HTMLCanvasElement>(null);
+  const backLayers = useRef<(HTMLCanvasElement | null)[]>([]);
+  const frontLayers = useRef<(HTMLCanvasElement | null)[]>([]);
+  const backBobs = useRef<(HTMLDivElement | null)[]>([]);
+  const frontBobs = useRef<(HTMLDivElement | null)[]>([]);
+  const shoutBob = useRef<HTMLDivElement>(null);
+  const callBob = useRef<HTMLDivElement>(null);
+  const fans = useRef<Fan[]>([]);
+  const desk = useRef<Seat[]>([]);
+  const [shout, setShout] = useState<Shout | null>(null);
+  const [call, setCall] = useState<Call | null>(null);
+  const [hype, setHype] = useState(0);
   const nextId = useRef(0);
   const timers = useRef<number[]>([]);
-  const tiles = useMemo(() => (tileUrls ??= standsTiles()), []);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  /** Turns until the next ordinary shout. */
-  const countdown = useRef(2 + Math.floor(Math.random() * 3));
+  /** Turns until the next ordinary shout, and the next ordinary call from the desk. */
+  const shoutIn = useRef(2 + Math.floor(Math.random() * 3));
+  const callIn = useRef(1 + Math.floor(Math.random() * 3));
 
-  /** Somewhere in the stands that the cage (and any button) isn't covering. */
-  const freeSpot = (): { x: number; y: number } | null => {
-    const el = layer.current;
-    const wrap = el?.getBoundingClientRect();
+  // The crowd's noise follows its mood.
+  useEffect(() => setCrowdExcitement(hype), [hype]);
+  // A new fight: everyone sits back down.
+  useEffect(() => {
+    if (turn === 0) setHype(0);
+  }, [turn]);
+
+  // Build the arena to fit the board area, and again whenever it's resized.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let pending = 0;
+    const build = () => {
+      const mat = el.parentElement?.querySelector("svg.board .mat")?.getBoundingClientRect();
+      const back = backRef.current;
+      const bl = backLayers.current.filter((c): c is HTMLCanvasElement => !!c);
+      const fl = frontLayers.current.filter((c): c is HTMLCanvasElement => !!c);
+      const fixtures = fixturesRef.current;
+      if (!mat || !back || !fixtures || bl.length !== LAYERS || fl.length !== LAYERS) return;
+      const wrap = el.getBoundingClientRect();
+      const w = Math.round(wrap.width);
+      const h = Math.round(wrap.height);
+      if (!w || !h || !mat.width) return;
+      const r = mat.width / 2;
+      // The mat is a hexagon with corners left and right: its height is 2·r·sin 60° after the floor's squash.
+      const geometry = { cx: mat.left + r - wrap.left, cy: mat.top + mat.height / 2 - wrap.top, r, tilt: mat.height / (2 * r * Math.sin(Math.PI / 3)) };
+      const painted = paintArena(back, bl, fixtures, fl, w, h, geometry);
+      fans.current = painted.fans;
+      desk.current = painted.desk;
+    };
+    build();
+    const ro = new ResizeObserver(() => {
+      clearTimeout(pending);
+      pending = window.setTimeout(build, 120);
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      clearTimeout(pending);
+    };
+  }, []);
+
+  /**
+   * What a bubble mustn't cover, in arena coordinates: the mat, the fighters, the referee and his shout, the desk's
+   * bubble, and any button over the board. (The fence mesh is fine — a shout reads well against the chain-link.)
+   */
+  const keepClear = (): Rect[] => {
+    const el = root.current;
     const svg = el?.parentElement?.querySelector("svg.board");
-    if (!el || !wrap || !svg) return null;
-    // The cage: the mat plus the fence panels standing on it.
-    const parts = Array.from(svg.querySelectorAll(".mat, .fence-mesh")).map((p) => p.getBoundingClientRect());
-    if (!parts.length) return null;
-    const l = Math.min(...parts.map((r) => r.left));
-    const r = Math.max(...parts.map((q) => q.right));
-    const t = Math.min(...parts.map((q) => q.top));
-    const b = Math.max(...parts.map((q) => q.bottom));
-    const cx = (l + r) / 2;
-    const cy = (t + b) / 2;
-    for (let tries = 0; tries < 40; tries++) {
-      // Leave room for the bubble above the spot and inside the board area.
-      const x = wrap.left + 70 + Math.random() * Math.max(0, wrap.width - 140);
-      const y = wrap.top + 40 + Math.random() * Math.max(0, wrap.height - 50);
-      if (((x - cx) / ((r - l) / 2)) ** 2 + ((y - cy) / ((b - t) / 2)) ** 2 < 1.05) continue;
-      if (document.elementFromPoint(x, y)?.closest("button, .result, .spotlight-bubble")) continue;
-      return { x: x - wrap.left, y: y - wrap.top };
-    }
-    return null;
+    if (!el || !svg) return [];
+    const wrap = el.getBoundingClientRect();
+    const over = Array.from(document.querySelectorAll("button")).filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && overlaps(r, wrap);
+    });
+    return [...Array.from(svg.querySelectorAll(".mat, .fighter, .referee, .ref-shout")), ...Array.from(el.querySelectorAll(".desk-call")), ...over].map((p) => {
+      const r = p.getBoundingClientRect();
+      return { left: r.left - wrap.left - 6, top: r.top - wrap.top - 6, right: r.right - wrap.left + 6, bottom: r.bottom - wrap.top + 6 };
+    });
+  };
+
+  /** A fan whose bubble fits in view without covering anything that matters. */
+  const pickFan = (text: string): Fan | null => {
+    const el = root.current;
+    if (!el) return null;
+    const avoid = keepClear();
+    const wrap = el.getBoundingClientRect();
+    // Long shouts wrap (see .crowd-shout's max-width), trading width for a second line.
+    const oneLine = text.length * 6.6 + 18;
+    const lines = Math.ceil(oneLine / SHOUT_MAX_W);
+    const bw = Math.min(oneLine, SHOUT_MAX_W);
+    const bh = 10 + lines * 14;
+    const ok = fans.current.filter((f) => {
+      const box = { left: f.x - bw / 2, right: f.x + bw / 2, top: f.top - bh - 4, bottom: f.top + 4 };
+      if (box.left < 4 || box.right > wrap.width - 4 || box.top < 4) return false;
+      return !avoid.some((a) => overlaps(box, a));
+    });
+    if (!ok.length) return null;
+    // Bigger (nearer) fans are easier to see: favour them.
+    const weights = ok.map((f) => f.size * f.size);
+    let x = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < ok.length; i++) if ((x -= weights[i]) <= 0) return ok[i];
+    return ok[ok.length - 1];
   };
 
   const say = (text: string) => {
-    const spot = freeSpot();
-    if (!spot) return;
+    const fan = pickFan(text);
+    if (!fan) return;
     const id = nextId.current++;
-    setBubble({ id, text, ...spot });
-    later(3200, () => setBubble((q) => (q?.id === id ? null : q)));
+    setShout({ id, text, fan });
+    later(3200, () => setShout((q) => (q?.id === id ? null : q)));
   };
+
+  const comment = (pool: [number, string][]) => {
+    const [who, text] = pick(pool);
+    const seat = desk.current[who];
+    if (!seat) return;
+    const id = nextId.current++;
+    setCall({ id, text, seat });
+    later(3000, () => setCall((q) => (q?.id === id ? null : q)));
+  };
+
+  // A bubble appears after its speaker's layer started bobbing: put it on the same clock so they move as one.
+  const syncBob = (bubble: HTMLDivElement | null, who: { front: boolean; layer: number } | undefined) => {
+    const layer = who && (who.front ? frontBobs : backBobs).current[who.layer]?.getAnimations()[0];
+    const mine = bubble?.getAnimations()[0];
+    if (layer && mine) mine.currentTime = layer.currentTime;
+  };
+  useLayoutEffect(() => syncBob(shoutBob.current, shout?.fan), [shout?.id, hype]);
+  useLayoutEffect(() => syncBob(callBob.current, call?.seat), [call?.id, hype]);
 
   const quietRef = useRef(quiet);
   quietRef.current = quiet;
 
-  // After each turn: a big moment always gets a shout and sets the stands off; otherwise one shout every few turns.
+  // After each turn: big moments set the stands off (and the bell calms them a notch); a big moment always gets a
+  // shout and a call, otherwise a fan shouts every few turns and the desk chimes in every couple.
   useEffect(() => {
     if (!replay) return;
     const rs = reactions(replay.events);
     const big = rs.find((r) => BIG.includes(r.kind));
-    if (big) {
-      later(big.at, () => setHype(true));
-      later(big.at + 3000, () => setHype(false));
+    const hurt = rs.find((r) => r.kind === "crit");
+    const bell = rs.find((r) => r.kind === "bell");
+    if (big) later(big.at, () => setHype(MAX_HYPE));
+    if (bell && !big) later(bell.at, () => setHype((h) => Math.max(0, h - 1)));
+
+    if (big || --shoutIn.current <= 0) {
+      shoutIn.current = 2 + Math.floor(Math.random() * 3);
+      const r = big ?? rs[Math.floor(Math.random() * rs.length)];
+      later(r?.at ?? MOVE_MS + 400, () => {
+        if (quietRef.current && !big) return;
+        say(pick(r ? REACT[r.kind] : IDLE[phase]));
+      });
     }
-    if (!big && --countdown.current > 0) return;
-    countdown.current = 2 + Math.floor(Math.random() * 3);
-    const r = big ?? rs[Math.floor(Math.random() * rs.length)];
-    const at = r?.at ?? MOVE_MS + 400;
-    later(at, () => {
-      if (quietRef.current && !big) return;
-      say(pick(r ? REACT[r.kind] : IDLE[phase]));
-    });
+    if (big || hurt || --callIn.current <= 0) {
+      callIn.current = 1 + Math.floor(Math.random() * 3);
+      const at = (big ?? hurt ?? rs[0])?.at ?? MOVE_MS + 400;
+      later(at + 700, () => {
+        if (quietRef.current && !big) return;
+        comment(CALLS[big ? "big" : hurt ? "hurt" : "any"]);
+      });
+    }
   }, [replay?.key]);
 
+  const bobLayers = (list: typeof backLayers, bobs: typeof backBobs, cls: string) =>
+    Array.from({ length: LAYERS }, (_, k) => (
+      <div key={`${cls}${k}`} ref={(d) => { bobs.current[k] = d; }} className={`crowd-fans ${cls}`} style={bobTiming(k)}>
+        <canvas ref={(c) => { list.current[k] = c; }} className="crowd-layer" />
+      </div>
+    ));
+
   return (
-    <div ref={layer} className={`crowd ${hype ? "hype" : ""}`} aria-hidden="true">
-      {tiles.map((url, k) => (
-        <div key={k} className="crowd-stands" style={{ backgroundImage: `url(${url})`, ...bobTiming(k) }} />
-      ))}
-      {bubble && (
-        <div key={bubble.id} className="crowd-shout" style={{ left: bubble.x, top: bubble.y }}>
-          {bubble.text}
+    <div ref={root} className={`crowd ${walkers ? "walkers" : ""}`} data-hype={hype} aria-hidden="true">
+      <canvas ref={backRef} className="crowd-layer" />
+      {bobLayers(backLayers, backBobs, "behind")}
+      {/* The tables: fixed in place while the crowd bobs around them. */}
+      <canvas ref={fixturesRef} className="crowd-layer" />
+      {bobLayers(frontLayers, frontBobs, "in-front")}
+      {/* Above every row, but bobbing in step with the fan who's shouting. */}
+      {shout && (
+        <div ref={shoutBob} className={`crowd-fans crowd-talk`} style={bobTiming(shout.fan.layer)}>
+          <div key={shout.id} className="crowd-shout" style={{ left: shout.fan.x, top: shout.fan.top - 4 }}>
+            {shout.text}
+          </div>
+        </div>
+      )}
+      {call && (
+        <div ref={callBob} className="crowd-fans crowd-talk" style={bobTiming(call.seat.layer)}>
+          <div key={call.id} className="crowd-shout desk-call" style={{ left: call.seat.x, top: call.seat.top - 4 }}>
+            {call.text}
+          </div>
         </div>
       )}
     </div>

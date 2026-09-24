@@ -1,4 +1,4 @@
-import { getCard } from "../engine";
+import { getCard, type GuardKind } from "../engine";
 
 /**
  * Fighter poses as joint angles in degrees. 0 hangs straight down; positive swings toward the rear (-x), negative
@@ -50,6 +50,32 @@ const BY_STRIKE: Record<string, Partial<Pose>> = {
   kick: STRIKES.body_kick,
   knee: STRIKES.knee,
   elbow: STRIKES.elbow,
+};
+
+/**
+ * The stance a held guard shows, over whatever the fighter is otherwise doing; limbs it doesn't mention are left alone.
+ * Mostly arms, so it sits on a kneeling or mounted fighter too.
+ */
+export const GUARD_POSES: Record<GuardKind, Partial<Pose>> = {
+  // Both gloves in front of the face, forearms upright: a shell.
+  high: { leadUpper: -105, leadFore: -75, rearUpper: -95, rearFore: -85 },
+  // Elbows dropped onto the ribs, gloves at the chin.
+  body: { leadUpper: -18, leadFore: -150, rearUpper: -8, rearFore: -162, rearLeg: 12, leadLeg: -12 },
+  // Lead knee up to take the kick on the shin.
+  check: { leadLeg: -50, rearLeg: 4 },
+  // Hips back, legs kicked out behind, hands down to meet the shot.
+  sprawl: { rearLeg: 42, leadLeg: 24, leadUpper: -55, leadFore: -20, rearUpper: -45, rearFore: -25 },
+  // Hands high and tight, weight on the back foot ready to sway.
+  slip: { leadUpper: -80, leadFore: -95, rearUpper: -60, rearFore: -115, rearLeg: 14, leadLeg: -2 },
+  // Wide base so the leg can't be swept.
+  trip: { rearLeg: 24, leadLeg: -24 },
+  // Forearms crossed over the face.
+  gnp: { leadUpper: -125, leadFore: -70, rearUpper: -110, rearFore: -95 },
+  // Arms clamped to the chest, nothing to grab.
+  sub: { leadUpper: -12, leadFore: -165, rearUpper: -4, rearFore: -170 },
+  // Arms out, holding them down.
+  getup: { leadUpper: -70, leadFore: -15, rearUpper: -60, rearFore: -20 },
+  pass: { leadUpper: -85, leadFore: -30, rearUpper: -75, rearFore: -35 },
 };
 
 /** Mounted: sat up tall on their chest, knees out either side. */
