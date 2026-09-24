@@ -1,5 +1,6 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
+import type { GameState } from "../engine";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
@@ -19,8 +20,11 @@ export interface Career {
   /** Your numbers summed over every fight, and your opponents' against you. */
   totals: FighterStats;
   against: FighterStats;
-  /** Set while a career fight is on, so closing the tab mid-fight still costs you the fight. */
-  inFight: { rung: number; opponent: string } | null;
+  /**
+   * Set while a career fight is on, with the fight as of the last turn, so closing the tab mid-fight lets you pick it
+   * back up from there. (Older saves have no `state`: those fights can't be resumed and go down as thrown in.)
+   */
+  inFight: { rung: number; opponent: string; state?: GameState } | null;
 }
 
 export type Outcome = "win" | "loss" | "draw";
@@ -94,8 +98,13 @@ export function newCareer(name: string, look: FaceLook): Career {
 }
 
 /** The career once a ladder fight has started. */
-export function startFight(c: Career, rung: number, opponent: string): Career {
-  return { ...c, inFight: { rung, opponent } };
+export function startFight(c: Career, rung: number, opponent: string, state: GameState): Career {
+  return { ...c, inFight: { rung, opponent, state } };
+}
+
+/** The career with the fight in progress saved as of `state`. */
+export function fightProgress(c: Career, state: GameState): Career {
+  return c.inFight ? { ...c, inFight: { ...c.inFight, state } } : c;
 }
 
 export interface FightResult {
@@ -104,7 +113,7 @@ export interface FightResult {
   title: boolean;
   outcome: Outcome;
   method: Method;
-  /** Your stats and the opponent's for this fight (none for a fight abandoned by closing the tab). */
+  /** Your stats and the opponent's for this fight (none for a fight abandoned from an old save). */
   mine?: FighterStats;
   theirs?: FighterStats;
 }

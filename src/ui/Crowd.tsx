@@ -1,5 +1,6 @@
 // The crowd around the cage (painted by arena.ts): fans always shifting a little, bouncing harder the more excited
-// they are — a knockdown or a finish sends them wild, and they calm down one step per round until the next one.
+// they are — a knockdown or a finish sends them wild, a decision only gets them mildly worked up (unless they were already
+// wild), every hit that lands winds them up a little, and they cool off a little every turn.
 // Every few turns a fan shouts in a bubble over their head, and the commentary desk at the front right chips in.
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -51,8 +52,14 @@ const CALLS: Record<"hurt" | "big" | "any", [number, string][]> = {
   ],
 };
 
-/** How wild the stands are: 0 settled … 3 on their feet. */
-const MAX_HYPE = 3;
+/** How worked up the stands are: 0 settled … MAX_HYPE on their feet. They cool off by HYPE_DRAIN every turn, and every hit
+ * that lands winds them up by one. */
+const MAX_HYPE = 10;
+/** Where a decision leaves them: mildly wild, unless they were already wilder. */
+const DECISION_HYPE = 5;
+const HYPE_DRAIN = 1;
+/** What that looks and sounds like: 0 settled … 3 wild (the .crowd[data-hype] styles and the crowd noise). */
+const hypeLevel = (h: number) => (h >= 7 ? 3 : h >= 4 ? 2 : h > 0 ? 1 : 0);
 /** Widest a shout bubble gets before it wraps (keep in step with .crowd-shout's max-width). */
 const SHOUT_MAX_W = 130;
 
@@ -165,7 +172,8 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
   const callIn = useRef(1 + Math.floor(Math.random() * 3));
 
   // The crowd's noise follows its mood.
-  useEffect(() => setCrowdExcitement(hype), [hype]);
+  const level = hypeLevel(hype);
+  useEffect(() => setCrowdExcitement(level), [level]);
   // A new fight: everyone sits back down.
   useEffect(() => {
     if (turn === 0) setHype(0);
@@ -272,22 +280,22 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
     const mine = bubble?.getAnimations()[0];
     if (layer && mine) mine.currentTime = layer.currentTime;
   };
-  useLayoutEffect(() => syncBob(shoutBob.current, shout?.fan), [shout?.id, hype]);
-  useLayoutEffect(() => syncBob(callBob.current, call?.seat), [call?.id, hype]);
+  useLayoutEffect(() => syncBob(shoutBob.current, shout?.fan), [shout?.id, level]);
+  useLayoutEffect(() => syncBob(callBob.current, call?.seat), [call?.id, level]);
 
   const quietRef = useRef(quiet);
   quietRef.current = quiet;
 
-  // After each turn: big moments set the stands off (and the bell calms them a notch); a big moment always gets a
+  // After each turn: the stands cool off a little, every landed hit winds them back up, and big moments set them off; a big moment always gets a
   // shout and a call, otherwise a fan shouts every few turns and the desk chimes in every couple.
   useEffect(() => {
     if (!replay) return;
     const rs = reactions(replay.events);
     const big = rs.find((r) => BIG.includes(r.kind));
     const hurt = rs.find((r) => r.kind === "crit");
-    const bell = rs.find((r) => r.kind === "bell");
-    if (big) later(big.at, () => setHype(MAX_HYPE));
-    if (bell && !big) later(bell.at, () => setHype((h) => Math.max(0, h - 1)));
+    const hits = replay.events.filter((e) => e.type === "attackLanded").length;
+    setHype((h) => Math.min(MAX_HYPE, Math.max(0, h - HYPE_DRAIN + hits)));
+    if (big) later(big.at, () => setHype((h) => (big.kind === "decision" ? Math.max(h, DECISION_HYPE) : MAX_HYPE)));
 
     if (big || --shoutIn.current <= 0) {
       shoutIn.current = 2 + Math.floor(Math.random() * 3);
@@ -315,7 +323,7 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
     ));
 
   return (
-    <div ref={root} className={`crowd ${walkers ? "walkers" : ""}`} data-hype={hype} aria-hidden="true">
+    <div ref={root} className={`crowd ${walkers ? "walkers" : ""}`} data-hype={level} aria-hidden="true">
       <canvas ref={backRef} className="crowd-layer" />
       {bobLayers(backLayers, backBobs, "behind")}
       {/* The tables: fixed in place while the crowd bobs around them. */}

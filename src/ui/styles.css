@@ -188,7 +188,7 @@ footer a:hover { text-decoration: underline; }
 
 
 .result {
-  z-index: 3;
+  z-index: 5;
   position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
   background: rgba(31, 34, 41, 0.95); border: 1px solid var(--border); border-radius: 10px;
   padding: 18px 26px; font-size: 20px; font-weight: bold; text-align: center;
@@ -469,6 +469,8 @@ button.danger:hover { background: #3a1f22; }
 .face-option.selected { border-color: var(--p0); background: #2a2e37; }
 .career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
 .career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
+.career-unfinished { width: auto; margin: 4px 0 8px; border-color: var(--dest); }
+.career-unfinished .row { display: flex; align-items: center; gap: 8px; }
 
 /* Fight night: walkouts, corners between rounds, the winner on the cage */
 .stage { transition: transform 0.45s ease-out; }
@@ -489,14 +491,14 @@ button.danger:hover { background: #3a1f22; }
   .stage.climb { animation: climb 0.01s var(--delay) both; }
 }
 
-/* Walkout banner and the judges' scorecards, over the board */
-.walkout-banner { position: absolute; top: 12px; left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(15, 17, 20, 0.85); border: 1px solid var(--border); border-radius: 8px; font-weight: bold; }
+/* Walkout banner and the judges' scorecards, over the board, the front stands, the crowd's bubbles and the mobile log bar */
+.walkout-banner { position: absolute; z-index: 5; top: 12px; left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(15, 17, 20, 0.85); border: 1px solid var(--border); border-radius: 8px; font-weight: bold; }
 .walkout-banner .corner { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .walkout-banner .corner.f0 { color: var(--p0); }
 .walkout-banner .corner.f1 { color: var(--p1); }
 .walkout-banner .name { font-size: 18px; animation: banner-in 0.35s ease-out both; }
 @keyframes banner-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.scorecards { position: absolute; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.scorecards { position: absolute; z-index: 5; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .scorecards .announcer { font-style: italic; color: var(--muted); font-size: 14px; }
 .scorecards .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); animation: banner-in 0.35s ease-out both; }
 .scorecards .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }

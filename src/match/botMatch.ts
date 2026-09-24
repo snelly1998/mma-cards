@@ -1,4 +1,5 @@
 import { DEFAULT_DECK, createGame, resolveTurn } from "../engine";
+import type { GameState } from "../engine";
 import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
 import type { Match } from "./types";
@@ -6,7 +7,7 @@ import type { Match } from "./types";
 /**
  * `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botBuild` gives the
- * bot's (otherwise random) look a height and weight.
+ * bot's (otherwise random) look a height and weight. `resume` picks up a saved fight instead of starting a new one.
  */
 export function botMatch(
   bot: Bot,
@@ -17,6 +18,7 @@ export function botMatch(
   playerName = "You",
   playerLook?: FaceLook,
   botBuild?: { height: number; weight: number },
+  resume?: GameState,
 ): Match {
   const newGame = () => {
     const game = createGame({ names: [playerName, label], health: [playerHealth, botHealth], config: { rounds }, decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK], looks: [playerLook, undefined] });
@@ -26,7 +28,7 @@ export function botMatch(
   return {
     label,
     playerId: 0,
-    initial: newGame(),
+    initial: resume ?? newGame(),
     async submit(state, commit) {
       return resolveTurn(state, [commit, bot.choose(state, 1)]);
     },

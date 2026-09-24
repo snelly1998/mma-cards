@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateC
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { LADDER } from "../career/ladder";
-import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
+import { deleteCareer, fightProgress, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
 import type { Career, FightResult, Method } from "../career/store";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
@@ -70,8 +70,9 @@ export function App() {
   const [careerRung, setCareerRung] = useState<number | null>(null);
   useEffect(() => {
     loadCareer().then((c) => {
-      // A career fight that never finished (tab closed, reloaded) goes down as thrown in.
-      if (c?.inFight) {
+      // A career fight left unfinished (tab closed, reloaded) waits on the hub to be resumed, unless it's from an old
+      // save that didn't keep the fight: that goes down as thrown in.
+      if (c?.inFight && !c.inFight.state) {
         const { rung, opponent } = c.inFight;
         return updateCareer(recordFight(c, { rung, opponent, title: !!LADDER[rung]?.title, outcome: "loss", method: "towel" }));
       }
@@ -91,11 +92,22 @@ export function App() {
     setMatch(m);
   }
 
+  /** Sign a contract, or (for the fight already on) pick it back up where it was left. */
   function startCareerFight(rung: number) {
     if (!career) return;
     const c = LADDER[rung];
-    updateCareer(careerStartFight(career, rung, c.label));
-    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look, c.build), null, rung);
+    const resume = career.inFight?.rung === rung ? career.inFight.state : undefined;
+    const m = botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look, c.build, resume);
+    updateCareer(careerStartFight(career, rung, c.label, m.initial));
+    startFight(m, null, rung);
+  }
+
+  /** Give up the unfinished fight from the hub: a loss by towel, with the numbers from as far as it got. */
+  function towelUnfinished() {
+    if (!career?.inFight) return;
+    const { rung, opponent, state } = career.inFight;
+    const [whole] = state ? computeStats(state) : [];
+    updateCareer(recordFight(career, { rung, opponent, title: !!LADDER[rung]?.title, outcome: "loss", method: "towel", mine: whole?.[0], theirs: whole?.[1] }));
   }
 
   // Network lobby state
@@ -164,7 +176,9 @@ export function App() {
                 <strong>{career ? "Continue career" : "Start career"}</strong>
                 <span className="muted">
                   {career
-                    ? `${career.name} · ${career.wins}-${career.losses}-${career.draws}${career.beaten >= LADDER.length ? " · Champion" : ""}`
+                    ? career.inFight?.state
+                      ? `${career.name} · fight with ${career.inFight.opponent} still on`
+                      : `${career.name} · ${career.wins}-${career.losses}-${career.draws}${career.beaten >= LADDER.length ? " · Champion" : ""}`
                     : "Make a name for yourself: work up the ladder from the regional scene to a title fight."}
                 </span>
               </button>
@@ -236,7 +250,7 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onFight={startCareerFight} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
+              <CareerHub career={career} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
             ) : (
               <CareerStart onStart={(name, look) => updateCareer(newCareer(name, look))} />
             ))}
@@ -270,6 +284,7 @@ export function App() {
           ? {
               playerName: career.name,
               title: contract.title ?? false,
+              onProgress: (state) => updateCareer(fightProgress(career, state)),
               onResult: (r) => updateCareer(recordFight(career, { rung: careerRung!, opponent: contract.label, title: contract.title ?? false, ...r })),
             }
           : undefined
@@ -331,6 +346,8 @@ interface CareerFight {
   playerName: string;
   title: boolean;
   onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
+  /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
+  onProgress: (state: GameState) => void;
 }
 
 function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
@@ -400,13 +417,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setAnnounce(null);
   }
 
-  // Walkouts, then the opening bell (straight to the bell in a tutorial). The fight screen always opens from a click,
-  // so the browser lets audio start.
+  // Walkouts, then the opening bell (straight to the bell in a tutorial, or when picking a saved fight back up). The
+  // fight screen always opens from a click, so the browser lets audio start.
   const rang = useRef(false);
   useEffect(() => {
     // StrictMode runs effects twice in dev, and its pretend unmount clears the timers: a second walkout replaces the
     // first, but the bell only rings once.
-    if (!tutorial) walkout();
+    if (!tutorial && match.initial.turn === 0) walkout();
     else if (!rang.current) {
       rang.current = true;
       playBell(1);
@@ -531,6 +548,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     const before = state.log.length;
     const next = await match.submit(state, commit);
     const events = next.log.slice(before);
+    // (A finished fight goes straight on the record instead.)
+    if (next.winner === null) career?.onProgress(next);
     setLastEvents(events);
     setState(next);
     const replayEnd = afterTurnSounds(next, events);

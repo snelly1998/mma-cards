@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LADDER } from "../career/ladder";
+import { roundOf } from "../engine";
 import type { Career, FightRecord, Method } from "../career/store";
 import { AVERAGE, division, formatHeight, formatWeight } from "../sprites/build";
 import type { FaceLook } from "../sprites/face";
@@ -79,8 +80,17 @@ function streak(history: FightRecord[]): number {
 }
 
 /** Your record, the ladder of contracts (easiest first, the last one for the belt), and your whole career in numbers. */
-export function CareerHub({ career, onFight, onRetire, onChangeLook }: { career: Career; onFight: (rung: number) => void; onRetire: () => void; onChangeLook: (look: FaceLook) => void }) {
+export function CareerHub({ career, onFight, onTowel, onRetire, onChangeLook }: {
+  career: Career;
+  /** Start a contract's fight, or resume the unfinished one. */
+  onFight: (rung: number) => void;
+  /** Give up the unfinished fight. */
+  onTowel: () => void;
+  onRetire: () => void;
+  onChangeLook: (look: FaceLook) => void;
+}) {
   const champ = career.beaten >= LADDER.length;
+  const unfinished = career.inFight?.state ? career.inFight : null;
   const titleWins = career.history.filter((h) => h.title && h.outcome === "win").length;
   const { history, totals, against } = career;
   return (
@@ -91,20 +101,41 @@ export function CareerHub({ career, onFight, onRetire, onChangeLook }: { career:
       </div>
       <ChangeLook career={career} onSave={onChangeLook} />
 
+      {unfinished && (
+        <div className="lobby-card career-unfinished">
+          <strong>Your fight with {unfinished.opponent} isn't over</strong>
+          <span className="muted">
+            Round {roundOf(unfinished.state!.config, unfinished.state!.turn)} of {unfinished.state!.config.rounds} · pick it up where you left off
+          </span>
+          <div className="row">
+            <button className="primary" onClick={() => onFight(unfinished.rung)}>Resume fight</button>
+            <button
+              className="small danger"
+              onClick={() => {
+                if (window.confirm(`Throw in the towel? This goes on ${career.name}'s record as a loss to ${unfinished.opponent}.`)) onTowel();
+              }}
+            >
+              Throw in the towel
+            </button>
+          </div>
+        </div>
+      )}
+
       <h3>Contracts</h3>
       <div className="menu ladder">
         {LADDER.map((c, i) => {
           const done = i < career.beaten;
           const next = i === career.beaten;
-          const locked = i > career.beaten;
+          // No signing another fight until the one that's on is finished.
+          const locked = i > career.beaten || (unfinished !== null && i !== unfinished.rung);
           return (
             <button key={c.label} className={`menu-card contract ${next ? "next" : ""} ${done ? "done" : ""} ${c.title ? "title" : ""}`} disabled={locked} onClick={() => onFight(i)}>
               <span className="contract-head">
                 <span className="muted">{c.billing} · {c.rounds} rounds</span>
-                <span className="contract-tag">{done ? (c.title ? "Defend" : "✓ Beaten") : next ? "Sign contract" : "🔒"}</span>
+                <span className="contract-tag">{unfinished?.rung === i ? "Resume" : done ? (c.title ? "Defend" : "✓ Beaten") : next ? "Sign contract" : "🔒"}</span>
               </span>
               <strong>{c.title ? `🏆 ${c.label}` : c.label}</strong>
-              <span className="muted">{locked ? "Win your way up to get this fight." : c.blurb}</span>
+              <span className="muted">{unfinished && i !== unfinished.rung ? "Finish your fight first." : locked ? "Win your way up to get this fight." : c.blurb}</span>
             </button>
           );
         })}
