@@ -3,10 +3,72 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>King of the Hexagon</title>
+    <title>King of the Hexagon – Free MMA Strategy Game in Your Browser</title>
+    <meta
+      name="description"
+      content="King of the Hexagon is a free turn-based MMA strategy game you play in your browser. Strike, grapple and outthink your opponent on a hex-grid cage, build a career from the amateur ranks to the belt, or fight a friend online."
+    />
+    <link rel="canonical" href="https://game.bigreddev.ca/" />
+    <meta name="theme-color" content="#15171c" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>body { margin: 0; background: #15171c; color: #e8e8ea; }</style>
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="King of the Hexagon" />
+    <meta property="og:title" content="King of the Hexagon – Free MMA Strategy Game" />
+    <meta
+      property="og:description"
+      content="A turn-based MMA strategy game on a hex-grid cage. Play free in your browser: tutorials, a full career mode, and online fights against friends."
+    />
+    <meta property="og:url" content="https://game.bigreddev.ca/" />
+    <meta property="og:image" content="https://game.bigreddev.ca/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Two pixel-art fighters squaring off in a hexagonal cage in front of a packed crowd" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="King of the Hexagon – Free MMA Strategy Game" />
+    <meta
+      name="twitter:description"
+      content="A turn-based MMA strategy game on a hex-grid cage. Play free in your browser."
+    />
+    <meta name="twitter:image" content="https://game.bigreddev.ca/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "King of the Hexagon",
+        "url": "https://game.bigreddev.ca/",
+        "image": "https://game.bigreddev.ca/og-image.png",
+        "description": "A free turn-based MMA strategy game played in the browser. Strike, grapple and outthink your opponent on a hex-grid cage, climb a career from the amateur ranks to the belt, or fight a friend online.",
+        "genre": ["Strategy", "Sports", "Fighting", "Turn-based strategy"],
+        "keywords": "MMA game, MMA strategy game, browser MMA game, free MMA game, turn-based fighting game",
+        "gamePlatform": "Web browser",
+        "operatingSystem": "Any (web browser)",
+        "applicationCategory": "Game",
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Crawlers and no-JS visitors see this; React replaces it on mount. -->
+    <div id="root">
+      <main style="max-width: 40rem; margin: 3rem auto; padding: 0 16px; font-family: system-ui, sans-serif">
+        <h1>King of the Hexagon</h1>
+        <p>
+          A free turn-based MMA strategy game you play in your browser. Each turn you and your opponent secretly
+          commit your moves (strikes, kicks, takedowns, footwork and defense) and they resolve at the same time on a
+          hex-grid cage. Read your opponent, manage stamina, and finish the fight.
+        </p>
+        <ul>
+          <li><strong>Tutorials</strong>: learn to fight one step at a time.</li>
+          <li><strong>Career mode</strong>: represent your country, climb your region's amateur league and fight for the belt.</li>
+          <li><strong>Online</strong>: share a game code and fight a friend.</li>
+        </ul>
+        <noscript><p>King of the Hexagon needs JavaScript to run. Please enable it to play.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
