@@ -452,3 +452,71 @@ button.danger:hover { background: #3a1f22; }
 .face-option img { background: #0f1114; border-radius: 4px; }
 .face-option.selected { border-color: var(--p0); background: #2a2e37; }
 .career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
+
+/* Fight night: walkouts, corners between rounds, the winner on the cage */
+.stage { transition: transform 0.45s ease-out; }
+.stage.walkin { animation: walkin var(--dur) ease-in-out var(--delay) both; }
+.stage.walkin .figure .bob { animation: walk-bob 0.2s ease-in-out infinite alternate; }
+@keyframes walkin { from { transform: translate(var(--wx), 0px); } to { transform: translate(0px, 0px); } }
+@keyframes walk-bob { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
+.stage.sitting { transform: translate(0px, 8px); }
+.stool-drop { animation: stool-drop 0.35s ease-out both; }
+@keyframes stool-drop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: translateY(0); } }
+.stool-seat { fill: #3a3f4a; stroke: #111; stroke-width: 1; }
+.stool-leg { fill: #9aa3b2; stroke: #111; stroke-width: 0.6; }
+.stool-leg.back { fill: #6b7280; }
+.stage.climb { animation: climb var(--climb-ms) ease-out var(--delay) both, cheer 0.45s ease-in-out calc(var(--delay) + var(--climb-ms)) infinite alternate; }
+@keyframes climb { from { transform: translateY(0px); } to { transform: translateY(-24px); } }
+@keyframes cheer { from { transform: translateY(-24px); } to { transform: translateY(-30px); } }
+@media (prefers-reduced-motion: reduce) {
+  .stage.walkin, .stool-drop { animation-duration: 0.01s; }
+  .stage.climb { animation: climb 0.01s var(--delay) both; }
+}
+
+/* Walkout banner and the judges' scorecards, over the board */
+.walkout-banner { position: absolute; top: 12px; left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(15, 17, 20, 0.85); border: 1px solid var(--border); border-radius: 8px; font-weight: bold; }
+.walkout-banner .corner { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.walkout-banner .corner.f0 { color: var(--p0); }
+.walkout-banner .corner.f1 { color: var(--p1); }
+.walkout-banner .name { font-size: 18px; animation: banner-in 0.35s ease-out both; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.scorecards { position: absolute; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.scorecards .announcer { font-style: italic; color: var(--muted); font-size: 14px; }
+.scorecards .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); animation: banner-in 0.35s ease-out both; }
+.scorecards .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.scorecards .card-head .score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.scorecards .card .muted { font-size: 12px; }
+.scorecards .boo { color: #f87171; font-size: 12px; font-weight: bold; }
+.scorecards .verdict { font-size: 20px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
+.scorecards .verdict .how { display: block; font-size: 13px; font-weight: normal; color: var(--muted); }
+.scorecards .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.result .how-ended { font-size: 13px; font-weight: normal; }
+
+/* Grapples in the replay. Each starts from standing (undoing the lean the turn left them in) and ends in place. */
+.grapple { transform-box: view-box; transform-origin: 0 0; animation-fill-mode: both; animation-timing-function: ease-in-out; }
+.grapple.shooting { animation-name: shoot; animation-duration: 0.75s; }
+.grapple.slammed { animation-name: slammed; animation-duration: 0.9s; }
+.grapple.tripped { animation-name: tripped; animation-duration: 0.7s; }
+/* Level change and drive in, then down into position */
+@keyframes shoot {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  45% { transform: translate(var(--lunge-x), calc(var(--rise) + 4px)) rotate(var(--shoot)); }
+  100% { transform: none; }
+}
+/* Picked up, tipped over, and dumped on the mat with a bounce */
+@keyframes slammed {
+  0%, 20% { transform: rotate(var(--unlean)); }
+  45% { transform: translateY(-24px) rotate(var(--tip)); }
+  68% { transform: none; }
+  78% { transform: translateY(-4px); }
+  100% { transform: none; }
+}
+/* Legs swept: straight down, no lift */
+@keyframes tripped {
+  0%, 25% { transform: rotate(var(--unlean)); }
+  50% { transform: translateY(-5px) rotate(var(--tip)); }
+  75% { transform: none; }
+  85% { transform: translateY(-2px); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .grapple { animation: none !important; } }

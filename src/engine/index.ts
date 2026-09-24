@@ -5,3 +5,4 @@ export * from "./cards";
 export * from "./rules";
 export * from "./resolve";
 export * from "./game";
+export * from "./judges";

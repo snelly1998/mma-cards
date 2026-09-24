@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
-import type { AttackCard, CardKind, GameEvent, GameState, RoundEndView } from "../engine";
+import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { LADDER } from "../career/ladder";
 import { deleteCareer, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
 import type { Career, FightResult, Method } from "../career/store";
@@ -11,6 +11,9 @@ import type { Match } from "../match/types";
 import { hostGame, joinGame } from "../net/peerMatch";
 import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
+import { Scorecards, totalsText, verdictText } from "./Scorecards";
+import { CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_DELAY_MS, WALKOUT_MS } from "./fightNight";
+import type { Scene } from "./fightNight";
 import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
 import { isMuted, playBell, playClapper, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
@@ -366,12 +369,48 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const timers = useRef<number[]>([]);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  // Opening bell. The fight screen always opens from a click, so the browser lets audio start.
+  /** The staged moment on the board (walkout, corners, cage climb); `sceneKey` retires timers from an earlier one. */
+  const [scene, setScene] = useState<Scene | null>(null);
+  const sceneKey = useRef(0);
+  /** Whose name the walkout banner is showing. */
+  const [announce, setAnnounce] = useState<FighterId | null>(null);
+  /** The fight's over and its ending (scorecards, cage climb) has played, so the result can go up. */
+  const [finaleDone, setFinaleDone] = useState(false);
+  const [scorecards, setScorecards] = useState<Decision | null>(null);
+  const walkingOut = scene?.kind === "walkout";
+
+  /** Both fighters walk out, then the opening bell. */
+  function walkout() {
+    const key = ++sceneKey.current;
+    setScene({ kind: "walkout", key });
+    setAnnounce(0);
+    later(RED_WALK_DELAY_MS, () => sceneKey.current === key && setAnnounce(1));
+    later(WALKOUT_MS, () => endWalkout(key));
+  }
+  function endWalkout(key: number) {
+    if (sceneKey.current !== key) return;
+    sceneKey.current++;
+    setScene(null);
+    setAnnounce(null);
+    playBell(1);
+  }
+  function clearScene() {
+    sceneKey.current++;
+    setScene(null);
+    setAnnounce(null);
+  }
+
+  // Walkouts, then the opening bell (straight to the bell in a tutorial). The fight screen always opens from a click,
+  // so the browser lets audio start.
   const rang = useRef(false);
   useEffect(() => {
-    if (rang.current) return; // StrictMode runs effects twice in dev
-    rang.current = true;
-    playBell(1);
+    // StrictMode runs effects twice in dev, and its pretend unmount clears the timers: a second walkout replaces the
+    // first, but the bell only rings once.
+    if (!tutorial) walkout();
+    else if (!rang.current) {
+      rang.current = true;
+      playBell(1);
+    }
   }, []);
   // The arena hums for as long as the fight screen is up.
   useEffect(() => {
@@ -396,7 +435,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           setWaiting(false);
           setOpponentReady(false);
           setRoundBreak(false);
-          playBell(1);
+          setFinaleDone(false);
+          setScorecards(null);
+          walkout();
           break;
         case "disconnected":
           setDisconnected(ev.reason);
@@ -440,7 +481,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   // The last turn's strike replay, until a round reset has moved everyone off the hexes it was drawn on.
   const replay = lastEvents.length > 0 && (roundBreak || !lastEvents.some((e) => e.type === "roundStart"));
 
-  const { hexes: clickable, role } = useMemo(() => (roundBreak ? { hexes: [], role: null } : clickableHexes(state, PLAYER, builder)), [state, builder, roundBreak]);
+  const { hexes: clickable, role } = useMemo(() => (roundBreak || walkingOut ? { hexes: [], role: null } : clickableHexes(state, PLAYER, builder)), [state, builder, roundBreak, walkingOut]);
 
   const attackCard = selectedAttackCard(state, PLAYER, builder);
   const aimed = aimingAttack(builder);
@@ -485,7 +526,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   };
 
   async function onCommit() {
-    if (!commit || commitError || gameOver || waiting || roundBreak) return;
+    if (!commit || commitError || gameOver || waiting || roundBreak || walkingOut) return;
     setWaiting(true);
     const before = state.log.length;
     const next = await match.submit(state, commit);
@@ -533,11 +574,32 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     const roundEnded = events.some((e) => e.type === "roundStart");
     if (next.winner !== null) {
       playBell(3, end + 250);
+      // Went the distance: the judges' cards are read. A finish: the winner goes up on the cage.
+      const over = events.find((e) => e.type === "gameOver");
+      const winner = next.winner;
+      if (over?.type === "gameOver" && over.decision) {
+        const decision = over.decision;
+        later(end + 1400, () => setScorecards(decision));
+      } else if (winner !== "draw") {
+        later(end + 500, () => {
+          const key = ++sceneKey.current;
+          setScene({ kind: "celebrate", key, winner });
+          later(CELEBRATE_MS, () => sceneKey.current === key && setFinaleDone(true));
+        });
+      } else {
+        later(end + 500, () => setFinaleDone(true));
+      }
     } else if (roundEnded) {
       setRoundBreak(true);
       playBell(3, end + 250);
       const finished = roundOf(next.config, next.turn) - 1;
-      later(end + 1600, () => setStatsSheet({ round: finished, title: `Round ${finished} in the books` }));
+      // Back to the corners, the cornermen bring the stools in, and then the round's numbers.
+      later(end + 900, () => {
+        const key = ++sceneKey.current;
+        setScene({ kind: "corner", key, seated: false });
+        later(CORNER_SIT_MS, () => sceneKey.current === key && setScene({ kind: "corner", key, seated: true }));
+        later(CORNER_SCENE_MS, () => sceneKey.current === key && setStatsSheet({ round: finished, title: `Round ${finished} in the books` }));
+      });
     } else if (next.turn % tpr === tpr - 1) {
       playClapper(end + 300); // ten seconds left: the last turn of the round is next
     }
@@ -548,6 +610,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     // Closing the between-rounds sheet starts the next round.
     if (statsSheet?.title && roundBreak) {
       setRoundBreak(false);
+      clearScene();
       playBell(1);
     }
     setStatsSheet(null);
@@ -562,7 +625,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setTut(tutorial ? lessonStart(tutorial, next, 0) : TUTORIAL_START);
     setRoundBreak(false);
     setStatsSheet(null);
-    playBell(1);
+    setFinaleDone(false);
+    setScorecards(null);
+    if (tutorial) {
+      clearScene();
+      playBell(1);
+    } else {
+      walkout();
+    }
     setCoachDone(false);
     setWaiting(false);
     setOpponentReady(false);
@@ -659,7 +729,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
         <div className="board-wrap" data-tut="board">
           <Crowd phase={view.phase} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
           <Board
-            state={view}
+            state={scene?.kind === "corner" ? state : view}
+            scene={scene}
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
@@ -667,17 +738,36 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             lockedArc={openerArc}
             plannedMoves={builder.moves.flatMap((m) => (isCardMove(m) ? [m.dest] : []))}
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
-            effects={replay ? { key: state.turn, events: lastEvents } : null}
+            effects={replay && scene?.kind !== "corner" ? { key: state.turn, events: lastEvents } : null}
           />
+          {walkingOut && announce !== null && (
+            <div className="walkout-banner">
+              <span className={`corner f${announce}`}>{announce === 0 ? "In the blue corner" : "And in the red corner"}</span>
+              <span key={announce} className="name">{state.fighters[announce].name}</span>
+              <button className="small" onClick={() => endWalkout(scene!.key)}>Skip</button>
+            </div>
+          )}
           {disconnected ? (
             <div className="result">
               {disconnected}
               <button className="primary" onClick={onQuit}>Back</button>
             </div>
+          ) : gameOver && !finaleDone ? (
+            scorecards && (
+              <Scorecards
+                decision={scorecards}
+                names={[state.fighters[0].name, state.fighters[1].name]}
+                onDone={() => {
+                  setScorecards(null);
+                  setFinaleDone(true);
+                }}
+              />
+            )
           ) : gameOver && tutorial ? (
             // The graduation fight is over: that's the end of the course.
             <div className="result">
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You beat Coach!" : `${match.label} wins.`}
+              <HowItEnded state={state} />
               <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Tutorial complete — you're ready for a real opponent.</span>
               <div className="result-actions">
                 <button className={careerAfterTutorial ? "small" : "primary"} onClick={onQuit}>Back to main menu</button>
@@ -693,6 +783,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                     ? `And new… ${career.playerName} is the champion! 🏆`
                     : `${career.playerName} wins!`
                   : `${match.label} wins.`}
+              <HowItEnded state={state} />
               <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
                 {state.winner === PLAYER ? "The promotion has a new contract waiting." : "Back to the gym. You can take this fight again."}
               </span>
@@ -701,6 +792,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           ) : gameOver ? (
             <div className="result">
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You win!" : `${match.label} wins.`}
+              <HowItEnded state={state} />
               <button className="primary" onClick={onNewGame} disabled={waiting}>{waiting ? "Waiting…" : "Rematch"}</button>
             </div>
           ) : tutorialOver ? (
@@ -758,7 +850,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             </button>
           )}
           <button className="small" data-tut="clear" onClick={() => setBuilder(EMPTY_BUILDER)} disabled={builder === EMPTY_BUILDER}>Clear</button>
-          <button className="primary" data-tut="commit" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || roundBreak || tutorialBlocks}>
+          <button className="primary" data-tut="commit" onClick={onCommit} disabled={!commit || !!commitError || gameOver || waiting || roundBreak || walkingOut || tutorialBlocks}>
             {waiting ? "Waiting for opponent…" : "Commit"}
           </button>
           {commitError && <span className="error">{commitError}</span>}
@@ -794,6 +886,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       )}
     </div>
   );
+}
+
+/** "by split decision · 29-28, 28-29, 29-28" / "by knockout" / "by submission", under the result. */
+function HowItEnded({ state }: { state: GameState }) {
+  const over = state.log.find((e) => e.type === "gameOver");
+  if (over?.type !== "gameOver") return null;
+  const text = over.decision ? `${verdictText(over.decision)} · ${totalsText(over.decision)}` : over.reason === "KO" ? "by knockout" : over.reason === "submission" ? "by submission" : "";
+  return text ? <span className="muted how-ended">{text}</span> : null;
 }
 
 /** The state with the board as it stood when the bell rang (positions, guards, body areas), before the corners reset. */

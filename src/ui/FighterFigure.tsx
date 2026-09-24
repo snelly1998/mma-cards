@@ -123,9 +123,11 @@ interface Props {
   swings: Swing[];
   /** Changes every turn so the swing animations restart. */
   animKey: number;
+  /** Stance between strikes; guard unless they're sitting in the corner or celebrating. */
+  pose?: Pose;
 }
 
 /** A fighter in their corner's kit, in guard between strikes. */
-export function FighterFigure({ fighter, config, ...rest }: Props) {
-  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={GUARD} {...rest} />;
+export function FighterFigure({ fighter, config, pose, ...rest }: Props) {
+  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={pose ?? GUARD} {...rest} />;
 }

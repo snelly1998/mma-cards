@@ -148,7 +148,10 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>When both fighters try conflicting state changes in the same turn, nothing changes (damage still trades): both takedowns / clinches / trips landing, both fighters passing, or a getup / break against a pass. Both Subs landing clean is a <strong>struggle</strong>: instead of the usual drain, both lose {cfg.subStruggleStamina} stamina, and nobody taps, even at 0 stamina. That includes your <em>own</em> double move: a Getup (or Break Away) plus a Pass in the same commit cancel each other out.</p>
 
           <h3 id="rules-winning">Winning</h3>
-          <p>Knock the opponent's health to 0, submit them, or have more health when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked ({DIFFICULTIES.map((d) => `${d.label} ${d.botHealth}`).join(", ")}).</p>
+          <p>Knock the opponent's health to 0, submit them, or win on the judges' scorecards when the final round ends ({cfg.rounds} rounds = {cfg.rounds * cfg.turnsPerRound} turns, 5 rounds = {5 * cfg.turnsPerRound}). You start with {cfg.maxHealth} health and {cfg.maxStamina} stamina; the bot's health depends on the difficulty you picked ({DIFFICULTIES.map((d) => `${d.label} ${d.botHealth}`).join(", ")}).</p>
+          <p>
+            <strong>The judges</strong> score every round on the 10-point must system: 10-9 to whoever won it, 10-8 for a beating, 10-10 only if it was dead even. A round goes to the first of these that separates you: knockdowns (unless the other fighter did far more damage), damage, strikes landed, control time, striking accuracy. Rex Knuckles leans on damage; Greta Grappleton rates takedowns, passes, sub attempts and control right after knockdowns; M'al Mamato goes by the book, except when he doesn't.
+          </p>
         </div>
       </div>
     </div>

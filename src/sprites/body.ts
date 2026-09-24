@@ -206,3 +206,26 @@ export function composeRefLimb(kind: LimbKind, look: FaceLook): (string | null)[
   const g = REF_LIMBS[kind];
   return paint([g], uniformPalette(look), g[0].length, g.length);
 }
+
+// ---------- Cornermen: the referee's build, in their fighter's corner colours, towels in hand ----------
+
+function coachPalette(look: FaceLook, corner: string): Record<string, string> {
+  return {
+    ...uniformPalette(look),
+    K: mix(corner, "#000000", 0.25),
+    k: mix(corner, "#000000", 0.5),
+    W: "#ffffff",
+    N: "#f2f2f2",
+    n: "#c9c9c9",
+  };
+}
+
+export function composeCoachBody(look: FaceLook, corner: string): (string | null)[][] {
+  const head = faceLayers(look).map((g) => g.slice(0, HEAD_ROWS));
+  return paint([...head, REF_TORSO], coachPalette(look, corner), BODY_W, BODY_H);
+}
+
+export function composeCoachLimb(kind: LimbKind, look: FaceLook, corner: string): (string | null)[][] {
+  const g = REF_LIMBS[kind];
+  return paint([g], coachPalette(look, corner), g[0].length, g.length);
+}

@@ -180,11 +180,11 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       if (e.phase !== "standing") return null;
       return e.reason === "getup" ? "Back on the feet!" : e.reason === "break" ? "They break apart — back to striking range." : null;
     case "gameOver": {
-      if (e.winner === "draw") return "The scorecards are in… it's a DRAW.";
+      if (e.winner === "draw") return `The scorecards are in… it's a ${(e.decision?.verdict ?? "draw").toUpperCase()}${e.decision?.verdict.endsWith("draw") ? "" : " DRAW"}.`;
       const w = e.winner;
       if (e.reason === "KO") return `IT'S ALL OVER! ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
       if (e.reason === "submission") return `THE TAP! ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;
-      return `The judges' scorecards are in: ${s.who(w)} ${s.v(w, "takes", "take")} the DECISION.`;
+      return `The judges' scorecards are in: ${s.who(w)} ${s.v(w, "takes", "take")} the ${e.decision ? `${e.decision.verdict.toUpperCase()} ` : ""}DECISION.`;
     }
   }
 }
