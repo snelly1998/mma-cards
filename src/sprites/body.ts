@@ -3,6 +3,8 @@
  * separate sprites so they can swing from their joints. Extra palette keys on top of face.ts:
  *
  *   C shorts   c shorts shadow   G glove   g glove shadow   L glove shine
+ * and for the referee's uniform:
+ *   K shirt    k shirt seam      W badge   P trousers       p trouser crease   Q shoes   N latex glove   n its shadow
  *
  * All coordinates are sprite pixels; the fighter stands with its feet at FEET and faces +x (the lead side).
  */
@@ -117,4 +119,90 @@ export function composeBody(look: FaceLook, damage: FaceDamage, corner: string):
 export function composeLimb(kind: LimbKind, look: FaceLook, corner: string): (string | null)[][] {
   const g = LIMBS[kind];
   return paint([g], kitPalette(look, corner), g[0].length, g.length);
+}
+
+// ---------- The referee: same body, in uniform ----------
+
+const REF_TORSO: Grid = [
+  ...Array<string>(29).fill(""),
+  "........ooKKKKKSSKKKKKoo",
+  ".......oKKKKKKKSSKKKKKKKo",
+  "......oKKKKKKKKKKKKKKKKKKo",
+  "......oKKKKKKKKKKKKKKKKKKo",
+  "......oKKWWWKKKKKKKKKKKKKo",
+  ".......oKKKKKKKkKKKKKKKKo",
+  ".......oKKKKKKKkKKKKKKKKo",
+  ".......oKKKKKKKkKKKKKKKKo",
+  "........oKKKKKKkKKKKKKKo",
+  "........oQQQQQQQQQQQQQQo",
+  ".......oPPPPPPPPPPPPPPPPo",
+  ".......oPPPPPPPPPPPPPPPPo",
+  ".......oPPPPPPPppPPPPPPPo",
+  ".......oPPPPPPPooPPPPPPPo",
+  ".......oooooooo..oooooooo",
+];
+
+export const REF_LIMBS = {
+  upperArm: [
+    ".oKKo.",
+    "oKKKko",
+    "oKKKko",
+    "oooooo",
+    "oSSSso",
+    "oSSSso",
+    "oSSSso",
+    "oSSSso",
+    "oSSSso",
+    ".oSSo.",
+  ],
+  forearm: [
+    ".oSso.",
+    ".oSso.",
+    ".oSso.",
+    ".oSso.",
+    ".oSso.",
+    "oNNNno",
+    "oNNNno",
+    "oNNNno",
+    ".oooo.",
+  ],
+  leg: [
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oPPPPpo",
+    "oQQQQQo",
+    "ooooooo",
+  ],
+} satisfies Record<LimbKind, Grid>;
+
+function uniformPalette(look: FaceLook): Record<string, string> {
+  return {
+    ...lookPalette(look),
+    K: "#17181c",
+    k: "#34373f",
+    W: "#e8e8e8",
+    P: "#1f2126",
+    p: "#0e0f12",
+    Q: "#0a0a0c",
+    N: "#8ec5ff",
+    n: "#5b93d1",
+  };
+}
+
+export function composeRefBody(look: FaceLook): (string | null)[][] {
+  const head = faceLayers(look).map((g) => g.slice(0, HEAD_ROWS));
+  return paint([...head, REF_TORSO], uniformPalette(look), BODY_W, BODY_H);
+}
+
+export function composeRefLimb(kind: LimbKind, look: FaceLook): (string | null)[][] {
+  const g = REF_LIMBS[kind];
+  return paint([g], uniformPalette(look), g[0].length, g.length);
 }

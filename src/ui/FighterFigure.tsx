@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import type { FighterState, GameConfig } from "../engine";
-import { ELBOW, FEET, JOINTS, LIMBS } from "../sprites/body";
-import { fighterSprites } from "./PixelFace";
+import { ELBOW, FEET, JOINTS, LIMBS, type LimbKind } from "../sprites/body";
+import type { Grid } from "../sprites/face";
+import { fighterSprites, type Sprites } from "./PixelFace";
 import { GUARD, type Joint, type Pose } from "./poses";
 
 /** Corner colours for the sprites' kit; match --p0 / --p1 in styles.css. */
@@ -22,11 +23,11 @@ const SWING_MS = 420;
 const MAX_SWINGS = 4;
 
 /**
- * CSS for one joint: sits at its guard angle, and for each swing that moves it runs a limb-N animation whose target
+ * CSS for one joint: sits at its resting angle, and for each swing that moves it runs a limb-N animation whose target
  * angle is in --toN.
  */
-function jointStyle(joint: Joint, swings: Swing[]): CSSProperties {
-  const style: Record<string, string> = { "--rest": `${GUARD[joint]}deg` };
+function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
+  const style: Record<string, string> = { "--rest": `${rest[joint]}deg` };
   const anims: string[] = [];
   swings.slice(0, MAX_SWINGS).forEach((s, i) => {
     const to = s.pose[joint];
@@ -50,32 +51,34 @@ function lungeStyle(swings: Swing[]): CSSProperties {
   return style as CSSProperties;
 }
 
-interface Props {
-  fighter: FighterState;
-  config: GameConfig;
-  /** 1 faces +x (the opponent is to the right), -1 faces -x. */
+interface FigureProps {
+  sprites: Sprites;
+  /** The limb grids the sprites were drawn from, for their sizes. */
+  limbs: Record<LimbKind, Grid>;
+  /** The pose held between swings. */
+  rest: Pose;
+  /** 1 faces +x (toward the action), -1 faces -x. */
   facing: 1 | -1;
-  /** Degrees to tip over from the feet: toward the opponent when positive; 90-ish lies them flat. */
+  /** Degrees to tip over from the feet: forward when positive; 90-ish lies them flat. */
   lean: number;
   swings: Swing[];
   /** Changes every turn so the swing animations restart. */
   animKey: number;
 }
 
-/** A pixel-art fighter standing at the origin (feet), limbs hung from their joints so they can swing. */
-export function FighterFigure({ fighter, config, facing, lean, swings, animKey }: Props) {
-  const sprites = fighterSprites(fighter, config, CORNER_COLORS[fighter.id]);
-  const legW = LIMBS.leg[0].length;
-  const legH = LIMBS.leg.length;
+/** A pixel-art person standing at the origin (feet), limbs hung from their joints so they can swing. */
+export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey }: FigureProps) {
+  const legW = limbs.leg[0].length;
+  const legH = limbs.leg.length;
   const arm = (side: "rear" | "lead") => {
     const at = JOINTS[`${side}Shoulder`];
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Upper`, swings)}>
-          <image href={sprites.upperArm} x={-3} y={-1} width={6} height={LIMBS.upperArm.length} />
+        <g className="limb" style={jointStyle(`${side}Upper`, swings, rest)}>
+          <image href={sprites.upperArm} x={-3} y={-1} width={6} height={limbs.upperArm.length} />
           <g transform={`translate(0 ${ELBOW})`}>
-            <g className="limb" style={jointStyle(`${side}Fore`, swings)}>
-              <image href={sprites.forearm} x={-3} y={-1} width={6} height={LIMBS.forearm.length} />
+            <g className="limb" style={jointStyle(`${side}Fore`, swings, rest)}>
+              <image href={sprites.forearm} x={-3} y={-1} width={6} height={limbs.forearm.length} />
             </g>
           </g>
         </g>
@@ -86,7 +89,7 @@ export function FighterFigure({ fighter, config, facing, lean, swings, animKey }
     const at = JOINTS[`${side}Hip`];
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Leg`, swings)}>
+        <g className="limb" style={jointStyle(`${side}Leg`, swings, rest)}>
           {/* Feet point outward: the rear leg is the lead leg mirrored */}
           <image href={sprites.leg} x={-legW / 2} y={0} width={legW} height={legH} transform={side === "rear" ? "scale(-1 1)" : undefined} />
         </g>
@@ -110,3 +113,19 @@ export function FighterFigure({ fighter, config, facing, lean, swings, animKey }
   );
 }
 
+interface Props {
+  fighter: FighterState;
+  config: GameConfig;
+  /** 1 faces +x (the opponent is to the right), -1 faces -x. */
+  facing: 1 | -1;
+  /** Degrees to tip over from the feet: toward the opponent when positive; 90-ish lies them flat. */
+  lean: number;
+  swings: Swing[];
+  /** Changes every turn so the swing animations restart. */
+  animKey: number;
+}
+
+/** A fighter in their corner's kit, in guard between strikes. */
+export function FighterFigure({ fighter, config, ...rest }: Props) {
+  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={GUARD} {...rest} />;
+}

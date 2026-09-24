@@ -6,6 +6,7 @@
  *   w white     k black  m mouth         r tongue
  *   H hair      d hair shadow            t tattoo ink
  *   b bruise    B deep bruise    y swelling    x blood   (bruises and swelling are tinted from the skin tone)
+ *   Y gold bead
  *
  * Pure data + compose (no DOM), so it works in React and in node scripts alike.
  */
@@ -33,7 +34,7 @@ export const HAIR_COLORS = {
   blue: { H: "#3f74e0", d: "#2a4fa3" },
 } as const;
 
-const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f", x: "#c62828" };
+const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f", x: "#c62828", Y: "#e0b43a" };
 
 /** `a` moved `amount` of the way toward `b` (both #rrggbb). */
 export function mix(a: string, b: string, amount: number): string {
@@ -153,6 +154,32 @@ export const HAIR = {
     "..oHHHHHd..............dHHHHHo",
     "...oHHHd................dHHHo",
     "....oHdo................odHo",
+  ),
+  dreads: rows(3,
+    "...........oooooooooo",
+    ".........ooHdHHdHHdHoo",
+    "........oHHdHHdHHdHHdHo",
+    ".......oHdHHdHHdHHdHHdHo",
+    "......oHHdHHdHHdHHdHHdHHo",
+    ".....oHdHddddddddddddddHdHo",
+    "....oHdHo..............oHdHo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oYdoHdo..............oHdoYdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "..oHdoHdo..............oHdoHdo",
+    "...oo.oo................oo.oo",
   ),
 } satisfies Record<string, Grid>;
 

@@ -1,5 +1,5 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
-import { composeBody, composeLimb } from "../sprites/body";
+import { composeBody, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
 import type { FighterState, GameConfig } from "../engine";
 
 const cache = new Map<string, string>();
@@ -50,6 +50,19 @@ export function fighterSprites(f: FighterState, config: GameConfig, corner: stri
     upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", f.look, corner)),
     forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", f.look, corner)),
     leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", f.look, corner)),
+  };
+}
+
+export type Sprites = ReturnType<typeof fighterSprites>;
+
+/** The referee's sprite pieces, in uniform. */
+export function refereeSprites(look: FaceLook): Sprites {
+  const key = lookKey(look);
+  return {
+    body: gridDataUrl(`refBody/${key}`, () => composeRefBody(look)),
+    upperArm: gridDataUrl(`refUpperArm/${key}`, () => composeRefLimb("upperArm", look)),
+    forearm: gridDataUrl(`refForearm/${key}`, () => composeRefLimb("forearm", look)),
+    leg: gridDataUrl(`refLeg/${key}`, () => composeRefLimb("leg", look)),
   };
 }
 

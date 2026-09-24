@@ -108,6 +108,15 @@ footer a:hover { text-decoration: underline; }
 @keyframes lunge-3 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge3)); } }
 @media (prefers-reduced-motion: reduce) { .figure .bob { animation: none; } }
 
+/* ---------- Referee: follows the action and shouts at the fighters ---------- */
+.referee { transition: opacity 0.2s; }
+.referee.faded { opacity: 0.3; }
+.ref-shout { opacity: 0; animation: ref-shout 2.8s ease-out forwards; }
+.ref-shout rect, .ref-shout path { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.ref-shout text { font-size: 10px; font-weight: 800; fill: #111; text-anchor: middle; }
+@keyframes ref-shout { 0% { opacity: 0; transform: translateY(4px); } 8% { opacity: 1; transform: translateY(0); } 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ref-shout { animation-name: ref-shout-still; } @keyframes ref-shout-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
+
 
 /* ---------- Fight screen: fixed-viewport grid, no page scroll ---------- */
 .app.fight {

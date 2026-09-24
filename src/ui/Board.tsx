@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
+import { useMemo, useRef, useState } from "react";
+import { REF_LIMBS } from "../sprites/body";
+import { Figure, FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
+import { refereeSprites } from "./PixelFace";
 import { strikePose } from "./poses";
+import { REFEREE_LOOK, REFEREE_POINT, REFEREE_REST, refereeFacing, refereeShout, refereeSpot } from "./referee";
 import { attackArc, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard } from "../engine";
-import type { Hex, GameState, GameEvent, FighterId, GuardKind } from "../engine";
+import type { Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 
 const SIZE = 34;
 /** The floor is squashed vertically by this much to tip it back into a 3/4 view; fighters stand upright on it. */
@@ -86,6 +89,8 @@ const GUARD_SHORT: Record<GuardKind, string> = {
 /** Timing of the turn replay: fighters slide first, then attacks play one after another. */
 export const MOVE_MS = 380;
 export const ATTACK_GAP_MS = 600;
+/** How long the referee takes to walk to his new spot, starting as the fighters finish moving. */
+const REF_WALK_MS = 800;
 
 interface AttackFx {
   fighter: FighterId;
@@ -201,6 +206,76 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     return { x, y: y * TILT };
   };
   const moveStyle = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${MOVE_MS}ms ease-in-out` });
+  const fighterNode = (f: FighterState) => {
+    const { x, y } = screen(f.hex);
+    const opp = state.fighters[opponentOf(f.id)];
+    const dx = hexToPixel(opp.hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
+    const facing: 1 | -1 = Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
+    const lying = f.downed || (state.phase === "ground" && state.top !== f.id);
+    // Knocked down: flat on their back, away from the punch. Bottom on the ground: head toward the top fighter.
+    const lean = f.downed ? -84 : lying ? 84 : state.phase === "ground" ? 24 : state.phase === "clinch" ? 12 : 0;
+    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
+    const shakes = fx.filter((a) => a.hitFighter === f.id);
+    const headY = lying ? -26 : -FIGURE_HEIGHT - 6;
+    return (
+      <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={moveStyle(x, y)}>
+        <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
+          <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} />
+        </g>
+        {(state.phase !== "standing" || f.downed) && (
+          <text x={0} y={headY} className="guard-label">
+            {f.downed
+              ? "DOWN"
+              : state.phase === "clinch"
+                ? state.top === f.id ? "DOMINANT" : "CAGED"
+                : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
+          </text>
+        )}
+        {f.guard && (
+          <text x={0} y={14} className="guard-label">
+            {GUARD_SHORT[f.guard]}
+          </text>
+        )}
+      </g>
+    );
+  };
+
+  // The referee walks over once the fighters have moved, and shouts at them after the replay.
+  const refPrev = useRef<Hex | null>(null);
+  const fighterSpots = state.fighters.map((f) => hexKey(f.hex)).join("|");
+  const refHex = useMemo(() => (refPrev.current = refereeSpot(board, state, SIZE, refPrev.current)), [fighterSpots, radius]);
+  const shout = useMemo(() => refereeShout(state, effects?.events ?? null), [effects?.key, state.turn, state.winner]);
+  const shoutDelay = effects ? Math.max(MOVE_MS + fx.length * ATTACK_GAP_MS + 150, REF_WALK_MS + MOVE_MS) : 400;
+  const refAt = screen(refHex);
+  const refMove = { transform: `translate(${refAt.x}px, ${refAt.y}px)`, transition: `transform ${REF_WALK_MS}ms ease-in-out ${MOVE_MS - 100}ms` };
+  // See-through while he's standing on a hex you might want to click.
+  const refFaded = [...clickable, ...shownArc, ...plannedMoves].some((h) => hexEquals(h, refHex));
+  const refNode = (
+    <g key="ref" className={`referee ${refFaded ? "faded" : ""}`} pointerEvents="none" style={refMove}>
+      <Figure
+        sprites={refereeSprites(REFEREE_LOOK)}
+        limbs={REF_LIMBS}
+        rest={REFEREE_REST}
+        facing={refereeFacing(state, refHex, SIZE)}
+        lean={0}
+        swings={shout ? [{ pose: REFEREE_POINT, delayMs: shoutDelay }] : []}
+        animKey={effects?.key ?? -1}
+      />
+    </g>
+  );
+  const bubble = (() => {
+    if (!shout) return null;
+    const w = shout.length * 5.4 + 16;
+    const h = 18;
+    // Keep the bubble inside the board, however close to the edge he's standing.
+    const minX = -cageR - 6 - refAt.x + w / 2;
+    const maxX = cageR + 6 - refAt.x - w / 2;
+    const ox = Math.max(minX, Math.min(maxX, 0));
+    const by = Math.max(-FIGURE_HEIGHT - 12 - h, top + 2 - refAt.y);
+    const tail = Math.max(ox - w / 2 + 8, Math.min(ox + w / 2 - 8, 0));
+    return { w, h, ox, by, tail };
+  })();
+
 
   return (
     <svg viewBox={viewBox} className="board">
@@ -293,42 +368,13 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           </text>
         );
       })}
-      {/* Fighters back to front, so the nearer one overlaps */}
-      {[...state.fighters]
-        .sort((a, b) => hexToPixel(a.hex, SIZE).y - hexToPixel(b.hex, SIZE).y)
-        .map((f) => {
-          const { x, y } = screen(f.hex);
-          const opp = state.fighters[opponentOf(f.id)];
-          const dx = hexToPixel(opp.hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
-          const facing: 1 | -1 = Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
-          const lying = f.downed || (state.phase === "ground" && state.top !== f.id);
-          // Knocked down: flat on their back, away from the punch. Bottom on the ground: head toward the top fighter.
-          const lean = f.downed ? -84 : lying ? 84 : state.phase === "ground" ? 24 : state.phase === "clinch" ? 12 : 0;
-          const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
-          const shakes = fx.filter((a) => a.hitFighter === f.id);
-          const headY = lying ? -26 : -FIGURE_HEIGHT - 6;
-          return (
-            <g key={f.id} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none" style={moveStyle(x, y)}>
-              <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
-                <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} />
-              </g>
-              {(state.phase !== "standing" || f.downed) && (
-                <text x={0} y={headY} className="guard-label">
-                  {f.downed
-                    ? "DOWN"
-                    : state.phase === "clinch"
-                      ? state.top === f.id ? "DOMINANT" : "CAGED"
-                      : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
-                </text>
-              )}
-              {f.guard && (
-                <text x={0} y={14} className="guard-label">
-                  {GUARD_SHORT[f.guard]}
-                </text>
-              )}
-            </g>
-          );
-        })}
+      {/* Fighters and the referee back to front, so whoever's nearer overlaps */}
+      {[
+        ...state.fighters.map((f) => ({ y: hexToPixel(f.hex, SIZE).y, node: fighterNode(f) })),
+        { y: hexToPixel(refHex, SIZE).y, node: refNode },
+      ]
+        .sort((a, b) => a.y - b.y)
+        .map((a) => a.node)}
       {/* The near side of the cage, see-through, in front of everything on the mat */}
       <g className="fence-front" pointerEvents="none">
         {sides.filter((s) => !s.back).map((s, i) => <FencePanel key={`front-${i}`} a={s.a} b={s.b} />)}
@@ -353,6 +399,15 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               </g>
             );
           })}
+        </g>
+      )}
+      {shout && bubble && (
+        <g key={`shout-${effects?.key ?? -1}`} pointerEvents="none" style={refMove}>
+          <g className="ref-shout" style={{ animationDelay: `${shoutDelay}ms` }}>
+            <path d={`M ${bubble.tail - 4} ${bubble.by + bubble.h - 1} L ${bubble.tail + 1} ${bubble.by + bubble.h + 7} L ${bubble.tail + 4} ${bubble.by + bubble.h - 1} Z`} />
+            <rect x={bubble.ox - bubble.w / 2} y={bubble.by} width={bubble.w} height={bubble.h} rx={7} />
+            <text x={bubble.ox} y={bubble.by + bubble.h / 2 + 3.5}>{shout}</text>
+          </g>
         </g>
       )}
     </svg>
