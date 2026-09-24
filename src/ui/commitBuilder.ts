@@ -231,6 +231,17 @@ export function aimingAttack(b: BuilderState): Aim | null {
   return aiming(b);
 }
 
+/** Whether any movement slot (a movement card or Rest) can go with this attack and still be paid for. */
+function pairableMoves(state: GameState, id: FighterId, card: AttackCard): boolean {
+  const me = state.fighters[id];
+  const spare = me.stamina - card.stamina;
+  if (canMoveWith(card, "rest")) return true;
+  return me.hand.movement.some((mid) => {
+    const mv = getCard(mid) as MovementCard;
+    return canMoveWith(card, mv) && spare >= mv.stamina;
+  });
+}
+
 export function describeBuilder(state: GameState, id: FighterId, b: BuilderState): string {
   const me = state.fighters[id];
   const parts: string[] = [];
@@ -242,8 +253,11 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     if (b.followUp) {
       const f = getCard(me.hand.attack[b.followUp.cardIndex]);
       parts.push(b.followUp.anchor ? `then ${f.name}` : `then ${f.name} — pick the hex to aim at`);
-    } else if (b.attack.anchor && c.combo) parts.push("+ optionally another strike");
-    if (!b.moves.length && b.pendingMoveCard === null && c.phase !== "ground") parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
+    } else if (b.attack.anchor && c.combo && followUpOptions(state, id, b, b.attack.cardIndex, b.attack.anchor).length) parts.push("+ optionally another strike");
+    // Only offer a movement slot the attack can really take: never in the clinch or on the ground, only a Circle for hooks and
+    // sweeps. Not once a combo's follow-up is picked either: a movement goes first, so adding one now would throw the combo
+    // away to re-aim (move first, then Jab and the follow-up, to do all three).
+    if (!b.moves.length && b.pendingMoveCard === null && !b.followUp && pairableMoves(state, id, c)) parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
     return parts.join("  ·  ");
   }
   for (const m of b.moves) parts.push(isRest(m) ? `Rest (+${state.config.restStamina} stamina)` : slotName(state, id, m));
@@ -255,7 +269,9 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     // What can still follow this slot: on the ground never an attack; standing, a Circle opens up any attack, other moves only straights.
     const first = b.moves[0];
     const isCircle = isCardMove(first) && (getCard(me.hand.movement[first.cardIndex]) as MovementCard).move === "circle";
-    const attackPart = state.phase !== "standing" || me.downed ? "" : isCircle ? ", or an attack" : ", or a straight";
+    const { from, staminaLeft } = positionAfterMoves(state, id, b);
+    const canAttack = !me.downed && legalAttacks(state, id, from, staminaLeft, movePlayCard(state, id, first)).length > 0;
+    const attackPart = !canAttack ? "" : isCircle ? ", or an attack" : ", or a straight";
     parts.push(`+ another movement, rest, a guard${attackPart}`);
   }
   return parts.join("  ·  ");

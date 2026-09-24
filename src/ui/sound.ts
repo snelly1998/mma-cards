@@ -149,7 +149,7 @@ export function playClapper(delayMs = 0) {
   }
 }
 
-export type Impact = "hit" | "crit" | "block" | "parry" | "whiff" | "fall";
+export type Impact = "hit" | "crit" | "block" | "parry" | "whiff" | "fall" | "slam";
 
 export function playImpact(kind: Impact, delayMs = 0) {
   const c = ac();
@@ -182,7 +182,29 @@ export function playImpact(kind: Impact, delayMs = 0) {
       thump(c, at, 90, 32, 0.45, 1);
       noise(c, at, 0.25, 0.5, "lowpass", 500);
       break;
+    case "slam":
+      // A body driven into the mat: the whoosh down, a big boom, the canvas slapping, and the cage rattling after.
+      swoosh(c, at - 0.18, 0.2, 0.25, 250, 900);
+      thump(c, at, 120, 28, 0.6, 1);
+      thump(c, at + 0.015, 65, 30, 0.4, 0.6);
+      noise(c, at, 0.09, 0.8, "bandpass", 900, 0.8);
+      noise(c, at, 0.35, 0.55, "lowpass", 350);
+      noise(c, at + 0.05, 0.5, 0.12, "bandpass", 3200, 8); // the fence shaking
+      break;
   }
+}
+
+/** A limb giving way in a submission: a sharp snap, a couple of splintering cracks, and a sickening crunch. */
+export function playSnap(delayMs = 0) {
+  const c = ac();
+  if (!c) return;
+  const at = c.currentTime + delayMs / 1000;
+  noise(c, at, 0.025, 0.9, "highpass", 2500);
+  thump(c, at, 700, 180, 0.05, 0.4);
+  noise(c, at + 0.035, 0.02, 0.6, "bandpass", 4200, 3);
+  noise(c, at + 0.06, 0.018, 0.45, "bandpass", 3000, 3);
+  noise(c, at + 0.02, 0.16, 0.5, "bandpass", 700, 1.5);
+  thump(c, at + 0.01, 160, 60, 0.15, 0.5);
 }
 
 // ---------- The crowd ----------
@@ -464,7 +486,7 @@ export function playTurn(events: GameEvent[], moveMs: number, gapMs: number): nu
         const card = getCard(e.card) as AttackCard;
         // Takedowns and trips hit the mat; tying up in the clinch is a dull thud, not a punch.
         const slam = card.target === "takedown" || card.target === "trip";
-        playImpact(slam ? "fall" : card.target === "clinch" ? "block" : e.crit ? "crit" : "hit", slam ? last + 150 : last);
+        playImpact(slam ? "slam" : card.target === "clinch" ? "block" : e.crit ? "crit" : "hit", slam ? last + 150 : last);
         break;
       }
       case "attackBlocked":

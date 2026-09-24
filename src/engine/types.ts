@@ -238,6 +238,7 @@ export type GameEvent =
   | { type: "stalemate"; what: "takedown" | "submission" | "position"; /** Submission struggle: stamina each fighter lost. */ stamina?: number }
   /** Clinch entry / pass: the fighter now against the cage, and where both ended up. */
   | { type: "pinned"; fighter: FighterId; hexes: [Hex, Hex] }
-  | { type: "phaseChange"; phase: Phase; reason: string }
+  /** `was`: the position just before it changed, so a replay can show what happened there first (a getup comes last). */
+  | { type: "phaseChange"; phase: Phase; reason: string; was?: { phase: Phase; top: FighterId | null; mount: boolean } }
   /** `decision`: the judges' scorecards, when it went the distance. */
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string; decision?: Decision };

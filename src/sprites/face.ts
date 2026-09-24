@@ -296,17 +296,30 @@ export function paint(layers: Grid[], palette: Record<string, string>, width: nu
 }
 
 /** The face's layers, bottom to top, for a look at a damage stage. */
-export function faceLayers(look: FaceLook, damage: FaceDamage = 0): Grid[] {
+/** Out cold: both eyes shut, the lids drawn over them as little curves. */
+const SLEEP_EYES: Grid = rows(10,
+  ".........SSSS",
+  "........SSSSSS...SSSS",
+  "........SSSSSS...SSSSS",
+  "........oSSSSo...oSSSo",
+  "........SooooS...SoooS",
+  "........SSSSSS...SSSSS",
+  ".........SSSS",
+);
+
+/** `asleep`: choked unconscious, eyes shut. */
+export function faceLayers(look: FaceLook, damage: FaceDamage = 0, asleep = false): Grid[] {
   const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, FACIAL_HAIR[look.facialHair ?? "none"]];
   if (damage >= 1) layers.push(DAMAGE[1]);
   if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
+  if (asleep) layers.push(SLEEP_EYES);
   layers.push(HAIR[look.hair]);
   return layers;
 }
 
 /** A FACE_SIZE × FACE_SIZE grid of CSS colours (null = transparent). */
-export function composeFace(look: FaceLook, damage: FaceDamage = 0): (string | null)[][] {
-  return paint(faceLayers(look, damage), lookPalette(look), FACE_SIZE, FACE_SIZE);
+export function composeFace(look: FaceLook, damage: FaceDamage = 0, asleep = false): (string | null)[][] {
+  return paint(faceLayers(look, damage, asleep), lookPalette(look), FACE_SIZE, FACE_SIZE);
 }
 
 /** A random look from `rngState`; returns the advanced state so a second fighter can be drawn from the same stream. */

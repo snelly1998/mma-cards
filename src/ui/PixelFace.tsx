@@ -1,11 +1,11 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
-import { composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
+import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
 import type { FighterState, GameConfig } from "../engine";
 
 const cache = new Map<string, string>();
 
 /** A colour grid rendered once (per key) to a PNG data URL, for <img> and SVG <image> alike. */
-function gridDataUrl(key: string, make: () => (string | null)[][]): string {
+export function gridDataUrl(key: string, make: () => (string | null)[][]): string {
   let url = cache.get(key);
   if (!url) {
     const grid = make();
@@ -33,31 +33,33 @@ function headDamage(f: FighterState, config: GameConfig): FaceDamage {
 }
 
 /** A fighter's face as the fight has left it: their look, marked up by the damage to their head. */
-export function fighterFace(f: FighterState, config: GameConfig): string {
-  return faceDataUrl(f.look, headDamage(f, config));
+export function fighterFace(f: FighterState, config: GameConfig, asleep = false): string {
+  return faceDataUrl(f.look, headDamage(f, config), asleep);
 }
 
-export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0): string {
-  return gridDataUrl(`face/${lookKey(look)}/${damage}`, () => composeFace(look, damage));
+/** `asleep`: eyes shut (choked out), matching their figure on the board. */
+export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0, asleep = false): string {
+  return gridDataUrl(`face/${lookKey(look)}/${damage}${asleep ? "/asleep" : ""}`, () => composeFace(look, damage, asleep));
 }
 
-/** The pieces of a fighter's full-body sprite, in their corner's colours. */
-export function fighterSprites(f: FighterState, config: GameConfig, corner: string) {
-  return lookSprites(f.look, corner, headDamage(f, config));
+/** The pieces of a fighter's full-body sprite, in their corner's colours; `asleep` shuts their eyes (choked out). */
+export function fighterSprites(f: FighterState, config: GameConfig, corner: string, asleep = false) {
+  return lookSprites(f.look, corner, headDamage(f, config), asleep);
 }
 
 /** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter). */
-export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0) {
+export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false) {
   const key = `${lookKey(look)}/${corner}`;
   return {
-    body: gridDataUrl(`body/${key}/${damage}`, () => composeBody(look, damage, corner)),
+    body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep)),
     upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner)),
     forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner)),
     leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner)),
   };
 }
 
-export type Sprites = ReturnType<typeof fighterSprites>;
+/** Full-body sprite pieces; `rearForearm` swaps in a different far-side forearm (the announcer's watch hand). */
+export type Sprites = ReturnType<typeof fighterSprites> & { rearForearm?: string };
 
 /** The referee's sprite pieces, in uniform. */
 export function refereeSprites(look: FaceLook): Sprites {
@@ -67,6 +69,18 @@ export function refereeSprites(look: FaceLook): Sprites {
     upperArm: gridDataUrl(`refUpperArm/${key}`, () => composeRefLimb("upperArm", look)),
     forearm: gridDataUrl(`refForearm/${key}`, () => composeRefLimb("forearm", look)),
     leg: gridDataUrl(`refLeg/${key}`, () => composeRefLimb("leg", look)),
+  };
+}
+
+/** The ring announcer's sprite pieces: grey, in his plaid suit, the gold watch on his free (rear) hand. */
+export function announcerSprites(look: FaceLook): Sprites {
+  const key = lookKey(look);
+  return {
+    body: gridDataUrl(`announcerBody/${key}`, () => composeAnnouncerBody(look)),
+    upperArm: gridDataUrl(`announcerUpperArm/${key}`, () => composeAnnouncerLimb("upperArm", look)),
+    forearm: gridDataUrl(`announcerForearm/${key}`, () => composeAnnouncerLimb("forearm", look)),
+    rearForearm: gridDataUrl(`announcerWatchArm/${key}`, () => composeAnnouncerLimb("watchArm", look)),
+    leg: gridDataUrl(`announcerLeg/${key}`, () => composeAnnouncerLimb("leg", look)),
   };
 }
 

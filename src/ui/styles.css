@@ -95,6 +95,7 @@ footer a:hover { text-decoration: underline; }
 .figure image { image-rendering: pixelated; }
 /* Easing between rests, so a guard goes up (and comes down) rather than snapping */
 .figure .limb { transform: rotate(var(--rest)); transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease-out; }
+.figure .lean { transform-box: view-box; transform-origin: 0 0; }
 .figure .bob { animation: fig-bob 1.3s ease-in-out infinite alternate; }
 .fighter.f1 .figure .bob { animation-delay: -0.65s; }
 @keyframes fig-bob { from { transform: translateY(0); } to { transform: translateY(0.9px); } }
@@ -424,20 +425,22 @@ footer a:hover { text-decoration: underline; }
 /* Career mode */
 .career-name { width: min(320px, 100%); }
 .name-input { width: 100%; font: inherit; padding: 8px 10px; background: #0f1114; color: var(--text); border: 1px solid var(--border); border-radius: 6px; text-align: center; }
-.ladder .contract-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
-.ladder .contract-tag { font-size: 12px; font-weight: bold; }
-.ladder .contract.next { border-color: var(--p0); }
-.ladder .contract.next .contract-tag { color: var(--p0); }
-.ladder .contract.done { opacity: 0.75; }
-.ladder .contract.title strong { color: gold; }
-.ladder .contract:disabled { opacity: 0.45; }
-.ladder .contract:disabled:hover { border-color: var(--border); background: var(--panel); }
+.offers .contract-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.offers .contract-tag { font-size: 12px; font-weight: bold; color: var(--p0); }
+.offers .contract.title .contract-tag { color: gold; }
+.offers .contract.title strong { color: gold; }
 button.danger { border-color: #b33; color: #f88; }
 button.danger:hover { background: #3a1f22; }
 .career { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(560px, 100%); }
 .career h3 { align-self: stretch; margin: 16px 0 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .career .menu { width: 100%; }
 .career-record { margin-top: -8px; }
+.career-home { margin-top: -8px; font-size: 13px; }
+.career-league { font-size: 12px; }
+img.flag { display: inline-block; vertical-align: middle; border: 1px solid rgba(0, 0, 0, 0.5); border-radius: 1px; }
+img.flag-big { border-radius: 2px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+select.name-input { cursor: pointer; }
+select.name-input:disabled { cursor: default; opacity: 0.6; }
 .career-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
 .career-tiles .tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 .career-tiles .tile .muted { font-size: 12px; }
@@ -446,6 +449,20 @@ button.danger:hover { background: #3a1f22; }
 .fight-history .result-win { color: #4ade80 !important; }
 .fight-history .result-loss { color: #f87171 !important; }
 .career > .danger { margin-top: 12px; }
+.career-badge { padding: 4px 10px; border: 1px solid gold; border-radius: 999px; color: gold; font-size: 12px; }
+.title-picture { align-self: stretch; margin: -4px 0 0; font-size: 13px; }
+.rankings td:nth-child(2), .fight-card td:first-child { text-align: left; }
+.fight-card td:first-child { color: var(--text) !important; }
+.stats-table tr.me td { color: var(--p0) !important; font-weight: bold; }
+.rankings .move-up { color: #4ade80; }
+.rankings .move-down { color: #f87171; }
+.rankings tr.clickable { cursor: pointer; }
+.rankings tr.clickable:hover td { background: rgba(255, 255, 255, 0.04); }
+button.link { background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.link:hover { text-decoration-style: solid; }
+.profile-modal { width: min(520px, 100%); }
+.profile-top { display: flex; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.profile-top .career-tiles { flex: 1; }
 
 /* ---------- Career: build your fighter ---------- */
 .career-create { display: flex; gap: 20px; align-items: flex-start; justify-content: center; flex-wrap: wrap; width: 100%; max-width: 720px; margin: 0 auto; }
@@ -492,25 +509,38 @@ button.danger:hover { background: #3a1f22; }
 }
 
 /* Walkout banner and the judges' scorecards, over the board, the front stands, the crowd's bubbles and the mobile log bar */
-.walkout-banner { position: absolute; z-index: 5; top: 12px; left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(15, 17, 20, 0.85); border: 1px solid var(--border); border-radius: 8px; font-weight: bold; }
-.walkout-banner .corner { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
-.walkout-banner .corner.f0 { color: var(--p0); }
-.walkout-banner .corner.f1 { color: var(--p1); }
-.walkout-banner .name { font-size: 18px; animation: banner-in 0.35s ease-out both; }
+.walkout-banner { position: absolute; z-index: 5; top: 12px; right: 12px; }
 @keyframes banner-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.scorecards { position: absolute; z-index: 5; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-.scorecards .announcer { font-style: italic; color: var(--muted); font-size: 14px; }
-.scorecards .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); animation: banner-in 0.35s ease-out both; }
+/* Compact and pinned to the top of the board, so the fighters waiting at the front of the cage show below. */
+.scorecards { position: absolute; z-index: 5; top: 8px; left: 0; right: 0; margin: 0 auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 24px); overflow: auto; background: rgba(20, 22, 27, 0.96); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.scorecards .announcer { font-style: italic; color: var(--muted); font-size: 12px; }
+.scorecards .reading { display: flex; flex-direction: column; gap: 4px; animation: banner-in 0.35s ease-out both; }
+.scorecards .reading .announcer { color: var(--text); font-size: 13px; }
+.scorecards .verdict .f0 { color: var(--p0); }
+.scorecards .verdict .f1 { color: var(--p1); }
+.scorecards .card { display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); animation: banner-in 0.35s ease-out both; }
 .scorecards .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.scorecards .card-head .score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.scorecards .card .muted { font-size: 12px; }
+.scorecards .card-head .score { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.scorecards .card .muted { font-size: 11px; }
+.scorecards .round-scores { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.scorecards .round-scores th, .scorecards .round-scores td { padding: 1px 6px; text-align: center; }
+.scorecards .round-scores th { font-weight: normal; color: var(--muted); font-size: 11px; }
+.scorecards .round-scores td:first-child { text-align: left; padding-left: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scorecards .round-scores td.f0 { color: var(--p0); }
+.scorecards .round-scores td.f1 { color: var(--p1); }
+.scorecards .round-scores td.won { font-weight: 800; }
+.scorecards .round-scores .botched { color: #f87171; }
 .scorecards .boo { color: #f87171; font-size: 12px; font-weight: bold; }
-.scorecards .verdict { font-size: 20px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
-.scorecards .verdict .how { display: block; font-size: 13px; font-weight: normal; color: var(--muted); }
+.scorecards .verdict { font-size: 17px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
+.scorecards .verdict .how { display: block; font-size: 12px; font-weight: normal; color: var(--muted); }
 .scorecards .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .result .how-ended { font-size: 13px; font-weight: normal; }
 
 /* Grapples in the replay. Each starts from standing (undoing the lean the turn left them in) and ends in place. */
+.down-replay { transform-box: view-box; transform-origin: 0 0; }
+.guard-label.after-fall { animation: after-fall 0.15s both; }
+@keyframes after-fall { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .guard-label.after-fall { animation: none; } }
 .grapple { transform-box: view-box; transform-origin: 0 0; animation-fill-mode: both; animation-timing-function: ease-in-out; }
 .grapple.shooting { animation-name: shoot; animation-duration: 0.75s; }
 .grapple.slammed { animation-name: slammed; animation-duration: 0.9s; }
@@ -538,3 +568,22 @@ button.danger:hover { background: #3a1f22; }
   100% { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .grapple { animation: none !important; } }
+
+/* The ring announcer's call over his head during the walkouts */
+.announce-call { animation: banner-in 0.35s ease-out both; }
+.announce-call rect, .announce-call path { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.announce-call text { text-anchor: middle; fill: #111; }
+.announce-call .corner { font-size: 8px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.announce-call .corner.f0 { fill: #1d4ed8; }
+.announce-call .corner.f1 { fill: #b91c1c; }
+.announce-call .name { font-size: 13px; font-weight: 800; }
+.announce-call .from { font-size: 8px; fill: #444; }
+.announce-read text { font-size: 9px; font-weight: 700; }
+.announce-read .name { font-size: 13px; font-weight: 800; }
+.announce-read .name.f0 { fill: #1d4ed8; }
+.announce-read .name.f1 { fill: #b91c1c; }
+
+/* Choked out: Zs drifting up off a sleeping fighter's head, over and over */
+.sleep-zs text { fill: #e8eefc; stroke: #111; stroke-width: 0.6; paint-order: stroke; font-weight: 800; opacity: 0; animation: sleep-z 1.6s ease-out infinite both; }
+@keyframes sleep-z { 0% { opacity: 0; transform: translate(0, 4px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }
+@media (prefers-reduced-motion: reduce) { .sleep-zs text { animation: none; opacity: 1; } }

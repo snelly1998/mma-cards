@@ -1,17 +1,9 @@
 // Bot-vs-bot balance simulator. Run: npm run sim [games] [seed]
 
-import { DEFAULT_DECK, createGame, resolveTurn } from "../src/engine";
-import type { GameEvent, GameState } from "../src/engine";
+import type { GameEvent } from "../src/engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../src/ai";
 import type { Bot } from "../src/ai";
-
-function playGame(seed: number, bots: [Bot, Bot], rounds: number): GameState {
-  let state = createGame({ seed, names: [bots[0].name, bots[1].name], config: { rounds }, decks: [bots[0].deck ?? DEFAULT_DECK, bots[1].deck ?? DEFAULT_DECK] });
-  while (state.winner === null) {
-    state = resolveTurn(state, [bots[0].choose(state, 0), bots[1].choose(state, 1)]);
-  }
-  return state;
-}
+import { playBots } from "../src/match/autoFight";
 
 function run(games: number, seed: number, bots: [Bot, Bot], rounds: number) {
   const wins = [0, 0, 0];
@@ -21,7 +13,7 @@ function run(games: number, seed: number, bots: [Bot, Bot], rounds: number) {
   const positions: Record<string, number> = {};
   let knockdowns = 0;
   for (let i = 0; i < games; i++) {
-    const s = playGame(seed + i, bots, rounds);
+    const s = playBots([{ bot: bots[0] }, { bot: bots[1] }], seed + i, rounds);
     if (s.winner === "draw") wins[2]++;
     else if (s.winner !== null) wins[s.winner]++;
     turns += s.turn;

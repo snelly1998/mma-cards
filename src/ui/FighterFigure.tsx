@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { FighterState, GameConfig } from "../engine";
 import { BODY_H, BODY_W, ELBOW, FEET, HEAD_ROWS, JOINTS, LIMBS, type LimbKind } from "../sprites/body";
 import { buildScale } from "../sprites/build";
+import { CAPE_H, CAPE_W } from "../sprites/flags";
 import type { Grid } from "../sprites/face";
 import { fighterSprites, type Sprites } from "./PixelFace";
 import { GUARD, type Joint, type Pose } from "./poses";
@@ -59,8 +60,8 @@ function lungeStyle(swings: Swing[]): CSSProperties {
 
 interface FigureProps {
   sprites: Sprites;
-  /** The limb grids the sprites were drawn from, for their sizes. */
-  limbs: Record<LimbKind, Grid>;
+  /** The limb grids the sprites were drawn from, for their sizes (`rearForearm` for a different far-side forearm). */
+  limbs: Record<LimbKind, Grid> & { rearForearm?: Grid };
   /** The pose held between swings. */
   rest: Pose;
   /** 1 faces +x (toward the action), -1 faces -x. */
@@ -72,10 +73,14 @@ interface FigureProps {
   animKey: number;
   /** Stretch for their build: wider and taller than average above 1 (see buildScale). */
   build?: { x: number; y: number };
+  /** A flag (capeUrl) hung from the shoulders behind them. */
+  cape?: string | null;
+  /** Tip to a new `lean` over this long (e.g. getting up off the mat) instead of snapping there. */
+  leanMs?: number;
 }
 
 /** A pixel-art person standing at the origin (feet), limbs hung from their joints so they can swing. */
-export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build }: FigureProps) {
+export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build, cape, leanMs }: FigureProps) {
   const legW = limbs.leg[0].length;
   const legH = limbs.leg.length;
   // A build stretches the torso and legs out from the feet. The head and arms stay their own size: the head sits on the
@@ -93,7 +98,11 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
           <image href={sprites.upperArm} x={-3} y={-1} width={6} height={limbs.upperArm.length} />
           <g transform={`translate(0 ${ELBOW})`}>
             <g className="limb" style={jointStyle(`${side}Fore`, swings, rest)}>
-              <image href={sprites.forearm} x={-3} y={-1} width={6} height={limbs.forearm.length} />
+              {side === "rear" && sprites.rearForearm && limbs.rearForearm ? (
+                <image href={sprites.rearForearm} x={-3} y={-1} width={6} height={limbs.rearForearm.length} />
+              ) : (
+                <image href={sprites.forearm} x={-3} y={-1} width={6} height={limbs.forearm.length} />
+              )}
             </g>
           </g>
         </g>
@@ -118,11 +127,25 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
     </svg>
   );
   return (
-    <g className="figure" transform={`scale(${SPRITE_PX * facing} ${SPRITE_PX}) rotate(${lean})`}>
+    <g className="figure" transform={`scale(${SPRITE_PX * facing} ${SPRITE_PX})`}>
+      <g className="lean" style={{ transform: `rotate(${lean}deg)`, transition: leanMs ? `transform ${leanMs}ms ease-out` : undefined }}>
       <g key={animKey} className="lunge" style={lungeStyle(swings)}>
         <g className="bob">
           <g transform={`translate(${-FEET.x} ${-FEET.y})`}>
             <g transform={stretch}>
+              {/* Held out behind the body and legs, across the shoulders. */}
+              {/* Flipped back for a fighter facing left, so the flag never reads backwards. */}
+              {cape && (
+                <image
+                  className="cape"
+                  href={cape}
+                  x={FEET.x - CAPE_W / 2}
+                  y={HEAD_ROWS}
+                  width={CAPE_W}
+                  height={CAPE_H}
+                  transform={facing === -1 ? `translate(${2 * FEET.x} 0) scale(-1 1)` : undefined}
+                />
+              )}
               {bodyRows(HEAD_ROWS, BODY_H)}
               {leg("rear")}
               {leg("lead")}
@@ -132,6 +155,7 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
             {arm("lead")}
           </g>
         </g>
+      </g>
       </g>
     </g>
   );
@@ -149,9 +173,13 @@ interface Props {
   animKey: number;
   /** Stance between strikes; guard unless they're sitting in the corner or celebrating. */
   pose?: Pose;
+  cape?: string | null;
+  /** Choked out: eyes shut. */
+  asleep?: boolean;
+  leanMs?: number;
 }
 
 /** A fighter in their corner's kit, in guard between strikes. */
-export function FighterFigure({ fighter, config, pose, ...rest }: Props) {
-  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id])} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
+export function FighterFigure({ fighter, config, pose, asleep, ...rest }: Props) {
+  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id], asleep)} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
 }

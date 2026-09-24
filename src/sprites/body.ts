@@ -111,8 +111,8 @@ function autoShadeSkin(g: Grid): Grid {
 const SHADED_TORSO = autoShadeSkin(TORSO);
 
 /** Head, torso and shorts (no limbs), BODY_W × BODY_H. */
-export function composeBody(look: FaceLook, damage: FaceDamage, corner: string): (string | null)[][] {
-  const head = faceLayers(look, damage).map((g) => g.slice(0, HEAD_ROWS));
+export function composeBody(look: FaceLook, damage: FaceDamage, corner: string, asleep = false): (string | null)[][] {
+  const head = faceLayers(look, damage, asleep).map((g) => g.slice(0, HEAD_ROWS));
   return paint([...head, SHADED_TORSO], kitPalette(look, corner), BODY_W, BODY_H);
 }
 
@@ -228,4 +228,70 @@ export function composeCoachBody(look: FaceLook, corner: string): (string | null
 export function composeCoachLimb(kind: LimbKind, look: FaceLook, corner: string): (string | null)[][] {
   const g = REF_LIMBS[kind];
   return paint([g], coachPalette(look, corner), g[0].length, g.length);
+}
+
+// ---------- The ring announcer: grey hair, and a loud plaid suit with a bow tie ----------
+
+const ANNOUNCER_TORSO: Grid = [
+  ...Array<string>(29).fill(""),
+  "........ooKKKKWSSWKKKKoo",
+  ".......oKKKKKKRRRRKKKKKKo",
+  "......oKKKKKKKWWWWKKKKKKKo",
+  "......oKKKKKKKKWWKKKKKKKKo",
+  "......oKKKKKKKKWWKKKKKKKKo",
+  ".......oKKKKKKKoKKKKKKKKo",
+  ".......oKKKKKKKKKKKKKKKKo",
+  ".......oKKKKKKKoKKKKKKKKo",
+  "........oKKKKKKKKKKKKKKo",
+  "........oKKKKKKKKKKKKKKo",
+  ".......oPPPPPPPPPPPPPPPPo",
+  ".......oPPPPPPPPPPPPPPPPo",
+  ".......oPPPPPPPppPPPPPPPo",
+  ".......oPPPPPPPooPPPPPPPo",
+  ".......oooooooo..oooooooo",
+];
+
+export const ANNOUNCER_LIMBS = {
+  upperArm: [".oKKo.", "oKKKKo", "oKKKKo", "oKKKKo", "oKKKKo", "oKKKKo", "oKKKKo", "oKKKKo", "oKKKKo", ".oKKo."],
+  // The hand round the microphone.
+  forearm: [".oKKo.", "oKKKKo", "oKKKKo", "oKKKKo", "oWWWWo", "oSSSso", "oSSSso", ".oQQo.", ".oQQo.", "..oo.."],
+  leg: REF_LIMBS.leg,
+} satisfies Record<LimbKind, Grid>;
+
+/** His free hand, the one he throws out at the crowd: a big gold watch at the cuff, face and all. */
+export const ANNOUNCER_WATCH_ARM: Grid = [".oKKo.", "oKKKKo", "oKKKKo", "oWWWWo", "jJJJJj", "JVVVwJ", "JVoVVJ", "JVVVVJ", "jJJJJj", "oSSSso", "oSSSso", ".oSSo."];
+
+/** Gold checks over the purple: every fourth row and column of the suit. */
+function plaid(g: Grid): Grid {
+  return g.map((row, y) => [...row].map((c, x) => ((c === "K" || c === "P") && (x % 4 === 1 || y % 4 === 1) ? "k" : c)).join(""));
+}
+
+function announcerPalette(look: FaceLook): Record<string, string> {
+  return {
+    ...uniformPalette(look),
+    // Gone grey.
+    H: "#a7a7ad",
+    d: "#77777e",
+    K: "#6d2a86",
+    P: "#6d2a86",
+    p: "#4c1d5e",
+    k: "#e8b923",
+    W: "#f4f4f4",
+    R: "#d0202e",
+    Q: "#141414",
+    // The watch: gold, a darker edge, and a cream face.
+    J: "#ffd900",
+    j: "#9a6b00",
+    V: "#fffbe8",
+  };
+}
+
+export function composeAnnouncerBody(look: FaceLook): (string | null)[][] {
+  const head = faceLayers(look).map((g) => g.slice(0, HEAD_ROWS));
+  return paint([...head, plaid(ANNOUNCER_TORSO)], announcerPalette(look), BODY_W, BODY_H);
+}
+
+export function composeAnnouncerLimb(kind: LimbKind | "watchArm", look: FaceLook): (string | null)[][] {
+  const g = plaid(kind === "watchArm" ? ANNOUNCER_WATCH_ARM : ANNOUNCER_LIMBS[kind]);
+  return paint([g], announcerPalette(look), g[0].length, g.length);
 }

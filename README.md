@@ -49,7 +49,7 @@ sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/count
 Two courses (`TutorialKind`), chosen from the home menu's Tutorials picker or `?tutorial=advanced` (any other value
 opens the basics). **Basics** is one continuous fight — step and jab, circle, counter, clinch, knee on the cage, trip,
 pass to mount, ground and pound, block the getup — after which the player can finish the fight or start **Advanced**:
-standalone drills for the quirks (head movement, speed and stun, sweeps and walking into them, lunge + takedown,
+standalone drills for the quirks (head movement, speed and stun, the jab combo, sweeps and walking into them, lunge + takedown,
 knockdowns and debuffs, punching a downed fighter, standing up, a submission finish).
 
 - `src/ui/lessons.ts`: one `Lesson` per turn. `setup` deals fixed hands (drills also reset hexes, phase and

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "sim": "tsx sim/simulate.ts",
+    "sim:circuit": "tsx sim/circuit.ts",
     "typecheck": "tsc --noEmit",
     "deploy": "npm run build && git add -A && git commit -m \"Deploy build\" && git push"
   },

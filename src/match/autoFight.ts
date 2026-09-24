@@ -1,0 +1,36 @@
+// Bot-vs-bot fights played out with nobody watching: the balance sim, and the career circuit's undercard.
+
+import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
+import type { FighterId, GameState } from "../engine";
+import type { Bot } from "../ai";
+
+export interface AutoFighter {
+  bot: Bot;
+  name?: string;
+  /** Starting health; the default when unset. */
+  health?: number;
+}
+
+/** Play a whole fight between two bots and return the final state. */
+export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rounds: number): GameState {
+  const [a, b] = fighters;
+  let state = createGame({
+    seed,
+    names: [a.name ?? a.bot.name, b.name ?? b.bot.name],
+    config: { rounds },
+    decks: [a.bot.deck ?? DEFAULT_DECK, b.bot.deck ?? DEFAULT_DECK],
+    health: [a.health ?? DEFAULT_CONFIG.maxHealth, b.health ?? DEFAULT_CONFIG.maxHealth],
+  });
+  while (state.winner === null) state = resolveTurn(state, [a.bot.choose(state, 0), b.bot.choose(state, 1)]);
+  return state;
+}
+
+export type AutoMethod = "KO" | "submission" | "decision";
+
+/** Who won a bot-vs-bot fight, and how. */
+export function autoFight(fighters: [AutoFighter, AutoFighter], seed: number, rounds: number): { winner: FighterId | "draw"; method: AutoMethod } {
+  const state = playBots(fighters, seed, rounds);
+  const over = state.log.find((e) => e.type === "gameOver");
+  const method: AutoMethod = over?.type === "gameOver" && (over.reason === "KO" || over.reason === "submission") ? over.reason : "decision";
+  return { winner: state.winner!, method };
+}

@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
-import { LADDER } from "../career/ladder";
-import { deleteCareer, fightProgress, loadCareer, newCareer, recordFight, saveCareer, startFight as careerStartFight } from "../career/store";
+import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
+import { PLAYER, STYLES, champion, fighter, playerBout } from "../career/circuit";
+import { deleteCareer, fightProgress, loadCareer, newCareer, recordFight, saveCareer, signFight } from "../career/store";
 import type { Career, FightResult, Method } from "../career/store";
+import { countryFor, fromText, leagueName } from "../career/places";
+import type { Home } from "../career/places";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
@@ -12,10 +15,11 @@ import { hostGame, joinGame } from "../net/peerMatch";
 import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
 import { Scorecards, totalsText, verdictText } from "./Scorecards";
-import { CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
+import type { AnnouncerLine } from "./Scorecards";
+import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
 import type { Scene } from "./fightNight";
 import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
-import { isMuted, playBell, playClapper, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
+import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog } from "./EventLog";
@@ -49,8 +53,11 @@ const AREA_DEBUFF = {
 } as const;
 
 
+/** `?vs=<index>` opponents: the random bot, the four styles, then the heuristic bot. */
+const TEST_BOTS = [randomBot, ...STYLE_BOTS, heuristicBot];
+
 export function App() {
-  // `?vs=<index>` jumps straight into a fight with that rung of the career ladder, outside the career (handy for testing).
+  // `?vs=<index>` jumps straight into a fight with one of the bots, outside the career (handy for testing).
   const [showRules, setShowRules] = useState(false);
   const params = new URLSearchParams(window.location.search);
   const [rounds, setRounds] = useState(() => (params.get("rounds") === "5" ? 5 : 3));
@@ -62,19 +69,20 @@ export function App() {
     const t = tutorialParam(params);
     if (t) return tutorialMatch(t);
     const vs = params.get("vs");
-    const o = vs !== null ? LADDER[Number(vs)] : undefined;
-    return o ? botMatch(o.bot, o.label, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds, undefined, undefined, o.build) : null;
+    const bot = vs !== null ? TEST_BOTS[Number(vs)] : undefined;
+    return bot ? botMatch(bot, bot.name, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds) : null;
   });
-  /** The saved career (undefined while IndexedDB is still loading), and which ladder rung the current fight is. */
+  /** The saved career (undefined while IndexedDB is still loading), and the career bout being fought, if any. */
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
-  const [careerRung, setCareerRung] = useState<number | null>(null);
+  const [careerBout, setCareerBout] = useState<CareerBout | null>(null);
   useEffect(() => {
     loadCareer().then((c) => {
-      // A career fight left unfinished (tab closed, reloaded) waits on the hub to be resumed, unless it's from an old
-      // save that didn't keep the fight: that goes down as thrown in.
-      if (c?.inFight && !c.inFight.state) {
-        const { rung, opponent } = c.inFight;
-        return updateCareer(recordFight(c, { rung, opponent, title: !!LADDER[rung]?.title, outcome: "loss", method: "towel" }));
+      // A career fight left unfinished (tab closed, reloaded) waits on the hub to be resumed, and one signed but not
+      // started waits to be advanced to, unless it's from an old save that didn't keep the fight: that goes down as
+      // thrown in.
+      if (c?.inFight && !c.inFight.state && !c.inFight.signed) {
+        const { opponent, title } = c.inFight;
+        return updateCareer(recordFight(c, { opponent, title, outcome: "loss", method: "towel" }));
       }
       setCareer(c);
     });
@@ -86,28 +94,35 @@ export function App() {
     else deleteCareer();
   }
 
-  function startFight(m: Match, tutorialKind: TutorialKind | null = null, rung: number | null = null) {
+  function startFight(m: Match, tutorialKind: TutorialKind | null = null, bout: CareerBout | null = null) {
     setTutorial(tutorialKind);
-    setCareerRung(rung);
+    setCareerBout(bout);
     setMatch(m);
   }
 
-  /** Sign a contract, or (for the fight already on) pick it back up where it was left. */
-  function startCareerFight(rung: number) {
-    if (!career) return;
-    const c = LADDER[rung];
-    const resume = career.inFight?.rung === rung ? career.inFight.state : undefined;
-    const m = botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look, c.build, resume);
-    updateCareer(careerStartFight(career, rung, c.label, m.initial));
-    startFight(m, null, rung);
+  /** Sign to fight one of the opponents on offer: the card in between is fought, and the hub shows how it went. */
+  function signCareerFight(opponentId: string) {
+    if (!career || career.inFight) return;
+    updateCareer(signFight(career, opponentId));
+  }
+
+  /** Advance to the fight you've signed, or pick the one already on back up where it was left. */
+  function startCareerFight() {
+    if (!career?.inFight) return;
+    const { opponentId, opponent, title, state: resume } = career.inFight;
+    const them = fighter(career.circuit, opponentId)!;
+    const rounds = playerBout(career.circuit)!.rounds;
+    const m = botMatch(STYLES[them.style].bot, them.name, them.health, DEFAULT_CONFIG.maxHealth, rounds, career.name, career.look, them.look, resume);
+    updateCareer(fightProgress(career, m.initial));
+    startFight(m, null, { opponent, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
 
   /** Give up the unfinished fight from the hub: a loss by towel, with the numbers from as far as it got. */
   function towelUnfinished() {
     if (!career?.inFight) return;
-    const { rung, opponent, state } = career.inFight;
+    const { opponent, title, state } = career.inFight;
     const [whole] = state ? computeStats(state) : [];
-    updateCareer(recordFight(career, { rung, opponent, title: !!LADDER[rung]?.title, outcome: "loss", method: "towel", mine: whole?.[0], theirs: whole?.[1] }));
+    updateCareer(recordFight(career, { opponent, title, outcome: "loss", method: "towel", mine: whole?.[0], theirs: whole?.[1] }));
   }
 
   // Network lobby state
@@ -176,10 +191,10 @@ export function App() {
                 <strong>{career ? "Continue career" : "Start career"}</strong>
                 <span className="muted">
                   {career
-                    ? career.inFight?.state
-                      ? `${career.name} · fight with ${career.inFight.opponent} still on`
-                      : `${career.name} · ${career.wins}-${career.losses}-${career.draws}${career.beaten >= LADDER.length ? " · Champion" : ""}`
-                    : "Make a name for yourself: work up the ladder from the regional scene to a title fight."}
+                    ? career.inFight
+                      ? `${career.name} · fight with ${career.inFight.opponent} ${career.inFight.state ? "still on" : "signed"}`
+                      : `${career.name} · ${career.wins}-${career.losses}-${career.draws}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`
+                    : "Represent your country: climb your region's amateur league and fight for the belt."}
                 </span>
               </button>
             </div>
@@ -250,9 +265,9 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
+              <CareerHub career={career} onSign={signCareerFight} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
             ) : (
-              <CareerStart onStart={(name, look) => updateCareer(newCareer(name, look))} />
+              <CareerStart onStart={(name, look, home) => updateCareer(newCareer(name, look, home))} />
             ))}
 
           {screen !== "home" && (
@@ -272,20 +287,22 @@ export function App() {
       </div>
     );
   }
-  const contract = careerRung !== null ? LADDER[careerRung] : null;
+  const bout = careerBout;
   return (
     <Fight
-      key={`${match.label}${match.playerId}${tutorial ?? ""}${careerRung ?? ""}`}
+      key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : contract ? contract.billing : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout ? `${leagueName(career?.home)} · Night ${bout.card}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
-        contract && career
+        bout && career
           ? {
               playerName: career.name,
-              title: contract.title ?? false,
+              home: career.home,
+              title: bout.title,
+              defending: bout.defending,
               onProgress: (state) => updateCareer(fightProgress(career, state)),
-              onResult: (r) => updateCareer(recordFight(career, { rung: careerRung!, opponent: contract.label, title: contract.title ?? false, ...r })),
+              onResult: (r) => updateCareer(recordFight(career, { opponent: bout.opponent, title: bout.title, ...r })),
             }
           : undefined
       }
@@ -310,7 +327,7 @@ export function App() {
         match.close();
         setMatch(null);
         setTutorial(null);
-        setCareerRung(null);
+        setCareerBout(null);
       }}
     />
   );
@@ -341,10 +358,22 @@ function Footer() {
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
 
+/** The career bout on: who against, on which card, and whether the belt's on the line (and yours to defend). */
+interface CareerBout {
+  opponent: string;
+  title: boolean;
+  card: number;
+  defending: boolean;
+}
+
 /** A career fight: no rematches, and the result goes on your record. */
 interface CareerFight {
   playerName: string;
+  /** Where you're from: the whole league fights out of your region. */
+  home?: Home;
   title: boolean;
+  /** You go in holding the belt. */
+  defending: boolean;
   onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
   /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
   onProgress: (state: GameState) => void;
@@ -361,6 +390,18 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   onQuit: () => void;
 }) {
   const PLAYER = match.playerId;
+  /** What the announcer says about where a career fighter's from; your opponents all fight out of your region too. */
+  const fromLine = (id: FighterId): string | undefined => {
+    const home = career?.home;
+    if (!home) return undefined;
+    if (id === PLAYER) return `Fighting out of ${fromText(home)}`;
+    const country = flags?.[id];
+    return country && country !== home.country ? `Representing ${country}, fighting out of ${home.region}` : `Fighting out of ${home.region}`;
+  };
+  // In a career fight, the countries the two represent (by fighter id), for their flags.
+  const flags = career?.home
+    ? [0, 1].map((id) => (id === PLAYER ? career.home!.country : countryFor(match.label, career.home)))
+    : undefined;
   const OTHER = PLAYER === 0 ? 1 : 0;
   const [state, setState] = useState<GameState>(match.initial);
   const [builder, setBuilder] = useState<BuilderState>(EMPTY_BUILDER);
@@ -382,6 +423,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const [muted, setMutedState] = useState(isMuted);
   /** The round just ended: the clock sits at 0:00 (and the round number on the old round) until the sheet closes. */
   const [roundBreak, setRoundBreak] = useState(false);
+  /** Holding the position from before a getup while the turn's strikes replay (see `view`). */
+  const [holdPhase, setHoldPhase] = useState(false);
   const clock = useFightClock(state, roundBreak);
   const timers = useRef<number[]>([]);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
@@ -394,6 +437,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   /** The fight's over and its ending (scorecards, cage climb) has played, so the result can go up. */
   const [finaleDone, setFinaleDone] = useState(false);
   const [scorecards, setScorecards] = useState<Decision | null>(null);
+  /** What the announcer's saying in the cage while he reads the cards. */
+  const [announcerLine, setAnnouncerLine] = useState<AnnouncerLine | null>(null);
   const walkingOut = scene?.kind === "walkout";
 
   /** Both fighters walk out, then the opening bell. */
@@ -402,6 +447,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setScene({ kind: "walkout", key });
     setAnnounce(0);
     later(RED_WALK_AT_MS, () => sceneKey.current === key && setAnnounce(1));
+    // Both in: the announcer's done, and walks out of the cage before the bell.
+    later(ANNOUNCER_LEAVE_AT_MS, () => sceneKey.current === key && setAnnounce(null));
     later(WALKOUT_MS, () => endWalkout(key));
   }
   function endWalkout(key: number) {
@@ -491,10 +538,15 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   }
   // Between rounds the board and fighter cards hold the picture from the bell until the stats sheet is closed; the
   // real state (next round's hands, fighters back in their corners) takes over after that.
+  // A getup (or a clinch break) comes last in a turn, after the strikes: while those replay, the board holds the
+  // position they were thrown from (a sub or ground and pound on the mat), and then they get up.
   const view = useMemo(() => {
     const bell = roundBreak ? lastEvents.find((e) => e.type === "roundStart") : undefined;
-    return bell?.type === "roundStart" ? atTheBell(state, bell.bell) : state;
-  }, [state, roundBreak, lastEvents]);
+    if (bell?.type === "roundStart") return atTheBell(state, bell.bell);
+    const up = holdPhase ? lastEvents.find((e) => e.type === "phaseChange" && e.phase === "standing") : undefined;
+    if (up?.type === "phaseChange" && up.was) return { ...state, phase: up.was.phase, top: up.was.top, mount: up.was.mount };
+    return state;
+  }, [state, roundBreak, lastEvents, holdPhase]);
   // The last turn's strike replay, until a round reset has moved everyone off the hexes it was drawn on.
   const replay = lastEvents.length > 0 && (roundBreak || !lastEvents.some((e) => e.type === "roundStart"));
 
@@ -553,6 +605,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setLastEvents(events);
     setState(next);
     const replayEnd = afterTurnSounds(next, events);
+    // Strikes and then a getup: hold them where they were until the strikes have played out.
+    const gotUp = events.some((e) => e.type === "phaseChange" && e.phase === "standing" && e.was);
+    const struck = events.some((e) => e.type.startsWith("attack"));
+    setHoldPhase(gotUp && struck);
+    if (gotUp && struck) later(replayEnd + 200, () => setHoldPhase(false));
     setBuilder(EMPTY_BUILDER);
     setWaiting(false);
     setOpponentReady(false);
@@ -598,11 +655,16 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       const winner = next.winner;
       if (over?.type === "gameOver" && over.decision) {
         const decision = over.decision;
+        // Both meet the referee in the middle (draped in their flags) to hear the cards.
+        later(end + 500, () => setScene({ kind: "decision", key: ++sceneKey.current, winner: null }));
         later(end + 1400, () => setScorecards(decision));
       } else if (winner !== "draw") {
+        // A submission ends one of two ways, even odds: the limb snaps, or they're choked out cold.
+        const out = over?.type === "gameOver" && over.reason === "submission" ? (Math.random() < 0.5 ? "snapped" : "asleep") : undefined;
+        if (out === "snapped") playSnap(end + 60);
         later(end + 500, () => {
           const key = ++sceneKey.current;
-          setScene({ kind: "celebrate", key, winner });
+          setScene({ kind: "celebrate", key, winner, out });
           later(CELEBRATE_MS, () => sceneKey.current === key && setFinaleDone(true));
         });
       } else {
@@ -713,7 +775,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
         <div className="status">
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`} data-tut={`fighter-${f.id}`}>
-              <PixelFace src={fighterFace(f, cfg)} scale={2} className="portrait" />
+              {/* The same face as on the board: marked up by the damage, and eyes shut if they've been choked out. */}
+              <PixelFace src={fighterFace(f, cfg, scene?.kind === "celebrate" && scene.out === "asleep" && scene.winner !== f.id)} scale={2} className="portrait" />
               <div className="fighter-info">
                 <div className="fighter-name">
                   <strong>{f.name}</strong>
@@ -755,6 +818,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           <Board
             state={scene?.kind === "corner" || scene?.kind === "roundStart" ? state : view}
             scene={scene}
+            flags={flags}
+            announcing={walkingOut && announce !== null ? { corner: announce, from: fromLine(announce) } : null}
+            announcerLine={announcerLine}
             playerId={PLAYER}
             clickable={clickable}
             clickableRole={role}
@@ -764,10 +830,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
             effects={replay && scene?.kind !== "corner" && scene?.kind !== "roundStart" ? { key: state.turn, events: lastEvents } : null}
           />
-          {walkingOut && announce !== null && (
+          {walkingOut && (
+            // The announcer's calling them out on the board; this is just the way past it.
             <div className="walkout-banner">
-              <span className={`corner f${announce}`}>{announce === 0 ? "In the blue corner" : "And in the red corner"}</span>
-              <span key={announce} className="name">{state.fighters[announce].name}</span>
               <button className="small" onClick={() => endWalkout(scene!.key)}>Skip</button>
             </div>
           )}
@@ -781,9 +846,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
               <Scorecards
                 decision={scorecards}
                 names={[state.fighters[0].name, state.fighters[1].name]}
+                onLine={setAnnouncerLine}
                 onDone={() => {
                   setScorecards(null);
-                  setFinaleDone(true);
+                  // The verdict: the winner's arms go up, and a moment later the result.
+                  const key = sceneKey.current;
+                  setScene((s) => (s?.kind === "decision" ? { ...s, winner: state.winner } : s));
+                  later(1200, () => sceneKey.current === key && setFinaleDone(true));
                 }}
               />
             )
@@ -804,12 +873,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                 ? "Draw."
                 : state.winner === PLAYER
                   ? career.title
-                    ? `And new… ${career.playerName} is the champion! 🏆`
+                    ? career.defending
+                      ? `And still… ${career.playerName} is the champion! 🏆`
+                      : `And new… ${career.playerName} is the champion! 🏆`
                     : `${career.playerName} wins!`
                   : `${match.label} wins.`}
               <HowItEnded state={state} />
               <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
-                {state.winner === PLAYER ? "The promotion has a new contract waiting." : "Back to the gym. You can take this fight again."}
+                {state.winner === PLAYER ? "See how the rest of the card went on the hub." : "Back to the gym. The rest of the card's results are on the hub."}
               </span>
               <button className="primary" onClick={onQuit}>Back to the hub</button>
             </div>

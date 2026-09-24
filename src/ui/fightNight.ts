@@ -2,6 +2,7 @@
 
 import type { FighterId } from "../engine";
 import { randomLook } from "../sprites/face";
+import type { FaceLook } from "../sprites/face";
 import { GUARD, type Pose } from "./poses";
 
 /** A staged moment on the board, on top of the fight itself. `key` restarts its animations. */
@@ -12,8 +13,16 @@ export type Scene =
   | { kind: "corner"; key: number; seated: boolean }
   /** The next round: the fighters stand, the corner teams file out, and the referee shuts the door. Then the bell. */
   | { kind: "roundStart"; key: number }
-  /** A finish: the winner climbs the cage, arms up. */
-  | { kind: "celebrate"; key: number; winner: FighterId };
+  /**
+   * A finish: the winner climbs the cage, arms up, while the referee kneels by the loser waving it off. A submission
+   * ends one of two ways: `asleep` (choked out cold, Zs over their head) or `snapped` (the limb gave).
+   */
+  | { kind: "celebrate"; key: number; winner: FighterId; out?: "asleep" | "snapped" }
+  /**
+   * Going to the judges: both fighters meet the referee in the middle, draped in their flags, while the cards are read;
+   * then (`winner` set) the winner's arms go up.
+   */
+  | { kind: "decision"; key: number; winner: FighterId | "draw" | null };
 
 /**
  * The walkway to the cage: a tunnel through the stands, straight out from the cage door (in the front-left side) along
@@ -28,8 +37,12 @@ export const DOOR_SWING_MS = 600;
 export const WALK_MS = 2200;
 export const BLUE_WALK_AT_MS = 500;
 export const RED_WALK_AT_MS = BLUE_WALK_AT_MS + 1500;
+/** Once he's read the cards, the announcer walks out of the cage (through the door, up the tunnel) in this long. */
+export const ANNOUNCER_EXIT_MS = 2600;
+/** Both fighters in: the announcer's done, and he walks out through the door the referee's holding. */
+export const ANNOUNCER_LEAVE_AT_MS = RED_WALK_AT_MS + WALK_MS + 200;
 /** The whole walkout, bell included. */
-export const WALKOUT_MS = RED_WALK_AT_MS + WALK_MS + 500;
+export const WALKOUT_MS = ANNOUNCER_LEAVE_AT_MS + ANNOUNCER_EXIT_MS + 300;
 
 /**
  * Corners: the walk back while the referee goes to the door, the corner teams filing in one after another (blue and
@@ -48,13 +61,39 @@ export const CORNER_SCENE_MS = CORNER_SIT_MS + 1400;
 export const TEAM_OUT_GAP_MS = 150;
 export const ROUND_START_MS = (2 * TEAM_SIZE - 1) * TEAM_OUT_GAP_MS + TEAM_WALK_MS + 400;
 
+/** How far either side of the referee the fighters stand for the decision (board units). */
+export const DECISION_GAP = 56;
+
 /** Walking to the cage, then the climb, then the celebrating. */
 export const TO_CAGE_MS = 1100;
 export const CLIMB_MS = 600;
 export const CELEBRATE_MS = TO_CAGE_MS + CLIMB_MS + 1600;
 
+/** The ring announcer: an old boy with a grey handlebar, and a mic up to his mouth. */
+export const ANNOUNCER_LOOK: FaceLook = { skin: "light", hair: "buzz", hairColor: "black", tattoo: "none", facialHair: "handlebar" };
+export const ANNOUNCER_REST: Pose = { rearUpper: 18, rearFore: 20, leadUpper: -35, leadFore: -150, rearLeg: 4, leadLeg: -4, lunge: 0 };
+/** Throwing an arm out toward the corner he's calling (the gold watch flashing). */
+export const ANNOUNCER_CALL: Partial<Pose> = { rearUpper: -120, rearFore: -10 };
+/** Talking with his free hand while he reads: it comes up and out, then across, and the mic bobs with it. */
+export const ANNOUNCER_TALK: Partial<Pose>[] = [
+  { rearUpper: -60, rearFore: -50, leadUpper: -42 },
+  { rearUpper: -30, rearFore: -80, leadUpper: -30 },
+];
+
 /** Sat on the stool: legs out in front, hands on the knees. */
 export const SEATED: Pose = { rearUpper: -20, rearFore: -50, leadUpper: -35, leadFore: -40, rearLeg: -80, leadLeg: -88, lunge: 0 };
+/** The referee down on one knee by the finished fighter: front leg out, back knee on the mat. */
+export const REF_KNEEL: Pose = { rearUpper: 14, rearFore: -26, leadUpper: -14, leadFore: 26, rearLeg: 30, leadLeg: -78, lunge: 0 };
+/** How far kneeling drops him (board units). */
+export const REF_KNEEL_DROP = 6;
+/** Waving it off: both arms swept up and crossed over his head, then back out. */
+export const WAVE_OFF: Partial<Pose> = { rearUpper: 150, rearFore: -40, leadUpper: -150, leadFore: 40 };
+export const WAVE_MS = 520;
+
+/** Stood waiting on the judges: arms hanging loose. */
+export const AT_EASE: Pose = { rearUpper: 14, rearFore: 10, leadUpper: -14, leadFore: -10, rearLeg: 5, leadLeg: -5, lunge: 0 };
+/** Holding their flag spread out behind them: arms out and down, a corner in each hand. */
+export const FLAG_HOLD: Pose = { rearUpper: 58, rearFore: -18, leadUpper: -58, leadFore: 18, rearLeg: 6, leadLeg: -6, lunge: 0 };
 /** Up on the cage: both arms in the air. */
 export const ARMS_UP: Pose = { ...GUARD, rearUpper: 160, rearFore: 15, leadUpper: -160, leadFore: -15 };
 /** The referee reaching out for the cage door. */

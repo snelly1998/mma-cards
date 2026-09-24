@@ -127,6 +127,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   const changePhase = (phase: Phase, reason: string) => {
     if (state.phase === phase) return;
     const old = state.phase;
+    const was = { phase: old, top: state.top, mount: state.mount };
     state.phase = phase;
     state.top = null;
     state.mount = false;
@@ -140,7 +141,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         me.hand[kind] = [];
       }
     }
-    events.push({ type: "phaseChange", phase, reason });
+    events.push({ type: "phaseChange", phase, reason, was });
   };
 
   // ---- 1. Pay for cards, discard them, set guards, drop guards for attackers ----

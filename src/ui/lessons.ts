@@ -3,7 +3,7 @@
 
 import { AREAS, DEFAULT_CONFIG, attackArc, getCard, hexDistance, hexEquals, isCardMove, isRest, isStandUp, naturalSweeps } from "../engine";
 import type { AttackCard, CardKind, Commit, DefenseCard, FighterState, GameState, Hex, MovePlay } from "../engine";
-import { buildCommit, clickableHexes, strikeOrigin } from "./commitBuilder";
+import { aimingAttack, buildCommit, clickableHexes, strikeOrigin } from "./commitBuilder";
 import type { BuilderState } from "./commitBuilder";
 
 /**
@@ -31,6 +31,8 @@ export interface Lesson {
   /** Read-and-Next tips once the turn has played out: one page, so each lesson costs a single Next. */
   outro(s: GameState): Tip[];
   commitText?: string;
+  /** Teaches a combo: an aimed opener on its own isn't finished yet, so keep walking the player to the follow-up. */
+  combo?: boolean;
 }
 
 // Numbers quoted in the lessons come straight from the cards and config, so they never drift from the rules.
@@ -59,9 +61,9 @@ function pickHex(s: GameState, b: BuilderState, want: (h: Hex) => boolean, text:
   return tip((narrowed.length ? narrowed : live).map(hexSpot), text);
 }
 
-/** Aim the chosen attack: light the anchors whose arc covers Coach. */
+/** Aim the chosen attack (a combo's follow-up once it's picked): light the anchors whose arc covers Coach. */
 function aim(s: GameState, b: BuilderState, text: string): Tip {
-  const card = getCard(s.fighters[P].hand.attack[b.attack!.cardIndex]) as AttackCard;
+  const card = getCard(s.fighters[P].hand.attack[aimingAttack(b)!.cardIndex]) as AttackCard;
   const origin = strikeOrigin(s, P, b);
   const coach = s.fighters[C].hex;
   return pickHex(s, b, (anchor) => {
@@ -91,9 +93,9 @@ function guardUp(move: string, moveText: string, guard: string, guardText: strin
 export function actTip(lesson: Lesson, s: GameState, b: BuilderState): Tip {
   const commit = buildCommit(b);
   if (commit) {
-    return lesson.check(s, commit)
-      ? tip(["commit"], lesson.commitText ?? "**Commit.**")
-      : tip(["clear"], "Not quite what this lesson wants. **Clear** and try again.");
+    if (lesson.check(s, commit)) return tip(["commit"], lesson.commitText ?? "**Commit.**");
+    // An aimed Jab is already a legal play on its own; a combo lesson still wants the second strike.
+    if (!(lesson.combo && commit.type === "attack" && !commit.followUp)) return tip(["clear"], "Not quite what this lesson wants. **Clear** and try again.");
   }
   return lesson.act(s, b);
 }
@@ -118,6 +120,10 @@ function hitsCoach(s: GameState, c: Commit): boolean {
 }
 const isStrike = (id: string, withMove?: string) => (s: GameState, c: Commit) =>
   attackId(s, c) === id && hitsCoach(s, c) && (withMove === undefined || (c.type === "attack" && !!c.move && moveId(s, c.move) === withMove));
+/** A combo: the opener, then the follow-up, both aimed so they cover Coach. */
+const isCombo = (opener: string, followUp: string) => (s: GameState, c: Commit) =>
+  c.type === "attack" && !!c.followUp && isStrike(opener)(s, c) &&
+  getCard(s.fighters[P].hand.attack[c.followUp.cardIndex]).id === followUp && hitsCoach(s, { ...c, ...c.followUp });
 
 // ---------- Setup helpers ----------
 
@@ -333,6 +339,25 @@ const ADVANCED: Lesson[] = [
     ],
   },
   {
+    title: "Jab, then cross",
+    setup(s) {
+      scene(s, { q: 0, r: -1 }, { q: 0, r: 0 });
+      hands(s, { attack: ["jab", "cross", "hook"], defense: ["high_guard", "body_guard", "check"], movement: ["step", "circle"] }, STAND_COACH);
+    },
+    coach: coachStrike("hook"),
+    act(s, b) {
+      if (!b.attack) return play(s, "attack", "jab", "The Jab has no stun, but it's the only card that opens a **combo**: one more punch or kick, same turn. Start with the **Jab**.");
+      if (!b.attack.anchor) return aim(s, b, "Aim it at Coach.");
+      if (!b.followUp) return play(s, "attack", "cross", `Now stack a second strike behind it. **Cross** (speed ${atk("cross").speed}) still beats his Hook (${atk("hook").speed}), and it stuns.`);
+      return aim(s, b, "Aim the Cross.");
+    },
+    combo: true,
+    check: isCombo("jab", "cross"),
+    outro: () => [
+      tip(["token-1"], `Jab, Cross, and his Hook **STUNNED**. Each strike lands at its own speed and costs its own stamina (${atk("jab").stamina + atk("cross").stamina}⚡ here). If the Jab had knocked him down, the Cross would've been held back.`),
+    ],
+  },
+  {
     title: "Sweeps",
     setup(s) {
       scene(s, { q: 0, r: 0 }, { q: 0, r: 1 });
@@ -423,7 +448,7 @@ export type TutorialKind = "basic" | "advanced";
 
 export const TUTORIALS: Record<TutorialKind, { title: string; blurb: string; lessons: Lesson[] }> = {
   basic: { title: "Basics", blurb: "Striking, the clinch and the ground, one step at a time.", lessons: BASIC },
-  advanced: { title: "Advanced", blurb: "Head movement and counters, stuns, sweeps, knockdowns, submissions.", lessons: ADVANCED },
+  advanced: { title: "Advanced", blurb: "Head movement and counters, stuns, combos, sweeps, knockdowns, submissions.", lessons: ADVANCED },
 };
 
 export const TUTORIAL_KINDS = Object.keys(TUTORIALS) as TutorialKind[];

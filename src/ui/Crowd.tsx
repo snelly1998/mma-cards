@@ -44,7 +44,7 @@ const CALLS: Record<"hurt" | "big" | "any", [number, string][]> = {
   ],
   big: [[0, "IT'S ALL OVER!"], [1, "OH MY GOD!"], [2, "What a moment!"], [0, "WOW WOW WOW!"], [1, "Somebody check on him!"]],
   any: [
-    [1, "He's got that submission locked on!"], [1, "He's got that submission locked on"], [0, "HE'S HURT!"],
+    [1, "He's got that submission locked in!"], [1, "He's got that submission locked in"], [0, "HE'S HURT!"],
     [2, "Great technique there"], [0, "What a war!"], [1, "You can't teach that"], [2, "His corner's loving this"],
     [0, "That's the fight right there"], [1, "He's making it look easy"], [2, "He needs to pick up the pace"],
     [1, "That's a 10-8 round"], [0, "Fighters are fighting!"], [2, "Beautiful footwork"], [1, "He's got a chin made of granite"],
@@ -53,11 +53,13 @@ const CALLS: Record<"hurt" | "big" | "any", [number, string][]> = {
 };
 
 /** How worked up the stands are: 0 settled … MAX_HYPE on their feet. They cool off by HYPE_DRAIN every turn, and every hit
- * that lands winds them up by one. */
+ * that lands winds them up by HIT_HYPE. */
 const MAX_HYPE = 10;
 /** Where a decision leaves them: mildly wild, unless they were already wilder. */
 const DECISION_HYPE = 5;
 const HYPE_DRAIN = 1;
+/** How much each landed strike (either fighter's) winds them up. */
+const HIT_HYPE = 2;
 /** What that looks and sounds like: 0 settled … 3 wild (the .crowd[data-hype] styles and the crowd noise). */
 const hypeLevel = (h: number) => (h >= 7 ? 3 : h >= 4 ? 2 : h > 0 ? 1 : 0);
 /** Widest a shout bubble gets before it wraps (keep in step with .crowd-shout's max-width). */
@@ -286,15 +288,16 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
   const quietRef = useRef(quiet);
   quietRef.current = quiet;
 
-  // After each turn: the stands cool off a little, every landed hit winds them back up, and big moments set them off; a big moment always gets a
-  // shout and a call, otherwise a fan shouts every few turns and the desk chimes in every couple.
+  // After each turn: the stands cool off a little, every landed strike winds them back up, and big moments set them
+  // off; a big moment always gets a shout and a call, otherwise a fan shouts every few turns and the desk chimes in
+  // every couple.
   useEffect(() => {
     if (!replay) return;
     const rs = reactions(replay.events);
     const big = rs.find((r) => BIG.includes(r.kind));
     const hurt = rs.find((r) => r.kind === "crit");
     const hits = replay.events.filter((e) => e.type === "attackLanded").length;
-    setHype((h) => Math.min(MAX_HYPE, Math.max(0, h - HYPE_DRAIN + hits)));
+    setHype((h) => Math.min(MAX_HYPE, Math.max(0, h - HYPE_DRAIN + hits * HIT_HYPE)));
     if (big) later(big.at, () => setHype((h) => (big.kind === "decision" ? Math.max(h, DECISION_HYPE) : MAX_HYPE)));
 
     if (big || --shoutIn.current <= 0) {
