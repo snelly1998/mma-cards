@@ -407,11 +407,37 @@ button.danger:hover { background: #3a1f22; }
 .scorecards .card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .scorecards .card-head .score { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .scorecards .card .muted { font-size: 12px; }
-.scorecards .rounds { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
-.scorecards .rounds span { padding: 1px 6px; border-radius: 4px; background: #0f1114; }
-.scorecards .rounds .botched { background: #5a1f1f; color: #ffb4b4; }
 .scorecards .boo { color: #f87171; font-size: 12px; font-weight: bold; }
 .scorecards .verdict { font-size: 20px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
 .scorecards .verdict .how { display: block; font-size: 13px; font-weight: normal; color: var(--muted); }
 .scorecards .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .result .how-ended { font-size: 13px; font-weight: normal; }
+
+/* Grapples in the replay. Each starts from standing (undoing the lean the turn left them in) and ends in place. */
+.grapple { transform-box: view-box; transform-origin: 0 0; animation-fill-mode: both; animation-timing-function: ease-in-out; }
+.grapple.shooting { animation-name: shoot; animation-duration: 0.75s; }
+.grapple.slammed { animation-name: slammed; animation-duration: 0.9s; }
+.grapple.tripped { animation-name: tripped; animation-duration: 0.7s; }
+/* Level change and drive in, then down into position */
+@keyframes shoot {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  45% { transform: translate(var(--lunge-x), calc(var(--rise) + 4px)) rotate(var(--shoot)); }
+  100% { transform: none; }
+}
+/* Picked up, tipped over, and dumped on the mat with a bounce */
+@keyframes slammed {
+  0%, 20% { transform: rotate(var(--unlean)); }
+  45% { transform: translateY(-24px) rotate(var(--tip)); }
+  68% { transform: none; }
+  78% { transform: translateY(-4px); }
+  100% { transform: none; }
+}
+/* Legs swept: straight down, no lift */
+@keyframes tripped {
+  0%, 25% { transform: rotate(var(--unlean)); }
+  50% { transform: translateY(-5px) rotate(var(--tip)); }
+  75% { transform: none; }
+  85% { transform: translateY(-2px); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .grapple { animation: none !important; } }

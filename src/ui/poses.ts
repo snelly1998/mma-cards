@@ -32,13 +32,15 @@ const STRIKES: Record<string, Partial<Pose>> = {
   leg_kick: { leadLeg: -55, lunge: 2 },
   body_kick: { leadLeg: -88, lunge: 2 },
   head_kick: { leadLeg: -122, lunge: 2 },
-  takedown: { leadUpper: -70, leadFore: -15, rearUpper: -75, rearFore: -10, lunge: 12 },
-  clinch: { leadUpper: -110, leadFore: -40, rearUpper: -115, rearFore: -30, lunge: 8 },
+  // Grapples: the level change and the lunge come from the board's shot animation; the arms wrap the legs.
+  takedown: { leadUpper: -80, leadFore: -35, rearUpper: -72, rearFore: -40, lunge: 0 },
+  // A collar tie: step in and reach up, hands to the back of their head.
+  clinch: { leadUpper: -118, leadFore: -30, rearUpper: -108, rearFore: -42, lunge: 14 },
   clinch_punch: { rearUpper: -45, rearFore: -130, lunge: 2 },
   elbow: { leadUpper: -120, leadFore: -150, lunge: 3 },
   knee: { leadLeg: -75, leadUpper: -110, leadFore: -40, lunge: 3 },
   foot_stomp: { leadLeg: -25, lunge: 3 },
-  trip: { leadLeg: -45, leadUpper: -100, leadFore: -40, lunge: 5 },
+  trip: { leadLeg: -55, leadUpper: -95, leadFore: -60, rearUpper: -80, rearFore: -70, lunge: 3 },
   gnp: { leadUpper: -45, leadFore: -10, lunge: 4 },
   sub: { leadUpper: -80, leadFore: -90, rearUpper: -80, rearFore: -60, lunge: 6 },
 };
@@ -49,6 +51,9 @@ const BY_STRIKE: Record<string, Partial<Pose>> = {
   knee: STRIKES.knee,
   elbow: STRIKES.elbow,
 };
+
+/** Mounted: sat up tall on their chest, knees out either side. */
+export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 62, leadLeg: -62 };
 
 /** The pose a card's strike swings through, falling back on how it's thrown for cards without their own. */
 export function strikePose(cardId: string): Partial<Pose> {

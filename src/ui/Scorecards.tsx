@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { JUDGES } from "../engine";
 import type { Decision, Scorecard } from "../engine";
+import { playBoo } from "./sound";
 
 /** Time each line of the announcement stays up before the next. */
 const STEP_MS = 1900;
@@ -34,6 +35,10 @@ export function Scorecards({ decision, names, onDone }: { decision: Decision; na
     const t = window.setTimeout(() => setStep((s) => s + 1), step === 0 ? 1500 : STEP_MS);
     return () => clearTimeout(t);
   }, [step, last]);
+  // The crowd lets a botched card have it as it's read out.
+  useEffect(() => {
+    if (step >= 1 && step < last && decision.cards[step - 1].botched.length > 0) playBoo(250);
+  }, [step]);
 
   const winnerName = decision.winner === "draw" ? null : names[decision.winner];
   return (
@@ -41,7 +46,6 @@ export function Scorecards({ decision, names, onDone }: { decision: Decision; na
       <div className="announcer">Ladies and gentlemen, after {decision.cards[0].rounds.length} rounds, we go to the judges' scorecards…</div>
       {decision.cards.slice(0, Math.max(0, step)).map((c, i) => {
         const judge = JUDGES.find((j) => j.name === c.judge);
-        const flagged = new Set(c.botched);
         return (
           <div key={c.judge} className="card">
             <div className="card-head">
@@ -49,14 +53,7 @@ export function Scorecards({ decision, names, onDone }: { decision: Decision; na
               <span className="score">{readCard(c, names)}</span>
             </div>
             {judge && <span className="muted">{judge.blurb}</span>}
-            <div className="rounds">
-              {c.rounds.map((r, k) => (
-                <span key={k} className={flagged.has(k) ? "botched" : ""} title={flagged.has(k) ? "He saw a different round" : undefined}>
-                  R{k + 1} {r.join("-")}{flagged.has(k) ? " ?!" : ""}
-                </span>
-              ))}
-            </div>
-            {c.botched.length > 0 && <span className="boo">The crowd boos. Nobody else saw it that way.</span>}
+            {c.botched.length > 0 && <span className="boo">BOOOOO! The crowd isn't having it.</span>}
           </div>
         );
       })}

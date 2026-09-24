@@ -169,8 +169,9 @@ export function playTurn(events: GameEvent[], moveMs: number, gapMs: number): nu
       case "attackLanded": {
         last = moveMs + i++ * gapMs + 100;
         const card = getCard(e.card) as AttackCard;
-        const grapple = card.target === "takedown" || card.target === "trip" || card.target === "clinch";
-        playImpact(grapple ? "fall" : e.crit ? "crit" : "hit", last);
+        // Takedowns and trips hit the mat; tying up in the clinch is a dull thud, not a punch.
+        const slam = card.target === "takedown" || card.target === "trip";
+        playImpact(slam ? "fall" : card.target === "clinch" ? "block" : e.crit ? "crit" : "hit", slam ? last + 150 : last);
         break;
       }
       case "attackBlocked":
@@ -194,4 +195,36 @@ export function playTurn(events: GameEvent[], moveMs: number, gapMs: number): nu
     }
   }
   return moveMs + i * gapMs;
+}
+
+/** The crowd booing: a lot of low, wavering "boooo"s through an "oo" formant, with some breath under it. */
+export function playBoo(delayMs = 0) {
+  const c = ac();
+  if (!c) return;
+  const at = c.currentTime + delayMs / 1000;
+  const dur = 2;
+  const out = c.createGain();
+  out.gain.setValueAtTime(0.0001, at);
+  out.gain.exponentialRampToValueAtTime(0.4, at + 0.35);
+  out.gain.setValueAtTime(0.4, at + dur - 0.7);
+  out.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  const oo = c.createBiquadFilter();
+  oo.type = "lowpass";
+  oo.frequency.value = 650;
+  oo.Q.value = 4;
+  oo.connect(out).connect(c.destination);
+  for (let i = 0; i < 10; i++) {
+    const o = c.createOscillator();
+    o.type = "sawtooth";
+    const base = 100 + Math.random() * 100;
+    const start = at + Math.random() * 0.2;
+    o.frequency.setValueAtTime(base * 1.06, start);
+    o.frequency.linearRampToValueAtTime(base * 0.9, at + dur);
+    const g = c.createGain();
+    g.gain.value = 0.05;
+    o.connect(g).connect(oo);
+    o.start(start);
+    o.stop(at + dur + 0.05);
+  }
+  noise(c, at, dur, 0.06, "bandpass", 380, 0.7);
 }
