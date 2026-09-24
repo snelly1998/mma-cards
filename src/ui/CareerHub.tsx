@@ -1,27 +1,59 @@
 import { useState } from "react";
 import { LADDER } from "../career/ladder";
 import type { Career, FightRecord, Method } from "../career/store";
+import type { FaceLook } from "../sprites/face";
+import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
 import { ROWS } from "./StatsModal";
 
-/** No career yet: pick a fight name. */
-export function CareerStart({ onStart }: { onStart: (name: string) => void }) {
+/** No career yet: pick a fight name and build your fighter. */
+export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook) => void }) {
   const [name, setName] = useState("");
+  const [look, setLook] = useState(rollLook);
   const trimmed = name.trim();
   return (
     <>
       <h2>Start your career</h2>
       <form
-        className="lobby-card career-name"
+        className="career-create"
         onSubmit={(e) => {
           e.preventDefault();
-          if (trimmed) onStart(trimmed);
+          if (trimmed) onStart(trimmed, look);
         }}
       >
-        <span className="muted">What's your fight name?</span>
-        <input className="name-input" autoFocus maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" spellCheck={false} />
-        <button className="primary" type="submit" disabled={!trimmed}>Sign with a promotion</button>
+        <div className="career-create-fighter">
+          <FighterPreview look={look} />
+          <span className="muted">What's your fight name?</span>
+          <input className="name-input" autoFocus maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" spellCheck={false} />
+          <button className="primary" type="submit" disabled={!trimmed}>Sign with a promotion</button>
+        </div>
+        <LookPicker look={look} onChange={setLook} />
       </form>
     </>
+  );
+}
+
+/** Restyle an existing fighter from the hub. */
+function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLook) => void }) {
+  const [open, setOpen] = useState(false);
+  const [look, setLook] = useState(career.look);
+  if (!open)
+    return (
+      <div className="career-look">
+        <FighterPreview look={career.look} height={110} />
+        <button className="small" onClick={() => { setLook(career.look); setOpen(true); }}>Change look</button>
+      </div>
+    );
+  return (
+    <div className="career-create">
+      <div className="career-create-fighter">
+        <FighterPreview look={look} />
+        <div className="row">
+          <button className="primary" onClick={() => { onSave(look); setOpen(false); }}>Save look</button>
+          <button onClick={() => setOpen(false)}>Cancel</button>
+        </div>
+      </div>
+      <LookPicker look={look} onChange={setLook} />
+    </div>
   );
 }
 
@@ -42,7 +74,7 @@ function streak(history: FightRecord[]): number {
 }
 
 /** Your record, the ladder of contracts (easiest first, the last one for the belt), and your whole career in numbers. */
-export function CareerHub({ career, onFight, onRetire }: { career: Career; onFight: (rung: number) => void; onRetire: () => void }) {
+export function CareerHub({ career, onFight, onRetire, onChangeLook }: { career: Career; onFight: (rung: number) => void; onRetire: () => void; onChangeLook: (look: FaceLook) => void }) {
   const champ = career.beaten >= LADDER.length;
   const titleWins = career.history.filter((h) => h.title && h.outcome === "win").length;
   const { history, totals, against } = career;
@@ -52,6 +84,7 @@ export function CareerHub({ career, onFight, onRetire }: { career: Career; onFig
       <div className="muted career-record">
         {career.wins}-{career.losses}-{career.draws} · {champ ? `Champion${titleWins > 1 ? ` · ${titleWins - 1} defense${titleWins > 2 ? "s" : ""}` : ""}` : `Next: ${LADDER[career.beaten].billing}`}
       </div>
+      <ChangeLook career={career} onSave={onChangeLook} />
 
       <h3>Contracts</h3>
       <div className="menu ladder">

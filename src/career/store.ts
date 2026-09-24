@@ -1,10 +1,14 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
+import { lookFromName } from "../sprites/face";
+import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
 import type { FighterStats } from "../ui/stats";
 
 export interface Career {
   name: string;
+  /** How your fighter looks in the cage. */
+  look: FaceLook;
   /** How many rungs of the ladder have been beaten (index of the next contract). */
   beaten: number;
   wins: number;
@@ -62,7 +66,8 @@ export async function loadCareer(): Promise<Career | null> {
   try {
     const c = await run<Career | undefined>("readonly", (s) => s.get(SLOT));
     // Fill in anything an older save is missing.
-    return c ? { ...newCareer(c.name), ...c, history: (c.history ?? []).map((h) => ({ ...h, method: h.method ?? "decision", title: h.title ?? false })) } : null;
+    // (Saves from before looks were chosen get one that stays the same for their name.)
+    return c ? { ...newCareer(c.name, c.look ?? lookFromName(c.name)), ...c, history: (c.history ?? []).map((h) => ({ ...h, method: h.method ?? "decision", title: h.title ?? false })) } : null;
   } catch {
     return null;
   }
@@ -84,8 +89,8 @@ export async function deleteCareer(): Promise<void> {
   }
 }
 
-export function newCareer(name: string): Career {
-  return { name, beaten: 0, wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null };
+export function newCareer(name: string, look: FaceLook): Career {
+  return { name, look, beaten: 0, wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null };
 }
 
 /** The career once a ladder fight has started. */

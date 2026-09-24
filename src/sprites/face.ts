@@ -286,3 +286,10 @@ export function randomLook(rngState: number): { look: FaceLook; state: number } 
   const look = { skin: pick(SKIN_TONES), hair: pick(HAIR), hairColor: pick(HAIR_COLORS), tattoo: pick(TATTOOS) };
   return { look, state };
 }
+
+/** A look that always comes out the same for the same name: for fighters saved before looks could be chosen. */
+export function lookFromName(name: string): FaceLook {
+  let h = 2166136261;
+  for (let k = 0; k < name.length; k++) h = Math.imul(h ^ name.charCodeAt(k), 16777619);
+  return randomLook(h >>> 0).look;
+}

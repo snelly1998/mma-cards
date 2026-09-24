@@ -43,13 +43,17 @@ export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0): string {
 
 /** The pieces of a fighter's full-body sprite, in their corner's colours. */
 export function fighterSprites(f: FighterState, config: GameConfig, corner: string) {
-  const damage = headDamage(f, config);
-  const key = `${lookKey(f.look)}/${corner}`;
+  return lookSprites(f.look, corner, headDamage(f, config));
+}
+
+/** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter). */
+export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0) {
+  const key = `${lookKey(look)}/${corner}`;
   return {
-    body: gridDataUrl(`body/${key}/${damage}`, () => composeBody(f.look, damage, corner)),
-    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", f.look, corner)),
-    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", f.look, corner)),
-    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", f.look, corner)),
+    body: gridDataUrl(`body/${key}/${damage}`, () => composeBody(look, damage, corner)),
+    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner)),
+    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner)),
+    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner)),
   };
 }
 

@@ -2,6 +2,7 @@ import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
 import { randomLook } from "../sprites/face";
+import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
 import { AREAS, PHASES } from "./types";
 import type { Area, CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
@@ -53,6 +54,8 @@ export interface NewGameOptions {
   decks?: [DeckList, DeckList];
   /** Per-fighter starting health; defaults to config.maxHealth for both. */
   health?: [number, number];
+  /** A chosen look per fighter (e.g. a career fighter's); anyone without one gets a random look. */
+  looks?: [FaceLook | undefined, FaceLook | undefined];
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
@@ -81,7 +84,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
     return {
       id,
       name: names[id],
-      look: rolled.look,
+      look: opts.looks?.[id] ?? rolled.look,
       hex: starts[id],
       health: opts.health?.[id] ?? config.maxHealth,
       maxHealth: opts.health?.[id] ?? config.maxHealth,

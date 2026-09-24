@@ -91,7 +91,7 @@ export function App() {
     if (!career) return;
     const c = LADDER[rung];
     updateCareer(careerStartFight(career, rung, c.label));
-    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name), null, rung);
+    startFight(botMatch(c.bot, c.label, DEFAULT_CONFIG.maxHealth, DEFAULT_CONFIG.maxHealth, c.rounds, career.name, career.look), null, rung);
   }
 
   // Network lobby state
@@ -232,9 +232,9 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onFight={startCareerFight} onRetire={() => updateCareer(null)} />
+              <CareerHub career={career} onFight={startCareerFight} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
             ) : (
-              <CareerStart onStart={(name) => updateCareer(newCareer(name))} />
+              <CareerStart onStart={(name, look) => updateCareer(newCareer(name, look))} />
             ))}
 
           {screen !== "home" && (

@@ -373,3 +373,21 @@ button.danger:hover { background: #3a1f22; }
 .fight-history .result-win { color: #4ade80 !important; }
 .fight-history .result-loss { color: #f87171 !important; }
 .career > .danger { margin-top: 12px; }
+
+/* ---------- Career: build your fighter ---------- */
+.career-create { display: flex; gap: 20px; align-items: flex-start; justify-content: center; flex-wrap: wrap; width: 100%; max-width: 720px; margin: 0 auto; }
+.career-create-fighter { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 240px; padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; text-align: center; }
+.career-create-fighter .row { display: flex; gap: 8px; }
+.fighter-preview { display: block; overflow: visible; }
+.fighter-preview .preview-shadow { fill: var(--p0); fill-opacity: 0.25; stroke: var(--p0); stroke-width: 1.5; }
+.look-picker { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.look-picker fieldset { border: none; margin: 0; padding: 0; width: 100%; }
+.look-picker legend { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; padding: 0; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--swatch); border: 2px solid var(--border); }
+.swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px var(--p0); }
+.face-options { display: flex; gap: 6px; flex-wrap: wrap; }
+.face-option { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; font-size: 11px; min-width: 64px; }
+.face-option img { background: #0f1114; border-radius: 4px; }
+.face-option.selected { border-color: var(--p0); background: #2a2e37; }
+.career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
