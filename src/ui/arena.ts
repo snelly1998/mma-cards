@@ -268,7 +268,7 @@ function redFaceSprite(): Sprite[] {
   return specialSprite("redface", () => {
     const look: FaceLook = { skin: "pale", hair: "bald", hairColor: "brown", tattoo: "none" };
     return paint(faceLayers(look), lookPalette(look), 32, 32).map((row) =>
-      row.map((c) => (c && c !== "#111111" && c !== "#ffffff" && c !== "#2b1a12" ? mix(c, "#d23a2a", 0.45) : c)),
+      row.map((c) => (c && c !== "#111111" && c !== "#ffffff" && c !== "#2b1a12" ? mix(c, "#d23a2a", 0.85) : c)),
     );
   }, faceShade);
 }
