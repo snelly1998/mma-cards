@@ -274,6 +274,19 @@ export function App() {
         match.close();
         startFight(tutorialMatch(k), k);
       }}
+      careerAfterTutorial={
+        tutorial && career !== undefined
+          ? {
+              label: career ? "Go to your career" : "Start your career",
+              go: () => {
+                match.close();
+                setMatch(null);
+                setTutorial(null);
+                setScreen("career");
+              },
+            }
+          : undefined
+      }
       onQuit={() => {
         match.close();
         setMatch(null);
@@ -316,12 +329,14 @@ interface CareerFight {
   onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
 }
 
-function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
+function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
   match: Match;
   subtitle: string;
   tutorial?: TutorialKind | null;
   career?: CareerFight;
   onNextTutorial?: (kind: TutorialKind) => void;
+  /** Offered at the end of a tutorial: go start a career (or back to the one you have). */
+  careerAfterTutorial?: { label: string; go: () => void };
   onQuit: () => void;
 }) {
   const PLAYER = match.playerId;
@@ -655,7 +670,10 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
             <div className="result">
               {state.winner === "draw" ? "Draw." : state.winner === PLAYER ? "You beat Coach!" : `${match.label} wins.`}
               <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>Tutorial complete — you're ready for a real opponent.</span>
-              <button className="primary" onClick={onQuit}>Back to main menu</button>
+              <div className="result-actions">
+                <button className={careerAfterTutorial ? "small" : "primary"} onClick={onQuit}>Back to main menu</button>
+                {careerAfterTutorial && <button className="primary" onClick={careerAfterTutorial.go}>{careerAfterTutorial.label}</button>}
+              </div>
             </div>
           ) : gameOver && career ? (
             <div className="result">
@@ -684,6 +702,12 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, onQuit }: {
               </span>
               <div className="result-actions">
                 <button className="small" onClick={endTutorial}>Finish the fight</button>
+                {/* The career is the main way on once there's no tutorial left; before that it's a way to skip ahead. */}
+                {careerAfterTutorial && (
+                  <button className={NEXT_TUTORIAL[tutorial] ? "small" : "primary"} onClick={careerAfterTutorial.go}>
+                    {careerAfterTutorial.label}
+                  </button>
+                )}
                 {NEXT_TUTORIAL[tutorial] && (
                   <button className="primary" onClick={() => onNextTutorial?.(NEXT_TUTORIAL[tutorial]!)}>
                     Start {TUTORIALS[NEXT_TUTORIAL[tutorial]!].title}
