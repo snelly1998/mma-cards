@@ -4,7 +4,8 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, STYLES, champion, fighter, playerBout } from "../career/circuit";
-import { deleteCareer, fightProgress, loadCareer, newCareer, recordFight, saveCareer, signFight } from "../career/store";
+import { changeGym, deleteCareer, dismissNotice, fightProgress, loadCareer, newCareer, recordFight, saveCareer, signFight, spendPoint } from "../career/store";
+import { buildOf } from "../career/gyms";
 import type { Career, FightResult, Method } from "../career/store";
 import { countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
@@ -112,7 +113,7 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
-    const m = botMatch(STYLES[them.style].bot, them.name, them.health, DEFAULT_CONFIG.maxHealth, rounds, career.name, career.look, them.look, resume);
+    const m = botMatch(STYLES[them.style].bot, them.name, them.health, buildOf(career.training), rounds, career.name, career.look, them.look, resume);
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
@@ -176,7 +177,8 @@ export function App() {
           <button className="small" onClick={() => setShowRules(true)}>How to play</button>
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
-        <div className="welcome">
+        {/* The career hub is its own game screen: pinned to the top, with its own way back to the menu. */}
+        <div className={`welcome ${screen === "career" && career ? "welcome-career" : ""}`}>
           {screen === "home" && (
             <div className="menu">
               <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
@@ -265,12 +267,17 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onSign={signCareerFight} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} />
+              <CareerHub career={career} onSign={signCareerFight} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+                onJoinGym={(id) => updateCareer(changeGym(career, id))}
+                onTrain={(attr) => updateCareer(spendPoint(career, attr))}
+                onDismiss={(i) => updateCareer(dismissNotice(career, i))}
+                onExit={() => setScreen("home")}
+              />
             ) : (
               <CareerStart onStart={(name, look, home) => updateCareer(newCareer(name, look, home))} />
             ))}
 
-          {screen !== "home" && (
+          {screen !== "home" && !(screen === "career" && career) && (
             <button
               className="small back"
               onClick={() => {
@@ -776,7 +783,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`} data-tut={`fighter-${f.id}`}>
               {/* The same face as on the board: marked up by the damage, and eyes shut if they've been choked out. */}
-              <PixelFace src={fighterFace(f, cfg, scene?.kind === "celebrate" && scene.out === "asleep" && scene.winner !== f.id)} scale={2} className="portrait" />
+              <PixelFace src={fighterFace(f, scene?.kind === "celebrate" && scene.out === "asleep" && scene.winner !== f.id)} scale={2} className="portrait" />
               <div className="fighter-info">
                 <div className="fighter-name">
                   <strong>{f.name}</strong>
@@ -787,12 +794,12 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                   </span>
                 </div>
                 <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" tut={`hp-${f.id}`} />
-                <Bar label="STA" value={f.stamina} max={cfg.maxStamina} cls="sta" tut={`sta-${f.id}`} />
+                <Bar label="STA" value={f.stamina} max={f.maxStamina} cls="sta" tut={`sta-${f.id}`} />
                 <div className="areas" data-tut={`areas-${f.id}`}>
                   {(["head", "body", "legs"] as const).map((a) => (
                     <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
                       <span className="area-label" data-short={a[0].toUpperCase()}>{a}</span>
-                      <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / cfg.areaHealth}%` }} /></div>
+                      <div className="bar-track"><div className="bar-fill area-fill" style={{ width: `${(100 * f.areas[a]) / f.maxAreas[a]}%` }} /></div>
                       <span className="bar-num">{f.areas[a]}</span>
                     </div>
                   ))}

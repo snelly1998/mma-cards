@@ -218,7 +218,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       if (!mv) continue;
       const me = f[id];
       if ("rest" in mv) {
-        me.stamina = Math.min(state.config.maxStamina, me.stamina + state.config.restStamina);
+        me.stamina = Math.min(me.maxStamina, me.stamina + state.config.restStamina);
         events.push({ type: "rest", fighter: id, stamina: state.config.restStamina });
         continue;
       }
@@ -504,7 +504,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     for (const me of f) {
       // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
       const regen = me.broken.body ? 0 : state.config.staminaRegen;
-      me.stamina = Math.max(0, Math.min(state.config.maxStamina, me.stamina + regen));
+      me.stamina = Math.max(0, Math.min(me.maxStamina, me.stamina + regen));
     }
   }
   if (state.winner === null && state.turn % state.config.turnsPerRound === 0) {
@@ -521,9 +521,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       me.downed = false;
       me.counterReady = false;
       dropGuard(me.id, "round over");
-      me.stamina = Math.min(state.config.maxStamina, me.stamina + state.config.roundStamina);
+      me.stamina = Math.min(me.maxStamina, me.stamina + state.config.roundStamina);
       for (const a of AREAS) {
-        me.areas[a] = Math.min(state.config.areaHealth, me.areas[a] + state.config.areaRoundRegen);
+        me.areas[a] = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen);
         me.broken[a] = false;
       }
     }

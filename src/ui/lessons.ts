@@ -164,9 +164,9 @@ function scene(s: GameState, you: Hex, coach: Hex, phase: GameState["phase"] = "
     f.guard = null;
     f.downed = false;
     f.counterReady = false;
-    f.stamina = s.config.maxStamina;
+    f.stamina = f.maxStamina;
     for (const area of AREAS) {
-      f.areas[area] = s.config.areaHealth;
+      f.areas[area] = f.maxAreas[area];
       f.broken[area] = false;
     }
   }

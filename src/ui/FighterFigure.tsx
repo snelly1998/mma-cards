@@ -181,5 +181,5 @@ interface Props {
 
 /** A fighter in their corner's kit, in guard between strikes. */
 export function FighterFigure({ fighter, config, pose, asleep, ...rest }: Props) {
-  return <Figure sprites={fighterSprites(fighter, config, CORNER_COLORS[fighter.id], asleep)} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
+  return <Figure sprites={fighterSprites(fighter, CORNER_COLORS[fighter.id], asleep)} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
 }

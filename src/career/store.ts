@@ -1,8 +1,11 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
+import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import { completeCard, logCard, newCircuit, playerBout, signBout, fighter } from "./circuit";
 import type { Circuit, Method, Outcome } from "./circuit";
+import { GYMS, joinGym, money, newTraining, payday, train } from "./gyms";
+import type { Attribute, GymId, Payday, Training } from "./gyms";
 import type { Home } from "./places";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
@@ -32,6 +35,17 @@ export interface Career {
    * thrown in.)
    */
   inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState } | null;
+  /** Your gym, your money and your training points. */
+  training: Training;
+  /** What your last fight paid (null before your first). */
+  payday: Payday | null;
+  /** Messages waiting on the hub until you dismiss them, oldest first. */
+  notices: Notice[];
+}
+
+export interface Notice {
+  from: string;
+  text: string;
 }
 
 export type { Method, Outcome };
@@ -84,6 +98,24 @@ export async function loadCareer(): Promise<Career | null> {
     if (!career.circuit.log) career.circuit = { ...career.circuit, log: career.circuit.last ? logCard(career.circuit.last) : [] };
     // Saves from before the card in between was held have none yet.
     if (career.circuit.interim === undefined) career.circuit = { ...career.circuit, interim: null };
+    // Saves from before training: paid for every fight so far as if at Coach Davis', with a point for each.
+    if (!c.training) {
+      let t = newTraining();
+      let wins = 0;
+      for (const h of career.history.slice().reverse()) {
+        t = payday(t, wins, h.outcome).training;
+        if (h.outcome === "win") wins++;
+      }
+      career.training = t;
+    }
+    // A fight saved from before fighters had their own stamina and body-area maxes.
+    const state = career.inFight?.state;
+    if (state && state.fighters.some((f) => f.maxStamina === undefined)) {
+      career.inFight = {
+        ...career.inFight!,
+        state: { ...state, fighters: state.fighters.map((f) => ({ ...f, maxStamina: f.maxStamina ?? DEFAULT_CONFIG.maxStamina, maxAreas: f.maxAreas ?? freshAreas(state.config) })) as GameState["fighters"] },
+      };
+    }
     return career;
   } catch {
     return null;
@@ -106,9 +138,33 @@ export async function deleteCareer(): Promise<void> {
   }
 }
 
-/** A new fighter on a freshly generated circuit. (Old saves without a circuit get one this way too.) */
+/** A new fighter on a freshly generated circuit, signed with Coach Davis. (Old saves without a circuit get one this way too.) */
 export function newCareer(name: string, look: FaceLook, home?: Home): Career {
-  return { name, look, home, circuit: newCircuit(Date.now() >>> 0), wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null };
+  return {
+    name, look, home, circuit: newCircuit(Date.now() >>> 0), wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null,
+    training: newTraining(),
+    payday: null,
+    notices: [{
+      from: "Coach Davis",
+      text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Win some purses and you can move on to a real gym. Now go pick a fight.`,
+    }],
+  };
+}
+
+/** Sign up with another gym, if you can afford it. */
+export function changeGym(c: Career, id: GymId): Career {
+  const training = joinGym(c.training, id);
+  return training ? { ...c, training } : c;
+}
+
+/** Put a training point into an attribute. */
+export function spendPoint(c: Career, attr: Attribute): Career {
+  const training = train(c.training, attr);
+  return training ? { ...c, training } : c;
+}
+
+export function dismissNotice(c: Career, index: number): Career {
+  return { ...c, notices: c.notices.filter((_, i) => i !== index) };
 }
 
 /** Sign to fight `opponentId` on the next card: the card in between is fought now, yours when you advance to it. */
@@ -136,8 +192,15 @@ export interface FightResult {
 
 /** The career after your fight: on your record, and the rest of the card played out around it. */
 export function recordFight(c: Career, r: FightResult): Career {
+  const paid = payday(c.training, c.wins, r.outcome);
+  const dropped = paid.payday.droppedFrom;
   return {
     ...c,
+    training: paid.training,
+    payday: paid.payday,
+    notices: dropped
+      ? [...c.notices, { from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }]
+      : c.notices,
     circuit: completeCard(c.circuit, r),
     wins: c.wins + (r.outcome === "win" ? 1 : 0),
     losses: c.losses + (r.outcome === "loss" ? 1 : 0),

@@ -93,12 +93,16 @@ export interface FighterState {
   /** This fighter's starting health (may differ per fighter, e.g. difficulty handicaps). */
   maxHealth: number;
   stamina: number;
+  /** This fighter's max stamina (a career fighter's training can take it past the config's). */
+  maxStamina: number;
   guard: GuardKind | null;
   /**
    * Per-area health (separate from `health`). An area that reaches 0 knocks the fighter down (standing / clinch) and
    * refills to `areaKnockdownReset`; each round end adds `areaRoundRegen` to every area.
    */
   areas: Record<Area, number>;
+  /** Max (and starting) health of each body area for this fighter. */
+  maxAreas: Record<Area, number>;
   /**
    * Debuffs from an area hitting 0, cleared at the end of the round: head → rocked (punches crit),
    * body → winded (no free regen, only Rest), legs → hobbled (-1 attack speed, no Lunge).

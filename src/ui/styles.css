@@ -30,6 +30,7 @@ footer a:hover { text-decoration: underline; }
 
 .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 40px 0; }
 .welcome h2 { margin: 0; font-size: 24px; }
+.welcome.welcome-career { justify-content: flex-start; padding-top: 8px; }
 .opponents { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
 .difficulties { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .difficulty { display: flex; flex-direction: column; gap: 2px; width: 150px; padding: 10px 12px; text-align: left; border-width: 2px; }
@@ -434,8 +435,6 @@ button.danger:hover { background: #3a1f22; }
 .career { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(560px, 100%); }
 .career h3 { align-self: stretch; margin: 16px 0 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .career .menu { width: 100%; }
-.career-record { margin-top: -8px; }
-.career-home { margin-top: -8px; font-size: 13px; }
 .career-league { font-size: 12px; }
 img.flag { display: inline-block; vertical-align: middle; border: 1px solid rgba(0, 0, 0, 0.5); border-radius: 1px; }
 img.flag-big { border-radius: 2px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
@@ -448,9 +447,7 @@ select.name-input:disabled { cursor: default; opacity: 0.6; }
 .fight-history td:nth-child(2) { text-align: left; }
 .fight-history .result-win { color: #4ade80 !important; }
 .fight-history .result-loss { color: #f87171 !important; }
-.career > .danger { margin-top: 12px; }
 .career-badge { padding: 4px 10px; border: 1px solid gold; border-radius: 999px; color: gold; font-size: 12px; }
-.title-picture { align-self: stretch; margin: -4px 0 0; font-size: 13px; }
 .rankings td:nth-child(2), .fight-card td:first-child { text-align: left; }
 .fight-card td:first-child { color: var(--text) !important; }
 .stats-table tr.me td { color: var(--p0) !important; font-weight: bold; }
@@ -460,7 +457,51 @@ select.name-input:disabled { cursor: default; opacity: 0.6; }
 .rankings tr.clickable:hover td { background: rgba(255, 255, 255, 0.04); }
 button.link { background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 button.link:hover { text-decoration-style: solid; }
-.profile-modal { width: min(520px, 100%); }
+.notice-modal { width: min(420px, 100%); border-color: var(--p0); }
+.notice-modal .modal-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 12px; text-align: center; }
+
+/* Career: a game-style shell — status bar, tab bar, one screen at a time. */
+.career-status { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.career-status-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.career-status-text strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-status-text .muted { font-size: 13px; }
+.career-cash { padding: 4px 10px; border: 1px solid #4ade80; border-radius: 999px; color: #4ade80; font-weight: bold; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.career-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.career-tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: none; border: 1px solid transparent; border-radius: 8px; color: var(--muted); }
+.career-tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+.career-tab.active { background: rgba(59, 130, 246, 0.15); border-color: var(--p0); color: var(--text); }
+.tab-icon { font-size: 20px; line-height: 1; }
+.tab-label { font-size: 12px; font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
+.tab-badge { position: absolute; top: 2px; right: calc(50% - 26px); min-width: 18px; padding: 1px 5px; border-radius: 999px; background: #ef4444; color: white; font-size: 11px; font-weight: bold; line-height: 16px; }
+.career-screen { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+.screen-head { display: flex; align-items: center; gap: 12px; align-self: stretch; }
+.screen-head h2 { margin: 0; font-size: 20px; }
+.screen-note { align-self: stretch; margin: 0; font-size: 13px; }
+.fight-night { width: 100%; }
+.home-nudge { width: 100%; border-color: #4ade80; }
+.screen-empty { width: 100%; }
+.career-screen .retire { margin-top: 12px; }
+div.train-attr { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.payday, .train-hint { align-self: stretch; margin: 0; font-size: 13px; }.payday, .train-hint { align-self: stretch; margin: 0; font-size: 13px; }
+.train-attrs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; }
+.train-attr { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
+.train-attr .muted { font-size: 12px; }
+.train-attr .trained { font-size: 11px; color: #4ade80; }
+.train-attr:not(:disabled):hover { border-color: var(--p0); }
+.gyms { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.gym { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.gym.mine { border-color: var(--p0); }
+.gym-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gym-text .muted { font-size: 12px; }
+.gym-tag { font-size: 12px; font-weight: bold; color: var(--p0); white-space: nowrap; }
+@media (max-width: 480px) {
+  .train-attrs { grid-template-columns: repeat(3, 1fr); }
+  /* On a phone the tabs sit along the bottom, like a mobile game. */
+  .career { padding-bottom: 76px; }
+  .career-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; }
+  .career-tab { padding: 6px 0; }
+  .tab-label { font-size: 10px; letter-spacing: 0; }
+}
 .profile-top { display: flex; align-items: flex-end; gap: 12px; margin-top: 12px; }
 .profile-top .career-tiles { flex: 1; }
 
@@ -486,8 +527,8 @@ button.link:hover { text-decoration-style: solid; }
 .face-option.selected { border-color: var(--p0); background: #2a2e37; }
 .career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
 .career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
-.career-unfinished { width: auto; margin: 4px 0 8px; border-color: var(--dest); }
-.career-unfinished .row { display: flex; align-items: center; gap: 8px; }
+.fight-night { border-color: var(--dest); }
+.fight-night .row { display: flex; align-items: center; gap: 8px; }
 
 /* Fight night: walkouts, corners between rounds, the winner on the cage */
 .stage { transition: transform 0.45s ease-out; }

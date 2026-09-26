@@ -1,6 +1,6 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
 import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
-import type { FighterState, GameConfig } from "../engine";
+import type { FighterState } from "../engine";
 
 const cache = new Map<string, string>();
 
@@ -28,13 +28,13 @@ export function gridDataUrl(key: string, make: () => (string | null)[][]): strin
 
 const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}`;
 
-function headDamage(f: FighterState, config: GameConfig): FaceDamage {
-  return faceDamage(f.areas.head, config.areaHealth, f.broken.head);
+function headDamage(f: FighterState): FaceDamage {
+  return faceDamage(f.areas.head, f.maxAreas.head, f.broken.head);
 }
 
 /** A fighter's face as the fight has left it: their look, marked up by the damage to their head. */
-export function fighterFace(f: FighterState, config: GameConfig, asleep = false): string {
-  return faceDataUrl(f.look, headDamage(f, config), asleep);
+export function fighterFace(f: FighterState, asleep = false): string {
+  return faceDataUrl(f.look, headDamage(f), asleep);
 }
 
 /** `asleep`: eyes shut (choked out), matching their figure on the board. */
@@ -43,8 +43,8 @@ export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0, asleep = fal
 }
 
 /** The pieces of a fighter's full-body sprite, in their corner's colours; `asleep` shuts their eyes (choked out). */
-export function fighterSprites(f: FighterState, config: GameConfig, corner: string, asleep = false) {
-  return lookSprites(f.look, corner, headDamage(f, config), asleep);
+export function fighterSprites(f: FighterState, corner: string, asleep = false) {
+  return lookSprites(f.look, corner, headDamage(f), asleep);
 }
 
 /** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter). */

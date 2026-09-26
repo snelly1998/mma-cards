@@ -1,11 +1,11 @@
-import { DEFAULT_DECK, createGame, resolveTurn } from "../engine";
-import type { GameState } from "../engine";
+import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
+import type { Area, GameState } from "../engine";
 import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
 import type { Match } from "./types";
 
 /**
- * `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
+ * `player` is your fighter's health, or a whole build (a career fighter's, as trained). `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
  * of starting a new one.
@@ -14,15 +14,24 @@ export function botMatch(
   bot: Bot,
   label: string,
   botHealth: number,
-  playerHealth: number,
+  player: number | { health: number; stamina: number; areas: Record<Area, number> },
   rounds = 3,
   playerName = "You",
   playerLook?: FaceLook,
   botLook?: Partial<FaceLook>,
   resume?: GameState,
 ): Match {
+  const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
-    const game = createGame({ names: [playerName, label], health: [playerHealth, botHealth], config: { rounds }, decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK], looks: [playerLook, undefined] });
+    const game = createGame({
+      names: [playerName, label],
+      health: [me.health, botHealth],
+      stamina: [me.stamina, DEFAULT_CONFIG.maxStamina],
+      areas: [me.areas, undefined],
+      config: { rounds },
+      decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK],
+      looks: [playerLook, undefined],
+    });
     if (botLook) game.fighters[1] = { ...game.fighters[1], look: { ...game.fighters[1].look, ...botLook } };
     return game;
   };

@@ -54,6 +54,10 @@ export interface NewGameOptions {
   decks?: [DeckList, DeckList];
   /** Per-fighter starting health; defaults to config.maxHealth for both. */
   health?: [number, number];
+  /** Per-fighter max stamina; defaults to config.maxStamina. */
+  stamina?: [number, number];
+  /** Per-fighter head / body / legs health; defaults to config.areaHealth for each. */
+  areas?: [Record<Area, number> | undefined, Record<Area, number> | undefined];
   /** A chosen look per fighter (e.g. a career fighter's); anyone without one gets a random look. */
   looks?: [FaceLook | undefined, FaceLook | undefined];
 }
@@ -88,9 +92,11 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       hex: starts[id],
       health: opts.health?.[id] ?? config.maxHealth,
       maxHealth: opts.health?.[id] ?? config.maxHealth,
-      stamina: config.maxStamina,
+      stamina: opts.stamina?.[id] ?? config.maxStamina,
+      maxStamina: opts.stamina?.[id] ?? config.maxStamina,
       guard: null,
-      areas: freshAreas(config),
+      areas: { ...(opts.areas?.[id] ?? freshAreas(config)) },
+      maxAreas: { ...(opts.areas?.[id] ?? freshAreas(config)) },
       broken: { head: false, body: false, legs: false },
       downed: false,
       counterReady: false,

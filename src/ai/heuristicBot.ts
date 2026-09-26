@@ -149,7 +149,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const me = state.fighters[id];
   const opp = state.fighters[opponentOf(id)];
   const hpRatio = me.health / me.maxHealth;
-  const staminaNeed = (state.config.maxStamina - me.stamina) / state.config.maxStamina;
+  const staminaNeed = (me.maxStamina - me.stamina) / me.maxStamina;
   const onTop = state.top === id;
   const onBottom = state.top !== null && !onTop;
   const clinch = state.phase === "clinch";
@@ -178,7 +178,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const regen = me.broken.body ? 0 : cfg.staminaRegen;
   const afterCost = me.stamina - commitCost;
   /** How much of a Rest actually sticks by the end of the turn, from `sta` when it's taken: none if the regen alone refills them. */
-  const restGain = (sta: number) => Math.min(cfg.maxStamina, Math.min(cfg.maxStamina, sta + cfg.restStamina) + regen) - Math.min(cfg.maxStamina, sta + regen);
+  const restGain = (sta: number) => Math.min(me.maxStamina, Math.min(me.maxStamina, sta + cfg.restStamina) + regen) - Math.min(me.maxStamina, sta + regen);
   const scoreMove = (p: MovePlay, sta = afterCost): number => {
     // Winded: Rest is the only stamina coming back, so it's worth more. A Rest the regen would have covered is wasted.
     if (isRest(p)) return (restGain(sta) / cfg.restStamina) * staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
@@ -273,7 +273,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const positional = (p: MovePlay) => isCardMove(p) && ["getup", "pass", "break"].includes((getCard(me.hand.movement[p.cardIndex]) as MovementCard).move);
       if (positional(a) && positional(b)) return -5;
       // A second Rest starts from wherever the first one left them.
-      let s = scoreMove(a) + scoreMove(b, isRest(a) ? Math.min(cfg.maxStamina, afterCost + cfg.restStamina) : afterCost);
+      let s = scoreMove(a) + scoreMove(b, isRest(a) ? Math.min(me.maxStamina, afterCost + cfg.restStamina) : afterCost);
       if (state.phase === "standing" && !me.downed) {
         const endDist = hexDistance(endHex(commit.moves), opp.hex);
         const startDist = hexDistance(me.hex, opp.hex);
