@@ -10,6 +10,8 @@ export interface BuilderState {
   attack: Aim | null;
   /** A second strike behind a combo opener (the Jab), picked once the opener is aimed. */
   followUp: Aim | null;
+  /** Why the card just clicked couldn't follow the Jab (it's kept, not swapped for it). */
+  hint?: string;
   moves: MovePlay[];
   pendingMoveCard: number | null;
   defenseIndex: number | null;
@@ -20,6 +22,20 @@ export const EMPTY_BUILDER: BuilderState = { attack: null, followUp: null, moves
 /** The strike being aimed right now: the follow-up once there is one, otherwise the opener. */
 function aiming(b: BuilderState): Aim | null {
   return b.followUp ?? b.attack;
+}
+
+/**
+ * Why a strike that can follow a Jab (a punch, or a kick trained to) can't follow this aimed one, or null if it isn't
+ * that kind of strike or no Jab's aimed.
+ */
+function followUpBlocked(state: GameState, id: FighterId, b: BuilderState, card: AttackCard): string | null {
+  if (!b.attack?.anchor) return null;
+  const opener = getCard(state.fighters[id].hand.attack[b.attack.cardIndex]) as AttackCard;
+  if (!opener.combo || !(card.strike === "punch" || card.comboFollow)) return null;
+  const move = b.moves[0] ? movePlayCard(state, id, b.moves[0]) : null;
+  if (move !== null && !canMoveWith(card, move)) return `${card.name} can't follow a Jab thrown with a ${move === "rest" ? "Rest" : move.name}: only straights can (hooks and kicks need a Circle)`;
+  if (positionAfterMoves(state, id, b).staminaLeft < opener.stamina + card.stamina) return `Not enough stamina for the Jab and the ${card.name}`;
+  return `The ${card.name} can't reach from there`;
 }
 
 /** Whether the opener is aimed and can take this card as its follow-up. */
@@ -54,7 +70,8 @@ function autoAim(state: GameState, id: FighterId, b: BuilderState): BuilderState
 
 /** The builder needs the fighter's hand to know whether an attack card is a straight (can move with it). */
 export function clickCard(state: GameState, id: FighterId, b: BuilderState, kind: "attack" | "defense" | "movement", index: number): BuilderState {
-  return autoAim(state, id, pickCard(state, id, b, kind, index));
+  // A hint lasts until the next click.
+  return autoAim(state, id, pickCard(state, id, { ...b, hint: undefined }, kind, index));
 }
 
 function pickCard(state: GameState, id: FighterId, b: BuilderState, kind: "attack" | "defense" | "movement", index: number): BuilderState {
@@ -63,8 +80,11 @@ function pickCard(state: GameState, id: FighterId, b: BuilderState, kind: "attac
     case "attack": {
       if (b.followUp?.cardIndex === index) return { ...b, followUp: null };
       if (b.attack?.cardIndex === index) return { ...b, attack: null, followUp: null };
-      if (!b.followUp && canFollowWith(state, id, b, index)) return { ...b, followUp: { cardIndex: index, sweep: "cw", anchor: null } };
+      if (!b.followUp && canFollowWith(state, id, b, index)) return { ...b, followUp: { cardIndex: index, sweep: "cw", anchor: null }, hint: undefined };
       const card = getCard(me.hand.attack[index]) as AttackCard;
+      // A strike that could follow a Jab but can't this time: keep the Jab and say why, rather than swapping it out.
+      const blocked = !b.followUp && followUpBlocked(state, id, b, card);
+      if (blocked) return { ...b, hint: blocked };
       // Keep one already-chosen movement slot if this attack can be thrown with it (straights: any; hooks/sweeps: Circle).
       const first = b.moves[0];
       const moves = first && canMoveWith(card, movePlayCard(state, id, first)) ? [first] : [];
@@ -99,6 +119,7 @@ function slotName(state: GameState, id: FighterId, m: MovePlay): string {
 
 /** Knocked down: Stand Up takes a movement slot (at most once). */
 export function clickStandUp(state: GameState, id: FighterId, b: BuilderState): BuilderState {
+  if (b.hint) b = { ...b, hint: undefined };
   if (!state.fighters[id].downed) return b;
   if (b.moves.some(isStandUp)) return { ...b, moves: b.moves.filter((m) => !isStandUp(m)) };
   if (movesFull(b)) return b;
@@ -107,6 +128,7 @@ export function clickStandUp(state: GameState, id: FighterId, b: BuilderState): 
 
 /** Rest is always available and takes a movement slot. */
 export function clickRest(state: GameState, id: FighterId, b: BuilderState): BuilderState {
+  if (b.hint) b = { ...b, hint: undefined };
   if (b.attack) {
     const card = getCard(state.fighters[id].hand.attack[b.attack.cardIndex]) as AttackCard;
     if (!canMoveWith(card, "rest")) return { ...b, attack: null, followUp: null, pendingMoveCard: null, moves: [{ rest: true }] };
@@ -174,6 +196,7 @@ export function autoCompleteMove(state: GameState, id: FighterId, b: BuilderStat
 }
 
 export function clickHex(state: GameState, id: FighterId, b: BuilderState, hex: Hex): BuilderState {
+  if (b.hint) b = { ...b, hint: undefined };
   const { hexes, role } = clickableHexes(state, id, b);
   if (!hexes.some((h) => hexEquals(h, hex))) return b;
   const a = aiming(b);
@@ -258,6 +281,7 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
     // sweeps. Not once a combo's follow-up is picked either: a movement goes first, so adding one now would throw the combo
     // away to re-aim (move first, then Jab and the follow-up, to do all three).
     if (!b.moves.length && b.pendingMoveCard === null && !b.followUp && pairableMoves(state, id, c)) parts.push(c.width === 1 ? "+ optionally a movement" : "+ optionally a Circle");
+    if (b.hint && !b.followUp) parts.push(`⚠ ${b.hint}`);
     return parts.join("  ·  ");
   }
   for (const m of b.moves) parts.push(isRest(m) ? `Rest (+${state.config.restStamina} stamina)` : slotName(state, id, m));

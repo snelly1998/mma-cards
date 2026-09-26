@@ -156,8 +156,9 @@ export function maxLevel(card: Card): number {
 
 /**
  * A card trained up. Level 2: attacks +1 damage (+1 drain for submissions, +1 speed for the Clinch), defenses +1 counter
- * (+1 drain for those that drain instead; Head Movement, which never counters, costs 1 less), movement −1 stamina. Level 3: punches +1 speed, kicks / knees / elbows can
- * follow a Jab, grapples cost 1 less; defenses cost 1 less.
+ * (+1 drain for those that drain instead; Head Movement, which never counters, costs 1 less), movement −1 stamina. Level 3: punches +1 speed, standing kicks / knees
+ * can follow a Jab (clinch and ground strikes, which can never be in a hand with one, get +1 speed instead), grapples
+ * cost 1 less; defenses cost 1 less.
  */
 export function levelCard(card: Card, level: number): Card {
   const cheaper = (n: number) => Math.max(0, n - 1);
@@ -170,7 +171,8 @@ export function levelCard(card: Card, level: number): Card {
       else c.speed += 1;
       if (level >= 3) {
         if (c.strike === "punch") c.speed += 1;
-        else if (c.strike) c.comboFollow = true;
+        else if (c.strike && c.phase === "standing") c.comboFollow = true;
+        else if (c.strike) c.speed += 1;
         else c.stamina = cheaper(c.stamina);
       }
       return c;
