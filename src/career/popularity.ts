@@ -1,10 +1,10 @@
-// Popularity: how much the fans care about you. It doesn't do anything yet. It grows fastest with winning streaks,
+// Popularity: how much the fans care about you. It's what gets you offers from Snellator and the UHC. It grows fastest with winning streaks,
 // finishes and fights in the bigger leagues, and a loss costs a little of it.
 
 import type { Level, Method, Outcome } from "./circuit";
 
 /** How much a fight counts for in each league: everything below is multiplied by it. */
-export const LEAGUE_PROFILE: Record<Level, number> = { amateur: 1, regional: 3 };
+export const LEAGUE_PROFILE: Record<Level, number> = { amateur: 1, regional: 3, snellator: 6, two: 10, uhc: 16 };
 export const WIN_POP = 2;
 /** On top of the win, for a KO or a submission. */
 export const FINISH_POP = 3;
@@ -44,8 +44,9 @@ export function addPopularity(p: Popularity, gain: number): Popularity {
 
 /** How the fans see you. */
 export function popularityLabel(score: number): string {
-  if (score >= 150) return "Star";
-  if (score >= 75) return "Big draw";
+  if (score >= 1500) return "Legend";
+  if (score >= 500) return "Star";
+  if (score >= 100) return "Big draw";
   if (score >= 30) return "Fan favourite";
   if (score >= 10) return "Local name";
   return "Unknown";

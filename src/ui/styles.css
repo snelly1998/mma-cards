@@ -205,6 +205,8 @@ footer a:hover { text-decoration: underline; }
 .log-note { padding: 4px 6px; border-radius: 6px; background: rgba(250, 204, 21, 0.08); border-left: 3px solid #facc15; }
 /* Desktop shows the note at the top of the Last turn log; on a phone the log is folded away, so it sits over the Commit bar. */
 .turn-note { display: none; font-size: 13px; line-height: 1.35; padding: 5px 10px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid #facc15; border-radius: 8px; }
+.tell-line { font-size: 13px; line-height: 1.35; padding: 5px 10px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid #c084fc; border-radius: 8px; }
+.tell-tag { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: #c084fc; margin-right: 4px; }
 .turn-note-tag { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: #facc15; margin-right: 4px; }
 
 /* ---------- Card dock ---------- */
@@ -337,6 +339,7 @@ footer a:hover { text-decoration: underline; }
   .hand-toggle { display: inline-block; margin-right: auto; }
   .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; flex: none; }
   .turn-note { display: block; flex: none; font-size: 12px; padding: 4px 8px; }
+  .tell-line { flex: none; font-size: 12px; padding: 4px 8px; }
   .commit-bar button { padding: 4px 12px; }
   .builder-text {
     flex-basis: 100%; order: -1; white-space: normal; font-size: 12px; line-height: 1.3;
@@ -562,6 +565,10 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
 .fight-night { border-color: var(--dest); }
 .fight-night .row { display: flex; align-items: center; gap: 8px; }
+.mic { border-color: gold; }
+.mic-options { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.mic-options .menu-card { width: 100%; text-align: left; }
+.mic-options .menu-card:disabled { opacity: 0.5; cursor: default; }
 .scouting { width: 100%; text-align: left; font-size: 13px; border-top: 1px solid var(--border); padding-top: 8px; }
 .scouting summary { cursor: pointer; font-weight: bold; }
 .scouting p { margin: 6px 0 2px; }
@@ -614,6 +621,9 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .scorecards .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .result .how-ended { font-size: 13px; font-weight: normal; }
 /* The whole card, both levels, under a career fight's result. */
+/* The mic, after a finish: the card's results wait until it's been used. */
+.result .mic { width: min(420px, 86vw); max-height: 55vh; overflow-y: auto; font-size: 13px; font-weight: normal; padding: 12px; }
+.result .mic strong { font-size: 14px; }
 .result-card { max-height: 45vh; max-width: min(520px, 86vw); overflow-y: auto; font-size: 13px; font-weight: normal; text-align: left; }
 .fight-card .card-section td { padding-top: 10px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted) !important; }
 

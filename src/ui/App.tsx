@@ -3,10 +3,10 @@ import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateC
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
-import { PLAYER, STYLES, champion, fighter, monthLabel, monthOf, playerBout } from "../career/circuit";
-import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, signRegional, spendPoint } from "../career/store";
+import { PLAYER, STYLES, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance } from "../career/circuit";
+import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
-import type { Career, FightResult, Method } from "../career/store";
+import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
 import { botMatch } from "../match/botMatch";
@@ -26,7 +26,7 @@ import { Crowd } from "./Crowd";
 import { EventLog } from "./EventLog";
 import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
 import { Rules } from "./Rules";
-import { CardResults, CareerHub, CareerStart } from "./CareerHub";
+import { CardResults, CareerHub, CareerStart, MicCard } from "./CareerHub";
 import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
@@ -73,7 +73,7 @@ export function App() {
     if (t) return tutorialMatch(t);
     const vs = params.get("vs");
     const bot = vs !== null ? TEST_BOTS[Number(vs)] : undefined;
-    return bot ? botMatch(bot, bot.name, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds) : null;
+    return bot ? botMatch(bot, bot.name, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds, undefined, undefined, undefined, undefined, undefined, difficulty.tellChance) : null;
   });
   /** The saved career (undefined while IndexedDB is still loading), and the career bout being fought, if any. */
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
@@ -115,9 +115,9 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
-    const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves));
+    const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them));
     updateCareer(fightProgress(career, m.initial));
-    startFight(m, null, { opponent, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
+    startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
 
   /** Give up the unfinished fight from the hub: a loss by towel, with the numbers from as far as it got. */
@@ -279,7 +279,8 @@ export function App() {
                 onLevel={(id) => updateCareer(levelMove(career, id))}
                 onCopies={(id, n) => updateCareer(setMoveCopies(career, id, n))}
                 onDismiss={(i) => updateCareer(dismissNotice(career, i))}
-                onSignRegional={() => updateCareer(signRegional(career))}
+                onSignWith={(level) => updateCareer(signWith(career, level))}
+                onSponsor={(id, take) => updateCareer(take ? signSponsor(career, id) : declineSponsor(career, id))}
                 onExit={() => setScreen("home")}
               />
             ) : (
@@ -308,17 +309,20 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout && career ? `${cardName(career.home, bout.card)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
         bout && career
           ? {
               playerName: career.name,
               home: career.home,
+              opponentCountry: countryFor(bout.opponent, career.home, isInternational(bout.opponentId)),
+              local: !isInternational(bout.opponentId),
               title: bout.title,
               defending: bout.defending,
               onProgress: (state) => updateCareer(fightProgress(career, state)),
               onResult: (r) => updateCareer(recordFight(career, { opponent: bout.opponent, title: bout.title, ...r })),
+              onMic: (choice) => updateCareer(takeMic(career, choice)),
               // Once the fight's on the record, the rest of the card's been fought too.
               after: career.circuit.last?.number === bout.card ? career : undefined,
             }
@@ -379,6 +383,8 @@ const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advan
 /** The career bout on: who against, on which card, and whether the belt's on the line (and yours to defend). */
 interface CareerBout {
   opponent: string;
+  /** Their id on the circuit, and whether they signed from abroad to a national league (see `isInternational`). */
+  opponentId: string;
   title: boolean;
   card: number;
   defending: boolean;
@@ -387,8 +393,11 @@ interface CareerBout {
 /** A career fight: no rematches, and the result goes on your record. */
 interface CareerFight {
   playerName: string;
-  /** Where you're from: the whole league fights out of your region. */
+  /** Where you're from: the amateur and regional leagues fight out of your region. */
   home?: Home;
+  /** The country the opponent represents, and whether they fight out of your region (not one signed from abroad). */
+  opponentCountry?: string;
+  local: boolean;
   title: boolean;
   /** You go in holding the belt. */
   defending: boolean;
@@ -397,6 +406,8 @@ interface CareerFight {
   after?: Career;
   /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
   onProgress: (state: GameState) => void;
+  /** Use the mic after a finish. */
+  onMic: (choice: MicChoice) => void;
 }
 
 function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
@@ -416,11 +427,12 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     if (!home) return undefined;
     if (id === PLAYER) return `Fighting out of ${fromText(home)}`;
     const country = flags?.[id];
+    if (!career.local) return country ? `Representing ${country}` : undefined;
     return country && country !== home.country ? `Representing ${country}, fighting out of ${home.region}` : `Fighting out of ${home.region}`;
   };
   // In a career fight, the countries the two represent (by fighter id), for their flags.
   const flags = career?.home
-    ? [0, 1].map((id) => (id === PLAYER ? career.home!.country : countryFor(match.label, career.home)))
+    ? [0, 1].map((id) => (id === PLAYER ? career.home!.country : career.opponentCountry))
     : undefined;
   const OTHER = PLAYER === 0 ? 1 : 0;
   const [state, setState] = useState<GameState>(match.initial);
@@ -540,6 +552,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
   const me = state.fighters[PLAYER];
   const gameOver = state.winner !== null || disconnected !== null;
+  // What the opponent is giving away this turn, if anything.
+  const tell = useMemo(() => match.tell?.(state) ?? null, [match, state]);
   // Coach's note on the last turn: not during a scripted lesson, which has its own tips.
   const [tips, setTips] = useState(tipsOn);
   const note = useMemo(() => (tips && !lesson ? turnNote(state, lastEvents, PLAYER) : null), [tips, lesson, state, lastEvents, PLAYER]);
@@ -916,7 +930,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                     : `${career.playerName} wins!`
                   : `${match.label} wins.`}
               <HowItEnded state={state} />
-              {career.after && (
+              {career.after?.mic && <MicCard career={career.after} onMic={career.onMic} />}
+              {career.after && !career.after.mic && (
                 <div className="result-card">
                   <CardResults career={career.after} card={career.after.circuit.last!} />
                 </div>
@@ -973,6 +988,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       </div>
 
       <div className={`hand-dock ${handOpen || lesson ? "open" : "collapsed"}`}>
+        {tell && !gameOver && !waiting && !roundBreak && !walkingOut && !lesson && (
+          <div className="tell-line"><span className="tell-tag">Tell</span> {tell}</div>
+        )}
         {note && builder === EMPTY_BUILDER && !waiting && <div className="turn-note"><span className="turn-note-tag">Coach</span> {note}</div>}
         <div className="commit-bar">
           <button className="small hand-toggle" onClick={() => setHandOpen((o) => !o)}>

@@ -6,10 +6,11 @@ import { heuristicBot } from "../src/ai";
 import { DEFAULT_CONFIG } from "../src/engine";
 import {
   LEVELS, PLAYER, STYLES, ageOf, champion, completeCard, divisionOf, fighter, monthLabel, monthOf, newCircuit, opponentIn,
-  playerBout, promote, rankLabel, rankOf, recordOf, retiredAfter, signBout, titleEligible,
+  levelRank, playerBout, promote, rankLabel, rankOf, recordOf, retiredAfter, signBout, titleEligible,
 } from "../src/career/circuit";
 import type { Circuit, FightCard, Level } from "../src/career/circuit";
 import { CONTRACTS } from "../src/career/contracts";
+import { popularityGain } from "../src/career/popularity";
 import { GSP } from "../src/career/store";
 import { autoFight } from "../src/match/autoFight";
 
@@ -50,11 +51,15 @@ if (!quiet) {
   for (const level of LEVELS) table(c, level);
 }
 let sim = 0;
+let pop = 0;
+let streak = 0;
 let bouts = 0;
 for (let n = 0; n < fights && !c.over; n++) {
-  if (c.callUp) {
-    c = promote(c);
-    console.log(`\n>>> Signed with the regional promotion after card ${c.held}: ${CONTRACTS[c.contract!.kind].label}`);
+  // Take the best offer going as soon as it comes.
+  const bid = c.bids.filter((l) => levelRank(l) > levelRank(c.level)).pop();
+  if (bid) {
+    c = promote(c, bid);
+    console.log(`\n>>> Signed with ${bid} after card ${c.held} (popularity ${pop}): ${CONTRACTS[c.contract!.kind].label}`);
   }
   let t = performance.now();
   c = signBout(c, c.offers[0]);
@@ -64,7 +69,10 @@ for (let n = 0; n < fights && !c.over; n++) {
   const them = fighter(c, opponentIn(mine, PLAYER))!;
   const res = autoFight([{ bot: heuristicBot, name: "YOU", ...(gsp && GSP) }, { bot: STYLES[them.style].bot, name: them.name, health: them.health }], seed * 1000 + n, mine.rounds);
   t = performance.now();
-  c = completeCard(c, { outcome: res.winner === "draw" ? "draw" : res.winner === 0 ? "win" : "loss", method: res.method });
+  const outcome = res.winner === "draw" ? "draw" : res.winner === 0 ? "win" : "loss";
+  streak = outcome === "win" ? streak + 1 : 0;
+  pop = Math.max(0, pop + popularityGain(c.level, outcome, res.method, mine.title, streak));
+  c = completeCard(c, { outcome, method: res.method }, pop);
   sim += performance.now() - t;
   bouts += c.interim!.bouts.length + c.last!.bouts.length - 1;
   printCard(c, c.last!, "");
@@ -74,7 +82,7 @@ for (let n = 0; n < fights && !c.over; n++) {
   console.log(
     `  you: ${c.level} ${rankLabel(rankOf(c, PLAYER))}, ${me.wins}-${me.losses}-${me.draws}, age ${ageOf(c)}`
     + ` · champ ${champ ? `${name(c, champ)} (${divisionOf(c).defenses} defenses)` : "vacant"}${divisionOf(c).rematch ? " · rematch owed" : ""}`
-    + `${k ? ` · ${CONTRACTS[k.kind].label} ${k.wins}W in ${k.fought} of ${CONTRACTS[k.kind].fights}` : ""}${c.callUp ? " · called up" : ""}`,
+    + `${k ? ` · ${CONTRACTS[k.kind].label} ${k.wins}W in ${k.fought} of ${CONTRACTS[k.kind].fights}` : ""}${c.bids.length ? ` · offers: ${c.bids.join(", ")}` : ""} · pop ${pop}`,
   );
 }
 if (c.over) console.log(`\n### Career over: ${c.over === "cut" ? "cut by the regional promotion" : "retired at 45"}`);

@@ -1,5 +1,5 @@
-// The fight scene: the amateur league and the regional promotion above it, the fighters in each, their rankings, and
-// the fight cards both fight on. One card a month; everyone gets older, and retires at 45.
+// The fight scene: the amateur league, the regional promotion, and the three national leagues above it (Snellator, TWO FC
+// and the UHC), the fighters in each, their rankings, and the fight cards they all fight on. One card a month; everyone gets older, and retires at 45.
 // Pure and seeded: the same circuit and the same results always play out the same way.
 
 import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
@@ -28,10 +28,28 @@ export const STYLES: Record<Style, { bot: Bot; label: string; blurb: string; hei
 /** Your id in the rankings and on the cards. */
 export const PLAYER = "player";
 
-/** The two levels you can fight at: you start in the amateurs and get called up to the regional promotion. */
-export type Level = "amateur" | "regional";
+/** The levels you can fight at: you start in the amateurs, get called up to the regionals, then the national leagues. */
+export type Level = "amateur" | "regional" | "snellator" | "two" | "uhc";
 /** Lowest first: the order their bouts go on a card. */
-export const LEVELS: Level[] = ["amateur", "regional"];
+export const LEVELS: Level[] = ["amateur", "regional", "snellator", "two", "uhc"];
+/** The national leagues, lowest first: each makes its own offers (see `earnsOffer`). */
+export const NATIONAL: Level[] = ["snellator", "two", "uhc"];
+
+/**
+ * Whether a fighter started out in a national league (their id has its prefix) rather than coming up through your
+ * region's: those sign from all over the world. The ones who moved up from your region stay local.
+ */
+export function isInternational(id: string): boolean {
+  return NATIONAL.some((l) => {
+    const { prefix } = DIVISIONS[l];
+    return id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length));
+  });
+}
+
+/** How high a level is: 0 for the amateurs. */
+export function levelRank(level: Level): number {
+  return LEVELS.indexOf(level);
+}
 
 /** Numbered ranks in every division; anyone below is unranked. The top one holds the belt (unless it's vacant). */
 export const RANKED = 15;
@@ -58,7 +76,41 @@ export const DIVISIONS: Record<Level, DivisionSpec> = {
   amateur: { label: "Amateur", size: 15, health: (i) => (i < 5 ? 30 : 20), age: [18, 32], debut: [18, 22], veterans: { chance: 0, age: [0, 0] }, experience: 0, prefix: "a" },
   // The top 5 have 50 health, the rest of the ranked 40, and the unranked 30.
   regional: { label: "Regional", size: 20, health: (i) => (i < 5 ? 50 : i < RANKED ? 40 : 30), age: [21, 38], debut: [21, 25], veterans: { chance: 0.15, age: [40, 44] }, experience: 2, prefix: "r" },
+  // The national leagues: 10 more health at every step up.
+  snellator: { label: "Snellator", size: 20, health: (i) => (i < 5 ? 60 : i < RANKED ? 50 : 40), age: [22, 39], debut: [22, 27], veterans: { chance: 0.15, age: [40, 44] }, experience: 4, prefix: "s" },
+  two: { label: "TWO FC", size: 20, health: (i) => (i < 5 ? 70 : i < RANKED ? 60 : 50), age: [23, 40], debut: [23, 28], veterans: { chance: 0.2, age: [40, 44] }, experience: 6, prefix: "t" },
+  uhc: { label: "UHC", size: 20, health: (i) => (i < 5 ? 80 : i < RANKED ? 70 : 60), age: [24, 40], debut: [24, 29], veterans: { chance: 0.2, age: [40, 44] }, experience: 8, prefix: "u" },
 };
+
+/** What gets you an offer from each national league. Snellator goes by popularity, TWO FC by results, the UHC by both. */
+export const SNELLATOR_POPULARITY = 100;
+export const UHC_POPULARITY = 500;
+/** TWO FC wants a champion, or a Snellator contender (top 5) on a win streak; the UHC a champion or a TWO FC contender. */
+export const OFFER_TOP = 5;
+export const OFFER_STREAK = 3;
+/** A CPU champion who defends the belt this many times moves up a level. */
+export const CHAMPION_MOVES_UP = 2;
+
+/**
+ * How often a fighter gives away their next move, from the least talented at the level (the lowest health there) to the
+ * most. Higher leagues give less away.
+ */
+export const TELL_CHANCE: Record<Level, { worst: number; best: number }> = {
+  amateur: { worst: 0.5, best: 0.35 },
+  regional: { worst: 0.35, best: 0.2 },
+  snellator: { worst: 0.3, best: 0.15 },
+  two: { worst: 0.25, best: 0.1 },
+  uhc: { worst: 0.15, best: 0.05 },
+};
+
+export function tellChance(f: CircuitFighter): number {
+  const spec = DIVISIONS[f.level];
+  const all = Array.from({ length: spec.size }, (_, i) => spec.health(i));
+  const [lo, hi] = [Math.min(...all), Math.max(...all)];
+  const talent = hi > lo ? Math.min(1, Math.max(0, (f.health - lo) / (hi - lo))) : 0.5;
+  const { worst, best } = TELL_CHANCE[f.level];
+  return worst + (best - worst) * talent;
+}
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */
 export const CONTENDERS = 5;
@@ -117,8 +169,8 @@ export interface FightCard {
   number: number;
   /** Amateur bouts first, then the regional ones; in each, undercard first and the main event last. */
   bouts: Bout[];
-  /** Each division's rankings going into the card, to show who moved. */
-  before: Record<Level, string[]>;
+  /** Each division's rankings going into the card, to show who moved (cards from before a league existed lack it). */
+  before: Partial<Record<Level, string[]>>;
 }
 
 /** A finished bout on the circuit's books, for everyone's fight record. */
@@ -171,10 +223,14 @@ export interface Circuit {
   log: LoggedBout[];
   /** How many cards have been held. */
   held: number;
-  /** The regional promotion has offered you a contract: it stays open until you sign it. */
-  callUp: boolean;
-  /** Your regional contract, once you've signed one. */
+  /** The leagues above yours that want to sign you: each offer stays open until you sign with someone. */
+  bids: Level[];
+  /** Your contract with the league you're in, once you've turned pro. */
   contract: Contract | null;
+  /** The fighter you called out: always on offer until you fight them (or they leave your league). */
+  rival?: string | null;
+  /** The purse your league started you on, when it matched what you were already earning (unset: the league's usual). */
+  purseBase?: number;
   /** Your career's over: you turned 45, or the regional promotion cut you. */
   over: "retired" | "cut" | null;
 }
@@ -218,11 +274,22 @@ const LAST_NAMES = [
   "Voss",
 ];
 
-/** Names for a new circuit, all different: a shuffled first name with a shuffled last name. */
-function shuffledNames(r: Rng): string[] {
-  const first = r.shuffle(FIRST_NAMES);
-  const last = r.shuffle(LAST_NAMES);
-  return first.map((f, i) => `${f} ${last[i]}`);
+/** `n` names for a new circuit, all different and none in `taken`: a shuffled first name with a shuffled last name. */
+function shuffledNames(r: Rng, n = FIRST_NAMES.length, taken: Set<string> = new Set()): string[] {
+  const names: string[] = [];
+  const used = new Set(taken);
+  while (names.length < n) {
+    const first = r.shuffle(FIRST_NAMES);
+    const last = r.shuffle(LAST_NAMES);
+    for (let i = 0; i < first.length && names.length < n; i++) {
+      const name = `${first[i]} ${last[i]}`;
+      if (!used.has(name)) {
+        used.add(name);
+        names.push(name);
+      }
+    }
+  }
+  return names;
 }
 
 /** A starting record that fits a place in a division: the better placed have more wins and fewer losses behind them. */
@@ -266,22 +333,32 @@ function newDivision(level: Level, r: Rng, names: string[], month: number): { fi
   return { fighters, division: { rankings: fighters.map((f) => f.id), records, defenses: 0, rematch: null, vacant: false } };
 }
 
+/** Divisions for `levels`, with names nobody in `fighters` has. */
+function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitFighter[] = []) {
+  const names = shuffledNames(r, levels.reduce((n, l) => n + DIVISIONS[l].size, 0), new Set(fighters.map((f) => f.name)));
+  let at = 0;
+  return levels.map((level) => {
+    const made = newDivision(level, r, names.slice(at), month);
+    at += DIVISIONS[level].size;
+    return { level, ...made };
+  });
+}
+
 /**
- * A fresh circuit: 15 amateurs and a regional promotion of 20. You start unranked in the amateurs, `age` years old,
- * with the first card held the month after `start`.
+ * A fresh circuit: 15 amateurs, and 20 in the regional promotion and in each national league. You start unranked in the
+ * amateurs, `age` years old, with the first card held the month after `start`.
  */
 export function newCircuit(seed: number, opts: { start?: number; age?: number } = {}): Circuit {
   const r = rng(seed);
   const start = opts.start ?? DEFAULT_START;
-  const names = shuffledNames(r);
-  const amateur = newDivision("amateur", r, names, start);
-  const regional = newDivision("regional", r, names.slice(DIVISIONS.amateur.size), start);
-  amateur.division.rankings.push(PLAYER);
-  amateur.division.records[PLAYER] = { ...FRESH };
+  const made = newDivisions(r, LEVELS, start);
+  const divisions = Object.fromEntries(made.map((m) => [m.level, m.division])) as Record<Level, Division>;
+  divisions.amateur.rankings.push(PLAYER);
+  divisions.amateur.records[PLAYER] = { ...FRESH };
   const c: Circuit = {
     rng: r.state,
-    fighters: [...amateur.fighters, ...regional.fighters],
-    divisions: { amateur: amateur.division, regional: regional.division },
+    fighters: made.flatMap((m) => m.fighters),
+    divisions,
     level: "amateur",
     start,
     born: start - (opts.age ?? PLAYER_AGE) * 12,
@@ -291,7 +368,7 @@ export function newCircuit(seed: number, opts: { start?: number; age?: number } 
     interim: null,
     log: [],
     held: 0,
-    callUp: false,
+    bids: [],
     contract: null,
     over: null,
   };
@@ -416,6 +493,9 @@ function offersFor(c: Circuit, r: Rng): string[] {
   const picks = r.shuffle(near.slice(0, OFFERS + 2)).slice(0, OFFERS);
   // Earned a title shot (and the champion's free): the champion's on offer too, in place of one of them.
   if (champ && titleEligible(c, PLAYER) && !d.rematch) picks.splice(OFFERS - 1, 1, champ);
+  // The one you called out is always on offer.
+  const rival = c.rival;
+  if (rival && !picks.includes(rival) && (pool.includes(rival) || rival === champ) && d.rankings.includes(rival)) picks.splice(0, 1, rival);
   return picks.sort((a, b) => rankOf(c, a) - rankOf(c, b));
 }
 
@@ -484,12 +564,11 @@ function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null
 }
 
 function rankingsNow(c: Circuit): Record<Level, string[]> {
-  return { amateur: c.divisions.amateur.rankings, regional: c.divisions.regional.rankings };
+  return Object.fromEntries(LEVELS.map((l) => [l, c.divisions[l].rankings])) as Record<Level, string[]>;
 }
 
 /**
- * Sign to fight `opponent`, and make the matches for the next two cards, both levels on each: amateur bouts first, then
- * the regional ones. Everyone not on your card is matched on a card in between, which is fought right away, before
+ * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
 export function signBout(c: Circuit, opponent: string): Circuit {
@@ -579,6 +658,13 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
 
 // ---------- Getting older ----------
 
+/** An id nobody on the circuit has had: the level's prefix and the next number after the highest in use. */
+function freshId(c: Circuit, level: Level): string {
+  const { prefix } = DIVISIONS[level];
+  const used = c.fighters.map((f) => f.id).filter((id) => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length)));
+  return `${prefix}${Math.max(0, ...used.map((id) => Number(id.slice(prefix.length)))) + 1}`;
+}
+
 /** A name nobody on the circuit has had. */
 function freshName(c: Circuit, r: Rng): string {
   const taken = new Set(c.fighters.map((f) => f.name));
@@ -603,7 +689,7 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
       const old = fighter(next, id)!;
       const d = next.divisions[level];
       const newcomer = makeFighter(r, {
-        id: `${spec.prefix}${next.fighters.filter((f) => f.level === level).length + 1}`,
+        id: freshId(next, level),
         name: freshName(next, r),
         style: old.style,
         health: old.health,
@@ -629,8 +715,52 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
       };
     }
   }
-  next = { ...next, rng: r.state };
+  next = moveUps({ ...next, rng: r.state }, keep);
   return !next.over && ageOf(next) >= RETIRE_AGE ? { ...next, over: "retired" } : next;
+}
+
+/**
+ * A CPU champion who's defended the belt `CHAMPION_MOVES_UP` times moves up a level, in at the bottom of its rankings,
+ * leaving the belt vacant. A newcomer with the same health and style takes their place, as for a retirement.
+ */
+function moveUps(c: Circuit, keep: Set<string>): Circuit {
+  const r = rng(c.rng);
+  let next = c;
+  for (const level of LEVELS.slice(0, -1)) {
+    const d = next.divisions[level];
+    const champ = champion(next, level);
+    if (!champ || champ === PLAYER || keep.has(champ) || d.defenses < CHAMPION_MOVES_UP) continue;
+    const up = LEVELS[levelRank(level) + 1];
+    const spec = DIVISIONS[level];
+    const old = fighter(next, champ)!;
+    const newcomer = makeFighter(r, { id: freshId(next, level), name: freshName(next, r), style: old.style, health: old.health, level, month: monthOf(c, c.held), age: r.int(...spec.debut) });
+    const above = next.divisions[up];
+    next = {
+      ...next,
+      fighters: [...next.fighters.map((f) => (f.id === champ ? { ...f, level: up } : f)), newcomer],
+      divisions: {
+        ...next.divisions,
+        [level]: {
+          ...d,
+          rankings: [...d.rankings.filter((x) => x !== champ), newcomer.id],
+          records: { ...d.records, [newcomer.id]: { ...FRESH } },
+          vacant: true,
+          defenses: 0,
+          rematch: null,
+        },
+        [up]: { ...above, rankings: [...above.rankings, champ], records: { ...above.records, [champ]: above.records[champ] ?? { ...FRESH } } },
+      },
+    };
+  }
+  return { ...next, rng: r.state };
+}
+
+/** The CPU champions who moved up a level after a card (they're at their new level now). */
+export function movedUpAfter(before: Circuit, after: Circuit): CircuitFighter[] {
+  return after.fighters.filter((f) => {
+    const was = fighter(before, f.id);
+    return was && was.level !== f.level && !f.retired;
+  });
 }
 
 /** The fighters who retired after a card, each with `replacedBy` naming the newcomer in their place. */
@@ -649,46 +779,123 @@ export function earnsCallUp(c: Circuit): boolean {
 }
 
 /**
- * Sign with the regional promotion: out of the amateurs (leaving the belt vacant if it's yours), and in at the bottom
- * of the regional rankings on a prospect's deal. Only once you've been called up, and not while a fight's signed.
+ * Whether a league above yours wants to sign you, with `popularity` your popularity score:
+ * - the regionals: an amateur record that earns the call-up;
+ * - Snellator: popularity alone (from the amateurs or the regionals);
+ * - TWO FC: results alone: a regional or Snellator champion, or a Snellator contender on a win streak;
+ * - the UHC: both: a big enough name who's a champion anywhere below, or a TWO FC contender.
  */
-export function promote(c: Circuit): Circuit {
-  if (!c.callUp || c.level !== "amateur" || c.card || c.over) return c;
-  const am = c.divisions.amateur;
-  const reg = c.divisions.regional;
-  const wasChamp = champion(c, "amateur") === PLAYER;
-  return withOffers({
-    ...c,
-    level: "regional",
-    callUp: false,
-    contract: newContract("prospect"),
-    divisions: {
-      amateur: {
-        ...am,
-        rankings: am.rankings.filter((id) => id !== PLAYER),
-        vacant: am.vacant || wasChamp,
-        defenses: wasChamp ? 0 : am.defenses,
-        rematch: am.rematch && [am.rematch.champion, am.rematch.challenger].includes(PLAYER) ? null : am.rematch,
-      },
-      regional: { ...reg, rankings: [...reg.rankings, PLAYER], records: { ...reg.records, [PLAYER]: { ...FRESH } } },
-    },
-  });
+export function earnsOffer(c: Circuit, level: Level, popularity: number): boolean {
+  if (levelRank(level) <= levelRank(c.level) || c.over) return false;
+  const champ = champion(c) === PLAYER;
+  const rank = rankOf(c, PLAYER);
+  const contender = rank >= 0 && rank < OFFER_TOP;
+  switch (level) {
+    case "amateur": return false;
+    case "regional": return earnsCallUp(c);
+    case "snellator": return popularity >= SNELLATOR_POPULARITY;
+    case "two": return c.level !== "amateur" && (champ || (c.level === "snellator" && contender && recordOf(c, PLAYER).streak >= OFFER_STREAK));
+    case "uhc": return c.level !== "amateur" && popularity >= UHC_POPULARITY && (champ || (c.level === "two" && contender));
+  }
+}
+
+/** Every league that wants you now, on top of the offers you already had. */
+function withBids(c: Circuit, popularity: number): Circuit {
+  const bids = LEVELS.filter((l) => c.bids.includes(l) || earnsOffer(c, l, popularity));
+  return bids.length === c.bids.length ? c : { ...c, bids };
+}
+
+/** You out of a level's division, leaving its belt vacant if it was yours. */
+function leave(c: Circuit, level: Level): Division {
+  const d = c.divisions[level];
+  const wasChamp = champion(c, level) === PLAYER;
+  return {
+    ...d,
+    rankings: d.rankings.filter((id) => id !== PLAYER),
+    vacant: d.vacant || wasChamp,
+    defenses: wasChamp ? 0 : d.defenses,
+    rematch: d.rematch && [d.rematch.champion, d.rematch.challenger].includes(PLAYER) ? null : d.rematch,
+  };
+}
+
+/** You into a level's division, at the bottom of the rankings, with your record there if you've fought there before. */
+function join(c: Circuit, level: Level): Division {
+  const d = c.divisions[level];
+  const rec = d.records[PLAYER];
+  return { ...d, rankings: [...d.rankings, PLAYER], records: { ...d.records, [PLAYER]: rec ? { ...rec, streak: 0 } : { ...FRESH } } };
 }
 
 /**
- * Your fight's over: play out the rest of your card, count it on your contract (or towards a call-up), see who's
- * retiring, and line up who you can fight next.
+ * Sign with a league that's made you an offer: out of your division (leaving the belt vacant if it's yours), and in at the
+ * bottom of the new league's rankings on a prospect's deal. `purseBase` is what the new league starts your purse at
+ * (to match what you already earn). Offers from leagues at or below the new one lapse. Not while a fight's signed.
  */
-export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method }): Circuit {
+export function promote(c: Circuit, level: Level, purseBase?: number): Circuit {
+  if (!c.bids.includes(level) || levelRank(level) <= levelRank(c.level) || c.card || c.over) return c;
+  return withOffers({
+    ...c,
+    level,
+    bids: c.bids.filter((l) => levelRank(l) > levelRank(level)),
+    contract: newContract("prospect"),
+    purseBase,
+    divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level) },
+  });
+}
+
+/** Cut from a national league: down to the one below it, on a prospect's deal there, at its usual purse. */
+function demote(c: Circuit): Circuit {
+  const below = LEVELS[levelRank(c.level) - 1];
+  return { ...c, level: below, contract: newContract("prospect"), purseBase: undefined, divisions: { ...c.divisions, [c.level]: leave(c, c.level), [below]: join(c, below) } };
+}
+
+/**
+ * Your fight's over: play out the rest of your card, count it on your contract, see who's retiring, and line up who you
+ * can fight next. Cut from a national league, you drop a level; cut from the regionals, your career's over. `popularity`
+ * is yours after the fight, for the offers it earns.
+ */
+export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method }, popularity = 0): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine);
   let next: Circuit = { ...played, card: null, last: card, held: card.number };
-  if (next.level === "regional" && next.contract) {
+  // A rivalry's settled once it's fought.
+  const mineBout = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
+  if (next.rival && mineBout && opponentIn(mineBout, PLAYER) === next.rival) next = { ...next, rival: null };
+  if (next.level !== "amateur" && next.contract) {
     const { contract, cut } = afterFight(next.contract, { won: mine.outcome === "win", rank: rankOf(next, PLAYER), champion: champion(next) === PLAYER });
-    next = { ...next, contract, over: cut ? "cut" : next.over };
+    next = { ...next, contract };
+    if (cut) next = next.level === "regional" ? { ...next, over: "cut" } : demote(next);
   }
-  if (next.level === "amateur" && !next.callUp && earnsCallUp(next)) next = { ...next, callUp: true };
-  return withOffers(retirements(next));
+  next = retirements(withBids(next, popularity));
+  // A rival who's left your league (moved up, retired, or you have) is gone for good.
+  if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
+  return withOffers(next);
+}
+
+/** How far up or down the rankings you can call someone out. */
+export const CALL_OUT_RANGE = 3;
+
+/**
+ * Who you can call out: anyone in your league within `CALL_OUT_RANGE` places of you, up or down (the champion only
+ * once you've earned a title shot).
+ */
+export function canCallOut(c: Circuit, id: string): boolean {
+  const { rankings } = divisionOf(c);
+  if (id === PLAYER || c.over || !rankings.includes(id)) return false;
+  if (Math.abs(rankings.indexOf(id) - rankings.indexOf(PLAYER)) > CALL_OUT_RANGE) return false;
+  return id !== champion(c) || titleEligible(c, PLAYER);
+}
+
+/** Call someone out: they're your rival, and on offer from now on until you fight them. */
+export function callOut(c: Circuit, id: string): Circuit {
+  if (!canCallOut(c, id)) return c;
+  const next = { ...c, rival: id };
+  // Between fights the offers are redrawn with them in; with a fight signed they're there for the one after.
+  return c.card ? next : withOffers(next);
+}
+
+/** A circuit's offers, as of the popularity you have now (for saves from before the offer existed). */
+export function refreshBids(c: Circuit, popularity: number): Circuit {
+  return withBids(c, popularity);
 }
 
 // ---------- Old saves ----------
@@ -717,7 +924,7 @@ export interface OldCircuit {
  * years old. If your record already earns a call-up, it's waiting for you.
  */
 export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = PLAYER_AGE): Circuit {
-  if ("divisions" in saved) return saved;
+  if ("divisions" in saved) return withLeagues(saved, now);
   const old = saved;
   const r = rng(old.rng);
   const fighters = old.fighters.map((f) => ({ ...f, level: "amateur" as const, born: now - r.int(...DIVISIONS.amateur.age) * 12 - r.int(0, 11) }));
@@ -729,10 +936,11 @@ export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = P
   const c: Circuit = {
     rng: r.state,
     fighters: [...fighters, ...regional.fighters],
+    // The national leagues are added by `withLeagues`.
     divisions: {
       amateur: { rankings: old.rankings, records: old.records, defenses: old.defenses, rematch: old.rematch, vacant: false },
       regional: regional.division,
-    },
+    } as Record<Level, Division>,
     level: "amateur",
     start: now - old.held,
     born: now - age * 12,
@@ -742,9 +950,25 @@ export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = P
     interim: upgrade(old.interim),
     log: (old.log ?? (old.last ? logCard(upgrade(old.last)!) : [])).map((b) => ({ ...b, level: "amateur" as const })),
     held: old.held,
-    callUp: false,
+    bids: [],
     contract: null,
     over: null,
   };
-  return { ...c, callUp: earnsCallUp(c) };
+  return withLeagues({ ...c, bids: earnsCallUp(c) ? ["regional"] : [] }, now);
+}
+
+/** A circuit saved before the national leagues: they're added, and a regional call-up it held becomes an offer. */
+function withLeagues(saved: Circuit & { callUp?: boolean }, now: number): Circuit {
+  const missing = LEVELS.filter((l) => !saved.divisions[l]);
+  if (missing.length === 0 && saved.bids) return saved;
+  const { callUp, ...c } = saved;
+  const r = rng(c.rng);
+  const made = newDivisions(r, missing, now, c.fighters);
+  return {
+    ...c,
+    rng: r.state,
+    fighters: [...c.fighters, ...made.flatMap((m) => m.fighters)],
+    divisions: { ...c.divisions, ...Object.fromEntries(made.map((m) => [m.level, m.division])) },
+    bids: c.bids ?? (callUp && c.level === "amateur" ? ["regional"] : []),
+  };
 }

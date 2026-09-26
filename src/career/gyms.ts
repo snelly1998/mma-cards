@@ -70,12 +70,15 @@ export function buildOf(t: Training): FighterBuild {
   };
 }
 
-/** The purse: show money for turning up and the same again for winning, both 10% up for every win you have at that level. */
-export const PURSE_BASE: Record<Level, number> = { amateur: 150, regional: 1_000 };
+/**
+ * The purse: show money for turning up and the same again for winning, both 10% up for every win you have at that level.
+ * Each league starts you at its base, or at `base` when it matched what you were already making.
+ */
+export const PURSE_BASE: Record<Level, number> = { amateur: 150, regional: 1_000, snellator: 2_500, two: 5_000, uhc: 10_000 };
 export const PURSE_RAISE = 0.1;
 
-export function purse(wins: number, level: Level = "amateur"): { show: number; win: number } {
-  const amount = Math.round(PURSE_BASE[level] * (1 + PURSE_RAISE) ** wins);
+export function purse(wins: number, level: Level = "amateur", base?: number): { show: number; win: number } {
+  const amount = Math.round((base ?? PURSE_BASE[level]) * (1 + PURSE_RAISE) ** wins);
   return { show: amount, win: amount };
 }
 
@@ -84,7 +87,7 @@ export interface Payday {
   show: number;
   /** The win bonus (0 if you didn't win). */
   win: number;
-  /** The regional champion's bonus for keeping the belt (none on saves from before). */
+  /** A pro champion's bonus for keeping the belt (none on saves from before). */
   bonus?: number;
   gym: GymId;
   fee: number;
@@ -95,11 +98,12 @@ export interface Payday {
 
 /**
  * After a fight: the purse goes in, the gym fee comes out and its points go in. `wins` is your wins at the level you
- * fought at, going into the fight; a regional champion who `defended` the belt gets half the purse again. Can't cover
+ * fought at, going into the fight, and `base` the purse that level started you on; a pro champion who `defended` the
+ * belt gets half the purse again. Can't cover
  * the fee? You're dropped back to Coach Davis', who trains you for free.
  */
-export function payday(t: Training, wins: number, outcome: Outcome, o: { level?: Level; defended?: boolean } = {}): { training: Training; payday: Payday } {
-  const p = purse(wins, o.level);
+export function payday(t: Training, wins: number, outcome: Outcome, o: { level?: Level; defended?: boolean; base?: number } = {}): { training: Training; payday: Payday } {
+  const p = purse(wins, o.level, o.base);
   const win = outcome === "win" ? p.win : 0;
   const bonus = o.defended ? Math.round((p.show + win) * DEFENSE_BONUS) : 0;
   const cash = t.cash + p.show + win + bonus;

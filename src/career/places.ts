@@ -41,13 +41,44 @@ export interface Home {
 }
 
 /** The region's amateur league or regional promotion (careers from before regions were picked are on nameless ones). */
+/** The national leagues' names: the same wherever you're from. */
+export const NATIONAL_NAMES: Partial<Record<Level, { name: string; short: string }>> = {
+  snellator: { name: "Snellator", short: "Snellator" },
+  two: { name: "TWO FC", short: "TWO FC" },
+  uhc: { name: "Ultimate Hexagonal Championship", short: "UHC" },
+};
+
 export function leagueName(home?: Home, level: Level = "amateur"): string {
+  const national = NATIONAL_NAMES[level];
+  if (national) return national.name;
   const name = level === "regional" ? "Fighting Championship" : "Amateur League";
   return home ? `${home.region} ${name}` : name;
 }
 
-/** A card's name: the region's show and its number, e.g. "Ontario MMA 7". Both levels fight on it. */
-export function cardName(home: Home | undefined, card: number): string {
+/** A league's name as it goes mid-sentence: "the Ontario Fighting Championship", "the UHC"'s full name, but plain "Snellator". */
+export function theLeague(home: Home | undefined, level: Level): string {
+  const name = leagueName(home, level);
+  return level === "snellator" || level === "two" ? name : `the ${name}`;
+}
+
+/** The same at the start of a sentence. */
+export function TheLeague(home: Home | undefined, level: Level): string {
+  const name = theLeague(home, level);
+  return name[0].toUpperCase() + name.slice(1);
+}
+
+/** A league's name in a word or two, for tags and tabs. */
+export function leagueShort(level: Level): string {
+  return NATIONAL_NAMES[level]?.short ?? (level === "regional" ? "Regional" : "Amateur");
+}
+
+/**
+ * A card's name, as the league you fight in bills it: the region's show and its number ("Ontario MMA 7") up to the
+ * regionals, the national league's name and the number above them ("Snellator 12"). Every level fights on it.
+ */
+export function cardName(home: Home | undefined, card: number, level: Level = "amateur"): string {
+  const national = NATIONAL_NAMES[level];
+  if (national) return `${national.short} ${card}`;
   return home ? `${home.region} MMA ${card}` : `MMA ${card}`;
 }
 
@@ -57,14 +88,17 @@ export function fromText(home: Home): string {
 }
 
 /**
- * The country an opponent on your league represents: always the same for the same name. Most are locals; about one in
- * three has come over from somewhere else to fight on your region's cards.
+ * The country a fighter on the circuit represents: always the same for the same name. In your amateur and regional
+ * leagues most are locals, and about one in three has come over from somewhere else to fight on your region's cards.
+ * The national leagues sign from everywhere: an `international` fighter (one who started out in them) is from any
+ * country, yours no more likely than the rest.
  */
-export function countryFor(name: string, home?: Home): string | undefined {
+export function countryFor(name: string, home?: Home, international = false): string | undefined {
   if (!home) return undefined;
   let h = 2166136261;
   for (let k = 0; k < name.length; k++) h = Math.imul(h ^ name.charCodeAt(k), 16777619);
   h >>>= 0;
+  if (international) return COUNTRIES[(h >>> 2) % COUNTRIES.length].name;
   if (h % 3) return home.country;
   const abroad = COUNTRIES.filter((c) => c.name !== home.country);
   return abroad[(h >>> 2) % abroad.length].name;

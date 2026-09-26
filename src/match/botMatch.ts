@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
 import type { Area, DeckList, GameState } from "../engine";
+import { describeTell, tellShows } from "../ai";
 import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
 import type { Match } from "./types";
@@ -8,7 +9,8 @@ import type { Match } from "./types";
  * `player` is your fighter's health, or a whole build (a career fighter's, as trained). `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
- * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck).
+ * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck). `tellChance` is how often
+ * the bot gives away its next move (0 to 1).
  */
 export function botMatch(
   bot: Bot,
@@ -21,6 +23,7 @@ export function botMatch(
   botLook?: Partial<FaceLook>,
   resume?: GameState,
   playerDeck: DeckList = DEFAULT_DECK,
+  tellChance = 0,
 ): Match {
   const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
@@ -42,6 +45,11 @@ export function botMatch(
     initial: resume ?? newGame(),
     async submit(state, commit) {
       return resolveTurn(state, [commit, bot.choose(state, 1)]);
+    },
+    // The bot's choice depends only on the state, so this is the commit `submit` will play.
+    tell(state) {
+      if (state.winner !== null || !tellShows(state, tellChance)) return null;
+      return describeTell(state, 1, bot.choose(state, 1));
     },
     async restart() {
       return newGame();

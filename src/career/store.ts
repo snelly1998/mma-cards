@@ -2,17 +2,22 @@
 
 import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
-import { PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, champion, completeCard, fighter, migrateCircuit, newCircuit, playerBout, promote, recordOf, retiredAfter, signBout } from "./circuit";
+import {
+  LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
+  callOut, fighter, levelRank, migrateCircuit, movedUpAfter, newCircuit, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
+} from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
-import { addPopularity, newPopularity, popularityGain } from "./popularity";
+import { LEAGUE_PROFILE, addPopularity, newPopularity, popularityGain } from "./popularity";
+import { SPONSOR_INDEX, declineDeal, plural, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
+import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
-import { GYMS, buildOf, joinGym, money, newTraining, payday, train } from "./gyms";
+import { GYMS, PURSE_BASE, buildOf, joinGym, money, newTraining, payday, purse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies } from "./moves";
 import type { Moves } from "./moves";
-import { leagueName } from "./places";
+import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
@@ -25,7 +30,7 @@ export interface Career {
   look: FaceLook;
   /** The country you represent and the region whose leagues you fight in (unset on careers from before). */
   home?: Home;
-  /** The circuit: the amateurs and the regional promotion, their fighters and rankings, and the cards. */
+  /** The circuit: the amateurs, the regional promotion and the national leagues, their fighters and rankings, and the cards. */
   circuit: Circuit;
   wins: number;
   losses: number;
@@ -52,15 +57,41 @@ export interface Career {
   popularity: Popularity;
   /** What your last fight paid (null before your first). */
   payday: Payday | null;
+  /** Your sponsor deals, and the sponsors waiting on an answer. */
+  sponsorships: Sponsorships;
+  /** After a finish (a KO or submission win), until you've had your say (or your next fight's over): the mic's yours. */
+  mic: Mic | null;
   /** Messages waiting on the hub until you dismiss them, oldest first. */
   notices: Notice[];
 }
 
+/** The fight the mic's for. */
+export interface Mic {
+  level: Level;
+  outcome: Outcome;
+  opponent: string;
+}
+
+/** What you do with the mic after a fight. */
+export type MicChoice = { kind: "crowd" } | { kind: "callout"; id: string } | { kind: "sponsor"; id: string } | { kind: "nothing" };
+
+/** Playing to the crowd: this much popularity, times the league's profile. */
+export const CROWD_POP = 3;
+
+/** The mic only comes out for a finish: a KO or a submission you won. */
+export function earnsMic(r: { outcome: Outcome; method: Method }): boolean {
+  return r.outcome === "win" && (r.method === "KO" || r.method === "submission");
+}
+/** A fight against the one you called out counts this many times over for popularity, win or lose. */
+export const RIVAL_POP = 2;
+
 export interface Notice {
   from: string;
   text: string;
-  /** A notice you can act on, not just dismiss: the regional promotion's contract offer. */
-  action?: "signRegional";
+  /** A notice you can act on, not just dismiss: a league's contract offer (`level`), or a sponsor's (`sponsor`). */
+  action?: "sign" | "sponsor";
+  level?: Level;
+  sponsor?: string;
 }
 
 export type { Method, Outcome };
@@ -112,7 +143,9 @@ export async function loadCareer(): Promise<Career | null> {
     // A fight from the old contract ladder (no opponent on the circuit) can't be picked back up: the ladder's gone.
     if (career.inFight && !career.inFight.opponentId) career.inFight = null;
     // Saves from before the regional promotion: their league becomes the amateurs, with the calendar up to this month.
+    // Saves from before the national leagues get them, and any offers their popularity and results already earn.
     career.circuit = migrateCircuit(career.circuit, thisMonth());
+    career.notices = career.notices.map((n) => ((n.action as string) === "signRegional" ? { ...n, action: "sign", level: "regional" } : n));
     // Saves from before training: paid for every fight so far as if at Coach Davis', with a point for each.
     if (!c.training) {
       let t = newTraining();
@@ -135,6 +168,9 @@ export async function loadCareer(): Promise<Career | null> {
       }
       career.popularity = p;
     }
+    career.circuit = refreshBids(career.circuit, career.popularity.score);
+    career.sponsorships = c.sponsorships ?? newSponsorships();
+    career.mic = c.mic ?? null;
     // Saves from before achievements get the ones they've already earned (and their XP).
     if (!c.achievements) return awardAchievements({ ...career, achievements: {} });
     // A fight saved from before fighters had their own stamina and body-area maxes.
@@ -198,6 +234,8 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
     achievements: {},
     popularity: newPopularity(),
     payday: null,
+    sponsorships: newSponsorships(),
+    mic: null,
     notices: [{
       from: "Coach Davis",
       text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Every win earns you XP to learn a new move or sharpen one you know. Win some purses and you can move on to a real gym. Now go pick a fight.`,
@@ -205,11 +243,12 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
   };
 }
 
-/** Your amateur record, and your pro (regional) record once you've signed: kept apart, never added together. */
+/** Your amateur record, and your pro record (every league above the amateurs, added up) once you've signed: kept apart. */
 export function playerRecords(c: Career): { amateur: FighterRecord; pro: FighterRecord | null } {
+  const pro = LEVELS.filter((l) => l !== "amateur" && PLAYER in c.circuit.divisions[l].records).map((l) => recordOf(c.circuit, PLAYER, l));
   return {
     amateur: recordOf(c.circuit, PLAYER, "amateur"),
-    pro: PLAYER in c.circuit.divisions.regional.records ? recordOf(c.circuit, PLAYER, "regional") : null,
+    pro: pro.length === 0 ? null : pro.reduce((a, r) => ({ ...a, wins: a.wins + r.wins, losses: a.losses + r.losses, draws: a.draws + r.draws })),
   };
 }
 
@@ -269,24 +308,62 @@ export function signFight(c: Career, opponentId: string): Career {
   };
 }
 
-/** Take the regional promotion's contract: you're off the amateur circuit for good. */
-export function signRegional(c: Career): Career {
-  const circuit = promote(c.circuit);
+/** What you make a fight now: the purse your league pays for your wins there. */
+export function currentPurse(c: Career): number {
+  const { circuit } = c;
+  return purse(recordOf(circuit, PLAYER).wins, circuit.level, circuit.purseBase).show;
+}
+
+/** What a league would start you on: its usual purse, or what you make now if that's more. */
+export function startingPurse(c: Career, level: Level): number {
+  return Math.max(PURSE_BASE[level], c.circuit.level === "amateur" ? 0 : currentPurse(c));
+}
+
+/** Take a league's offer: you leave the league you're in for good, and offers from leagues no higher than the new one lapse. */
+export function signWith(c: Career, level: Level): Career {
+  const base = startingPurse(c, level);
+  const circuit = promote(c.circuit, level, base > PURSE_BASE[level] ? base : undefined);
   if (circuit === c.circuit) return c;
-  const promotion = leagueName(c.home, "regional");
+  const promotion = leagueName(c.home, level);
   const deal = CONTRACTS.prospect;
   return awardAchievements({
     ...c,
     circuit,
     notices: [
-      ...c.notices.filter((n) => n.action !== "signRegional"),
-      { from: promotion, text: `Welcome to the ${promotion}, ${c.name}. You start unranked on a prospect's deal: ${deal.fights} fights, and win at least ${deal.keep} to be offered another. Break into the top ${TOP_TEN} and we'll talk about a bigger one.` },
+      ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
+      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. You start unranked on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another. Break into the top ${TOP_TEN} and we'll talk about a bigger one.` },
     ],
   });
 }
 
-/** Word of anyone at your level who retired on the cards held since `before`. */
+/** Why a league wants you, in its words. */
+function offerReason(after: Circuit, level: Level, pop: number): string {
+  switch (level) {
+    case "regional": {
+      const me = recordOf(after, PLAYER, "amateur");
+      return champion(after, "amateur") === PLAYER ? "You hold the amateur belt"
+        : me.losses + me.draws === 0 && me.wins >= REGIONALS_AT ? `You're ${me.wins}-0`
+        : `${me.wins}-${me.losses}${me.draws ? `-${me.draws}` : ""} with ${REGIONALS_WINS}+ wins`;
+    }
+    case "snellator": return `The fans love you (popularity ${pop}, and we sign anyone over ${SNELLATOR_POPULARITY})`;
+    case "two": return champion(after) === PLAYER ? "You're a champion, and we only care about results" : `Top ${OFFER_TOP} on a ${OFFER_STREAK}-fight win streak: we only care about results`;
+    case "uhc": return `A champion-level fighter with a star's following (popularity ${pop}, over ${UHC_POPULARITY})`;
+    default: return "We've noticed you";
+  }
+}
+
+/** Word of anyone at your level who retired on the cards held since `before`, and of champions moving up into or out of it. */
 function retirementNews(c: Career, after: Circuit): Notice[] {
+  const moves = movedUpAfter(c.circuit, after).flatMap((f): Notice[] => {
+    const from = c.circuit.fighters.find((x) => x.id === f.id)!.level;
+    if (from === after.level) return [{ from: leagueName(c.home, from), text: `Champion ${f.name} has moved up to ${theLeague(c.home, f.level)}, leaving the belt vacant: the two best ranked who won their last fight will fight for it.` }];
+    if (f.level === after.level) return [{ from: leagueName(c.home, f.level), text: `${f.name}, champion of ${theLeague(c.home, from)}, has moved up to join us.` }];
+    return [];
+  });
+  return [...moves, ...retiredNews(c, after)];
+}
+
+function retiredNews(c: Career, after: Circuit): Notice[] {
   const cards = Array.from({ length: after.held - c.circuit.held }, (_, i) => c.circuit.held + 1 + i);
   const gone = cards.flatMap((n) => retiredAfter(after, n)).filter((f) => f.level === after.level);
   return gone.map((f) => {
@@ -298,28 +375,30 @@ function retirementNews(c: Career, after: Circuit): Notice[] {
   });
 }
 
-/** What's changed for you on the circuit after a fight: a call-up, a new deal, being cut, or retiring. */
-function careerNews(c: Career, after: Circuit): Notice[] {
+/** What's changed for you on the circuit after a fight: offers, a new deal, being cut (or dropped a league), or retiring. */
+function careerNews(c: Career, after: Circuit, won: boolean, popularity: number): Notice[] {
   const before = c.circuit;
-  const promotion = leagueName(c.home, "regional");
+  const promotion = leagueName(c.home, before.level);
   const news: Notice[] = [];
-  if (after.callUp && !before.callUp) {
-    const me = recordOf(after, PLAYER, "amateur");
-    const why = champion(after, "amateur") === PLAYER ? "You hold the amateur belt"
-      : me.losses + me.draws === 0 && me.wins >= REGIONALS_AT ? `You're ${me.wins}-0`
-      : `${me.wins}-${me.losses}${me.draws ? `-${me.draws}` : ""} with ${REGIONALS_WINS}+ wins`;
-    const deal = CONTRACTS.prospect;
+  const deal = CONTRACTS.prospect;
+  for (const level of after.bids.filter((l) => !before.bids.includes(l))) {
     news.push({
-      from: promotion,
-      text: `${why}, ${c.name}, and we've noticed. We'd like to sign you: a prospect's deal, ${deal.fights} fights, win at least ${deal.keep} to be offered another. No rush: the offer stands if you want to keep fighting as an amateur.`,
-      action: "signRegional",
+      from: leagueName(c.home, level),
+      text: `${offerReason(after, level, popularity)}, ${c.name}. We'd like to sign you: a prospect's deal starting at ${money(startingPurse({ ...c, circuit: after }, level))} a fight, ${deal.fights} fights, win at least ${deal.keep} to be offered another. No rush: the offer stands until you sign with someone.`,
+      action: "sign",
+      level,
     });
   }
   const k = after.contract;
-  if (after.over === "cut") {
-    const old = before.contract!;
+  const old = before.contract;
+  const dropped = levelRank(after.level) < levelRank(before.level);
+  if ((after.over === "cut" || dropped) && old) {
     const terms = CONTRACTS[old.kind];
-    news.push({ from: promotion, text: `You won ${k!.wins} of your ${terms.fights} fights on your ${terms.label.toLowerCase()}, and needed ${terms.keep}. We're letting you go. That's the end of the road, ${c.name}.` });
+    const why = `You won ${old.wins + (won ? 1 : 0)} of your ${terms.fights} fights on your ${terms.label.toLowerCase()}, and needed ${terms.keep}. We're letting you go.`;
+    news.push({
+      from: promotion,
+      text: after.over === "cut" ? `${why} That's the end of the road, ${c.name}.` : `${why} ${TheLeague(c.home, after.level)} will take you back on a prospect's deal.`,
+    });
   } else if (k && before.contract && k.fought === 0) {
     const terms = CONTRACTS[k.kind];
     const text = k.kind === "champion"
@@ -327,7 +406,7 @@ function careerNews(c: Career, after: Circuit): Notice[] {
       : k.kind === "ranked"
         ? `You're in the top ${TOP_TEN}. A ranked deal: ${terms.fights} fights, and win ${terms.keep} of them to be offered another.`
         : `Another prospect's deal: ${terms.fights} fights, and win at least ${terms.keep} to be offered another.`;
-    news.push({ from: promotion, text: `New contract, ${c.name}. ${text}` });
+    news.push({ from: leagueName(c.home, after.level), text: `New contract, ${c.name}. ${text}` });
   }
   if (after.over === "retired" && !before.over) {
     news.push({ from: "Coach Davis", text: `You're ${RETIRE_AGE}, ${c.name}. Time to hang up the gloves. What a career.` });
@@ -356,27 +435,38 @@ export interface FightResult {
  * The career after your fight: paid (half as much again for a regional champion who keeps the belt), on your record,
  * and the rest of the card played out around it.
  */
-export function recordFight(c: Career, r: FightResult): Career {
+export function recordFight(before: Career, r: FightResult): Career {
+  const after = recordResult(before, r);
+  // No finish, no mic: the fight still counts on every sponsor deal.
+  return after.mic ? after : settleFight(after, null);
+}
+
+function recordResult(before: Career, r: FightResult): Career {
+  // The mic from the fight before, never used: that's said nothing.
+  const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
   const { level } = c.circuit;
-  const defended = level === "regional" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
-  const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended });
+  const rivalry = !!c.circuit.rival && c.inFight?.opponentId === c.circuit.rival;
+  const defended = level !== "amateur" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
+  const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase });
   const dropped = paid.payday.droppedFrom;
-  const circuit = completeCard(c.circuit, r);
   const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), level }, ...c.history];
   const streak = winStreak({ ...c, history });
+  const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
+  const circuit = completeCard(c.circuit, r, popularity.score);
   return awardAchievements({
     ...c,
-    popularity: addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak)),
+    popularity,
     training: paid.training,
     moves: r.outcome === "win" ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
     payday: paid.payday,
     notices: [
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
-      ...careerNews(c, circuit),
+      ...careerNews(c, circuit, r.outcome === "win", popularity.score),
       ...retirementNews(c, circuit),
     ],
     circuit,
+    mic: earnsMic(r) ? { level, outcome: r.outcome, opponent: r.opponent } : null,
     wins: c.wins + (r.outcome === "win" ? 1 : 0),
     losses: c.losses + (r.outcome === "loss" ? 1 : 0),
     draws: c.draws + (r.outcome === "draw" ? 1 : 0),
@@ -385,4 +475,62 @@ export function recordFight(c: Career, r: FightResult): Career {
     against: r.theirs ? addStats(c.against, r.theirs) : c.against,
     inFight: null,
   }, r);
+}
+
+/**
+ * Use the mic after a finish: play to the crowd (popularity now), call someone out (your rival: on offer until you fight
+ * them, and that fight counts double for popularity), or shout out a sponsor (their pay, and a shout-out toward their
+ * deal). Either way every sponsor deal counts the fight, and sponsors who want you now make their offers.
+ */
+export function takeMic(c: Career, choice: MicChoice): Career {
+  if (!c.mic) return c;
+  const { level } = c.mic;
+  let popularity = c.popularity;
+  let circuit = c.circuit;
+  const news: Notice[] = [];
+  if (choice.kind === "crowd") popularity = addPopularity(popularity, CROWD_POP * LEAGUE_PROFILE[level]);
+  if (choice.kind === "callout") {
+    circuit = callOut(circuit, choice.id);
+    if (circuit.rival === choice.id) {
+      news.push({ from: leagueName(c.home, circuit.level), text: `${fighter(circuit, choice.id)!.name} heard you. They're on offer until you settle it, and the fans will care twice as much when you do: win or lose.` });
+    }
+  }
+  const shouted = choice.kind === "sponsor" && c.sponsorships.deals.some((d) => d.sponsor === choice.id) ? choice.id : null;
+  return settleFight({ ...c, circuit, popularity, mic: null, notices: [...c.notices, ...news] }, shouted);
+}
+
+/** A fight done with: every sponsor deal counts it (with a shout-out for `shouted`), and sponsors who want you now make offers. */
+function settleFight(c: Career, shouted: string | null): Career {
+  const fights = c.history.length;
+  let { popularity } = c;
+  const settled = settleDeals(c.sponsorships, shouted, fights, Math.random());
+  if (settled.popularity) popularity = addPopularity(popularity, settled.popularity);
+  const cash = Math.max(0, c.training.cash + settled.paid - settled.fined);
+  const sponsorships = newOffers(settled.sponsorships, popularity.score, fights);
+  const offers = sponsorships.offers.filter((id) => !settled.sponsorships.offers.includes(id)).map((id): Notice => {
+    const sp = SPONSOR_INDEX[id];
+    return {
+      from: sp.name,
+      text: `"${sp.pitch}" ${sp.name} wants you: ${money(sp.pay)} for every shout-out on the mic after a finish, and you promise them ${plural(sp.shoutOuts, "shout-out")} in your next ${sp.fights} fights. Miss that and it's a fine.`,
+      action: "sponsor",
+      sponsor: id,
+    };
+  });
+  return awardAchievements({
+    ...c,
+    popularity,
+    training: { ...c.training, cash },
+    sponsorships,
+    notices: [...c.notices, ...settled.news, ...offers],
+  });
+}
+
+/** Take a sponsor's deal. */
+export function signSponsor(c: Career, id: string): Career {
+  return { ...c, sponsorships: signDeal(c.sponsorships, id), notices: c.notices.filter((n) => !(n.action === "sponsor" && n.sponsor === id)) };
+}
+
+/** Turn a sponsor down: they'll ask again in a while. */
+export function declineSponsor(c: Career, id: string): Career {
+  return { ...c, sponsorships: declineDeal(c.sponsorships, id, c.history.length), notices: c.notices.filter((n) => !(n.action === "sponsor" && n.sponsor === id)) };
 }

@@ -2,7 +2,8 @@
 // stands (your record, belts, rankings, gym, moves), so an old save gets the ones it's already earned; a few need the
 // stats of the fight that just happened.
 
-import { PLAYER, champion, rankOf } from "./circuit";
+import { PLAYER, champion, levelRank, rankOf } from "./circuit";
+import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { getCard, maxLevel } from "../engine";
 import type { Career, FightResult, Notice } from "./store";
@@ -24,7 +25,10 @@ export function winStreak(c: Career): number {
   return i < 0 ? c.history.length : i;
 }
 const wonIt = (f?: FightResult) => f?.outcome === "win";
-const heldBelt = (c: Career, level: "amateur" | "regional") =>
+/** You've fought at this level or higher (or signed there). */
+const reached = (c: Career, level: Level) =>
+  levelRank(c.circuit.level) >= levelRank(level) || c.history.some((h) => levelRank(h.level ?? "amateur") >= levelRank(level));
+const heldBelt = (c: Career, level: Level) =>
   champion(c.circuit, level) === PLAYER || c.history.some((h) => h.title && h.outcome === "win" && (h.level ?? "amateur") === level);
 
 export const ACHIEVEMENTS: Achievement[] = [
@@ -45,8 +49,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   // Climbing
   { id: "contender", name: "Contender", description: "Break into the top 5 of your division.", xp: 1, done: (c) => { const r = rankOf(c.circuit, PLAYER); return r >= 0 && r < 5; } },
   { id: "amateur_champ", name: "Amateur Champion", description: "Win the amateur belt.", xp: 2, done: (c) => heldBelt(c, "amateur") },
-  { id: "signed", name: "Signed", description: "Sign with the regional promotion.", xp: 1, done: (c) => c.circuit.level === "regional" },
+  { id: "signed", name: "Signed", description: "Sign with the regional promotion.", xp: 1, done: (c) => reached(c, "regional") },
   { id: "regional_champ", name: "Regional Champion", description: "Win the regional belt.", xp: 3, done: (c) => heldBelt(c, "regional") },
+  { id: "national", name: "National Stage", description: "Sign with a national league: Snellator, TWO FC or the UHC.", xp: 2, done: (c) => reached(c, "snellator") },
+  { id: "uhc", name: "The Show", description: "Sign with the UHC.", xp: 3, done: (c) => reached(c, "uhc") },
+  { id: "uhc_champ", name: "King of the Hexagon", description: "Win the UHC belt.", xp: 3, done: (c) => heldBelt(c, "uhc") },
   { id: "defended", name: "Defended", description: "Defend a belt.", xp: 1, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 1 },
   { id: "dynasty", name: "Dynasty", description: "Defend a belt 3 times in a row.", xp: 3, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 3 },
   // Training
@@ -55,7 +62,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "mastered", name: "Mastered", description: "Train an attack or defense to level 3.", xp: 1, done: (c) => c.moves.known.some((id) => maxLevel(getCard(id)) >= 3 && levelOf(c.moves, id) >= 3) },
   // The fans
   { id: "fan_favourite", name: "Fan Favourite", description: "Reach 30 popularity.", xp: 1, done: (c) => c.popularity.score >= 30 },
-  { id: "star", name: "Star Power", description: "Reach 150 popularity.", xp: 2, done: (c) => c.popularity.score >= 150 },
+  { id: "star", name: "Star Power", description: "Reach 500 popularity.", xp: 2, done: (c) => c.popularity.score >= 500 },
 ];
 
 export const ACHIEVEMENT_INDEX: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
