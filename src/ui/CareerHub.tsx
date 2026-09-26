@@ -11,7 +11,7 @@ import { ATTRIBUTES, GYMS, buildOf, money } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { CROWD_POP, RIVAL_POP, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse } from "../career/store";
 import type { MicChoice } from "../career/store";
-import { MAX_DEALS, SPONSOR_INDEX, dealProgress } from "../career/sponsors";
+import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { KINDS, MAX_COPIES, MOVE_TIERS, cantLearn, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
@@ -937,7 +937,8 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
           <div className="modal notice-modal">
             <div className="modal-head"><h2>{notice.from}</h2></div>
             <div className="modal-body">
-              <p>{notice.text}</p>
+              {/* A sponsor's offer reads from its terms as they are now, so offers saved before a change read right too. */}
+              <p>{notice.action === "sponsor" && notice.sponsor && SPONSOR_INDEX[notice.sponsor] ? sponsorOffer(SPONSOR_INDEX[notice.sponsor]) : notice.text}</p>
               {notice.action === "sponsor" && notice.sponsor && career.sponsorships.offers.includes(notice.sponsor) ? (
                 <div className="row">
                   <button className="primary" onClick={() => onSponsor(notice.sponsor!, true)}>Sign</button>

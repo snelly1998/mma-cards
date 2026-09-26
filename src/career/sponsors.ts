@@ -131,6 +131,11 @@ export function settleDeals(s: Sponsorships, shoutedFor: string | null, fights: 
   return { sponsorships: { ...s, deals, cooldown }, paid, fined, popularity, news };
 }
 
+/** A sponsor's offer, as they put it: the flat fee, the shout-out pay, and what you promise them. */
+export function sponsorOffer(sp: Sponsor): string {
+  return `"${sp.pitch}" ${sp.name} wants you on their books. They'll pay you a flat fee of ${money(sp.retainer)} every fight while the deal's on, win or lose, shout-out or not. On top of that, ${money(sp.pay)}${sp.bounce ? " (if it clears)" : ""} for every shout-out on the mic after a finish. In return you promise them ${plural(sp.shoutOuts, "shout-out")} in your next ${sp.fights} fights; miss that and it's a ${money(sp.pay * BROKEN_FINE)} fine.`;
+}
+
 export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }

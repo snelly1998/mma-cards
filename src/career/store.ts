@@ -9,7 +9,7 @@ import {
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
 import { LEAGUE_PROFILE, addPopularity, newPopularity, popularityGain } from "./popularity";
-import { BROKEN_FINE, SPONSOR_INDEX, declineDeal, plural, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
+import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
@@ -511,7 +511,7 @@ function settleFight(c: Career, shouted: string | null): Career {
     const sp = SPONSOR_INDEX[id];
     return {
       from: sp.name,
-      text: `"${sp.pitch}" ${sp.name} wants you: ${money(sp.retainer)} every fight while the deal's on, plus ${money(sp.pay)} for every shout-out on the mic after a finish. You promise them ${plural(sp.shoutOuts, "shout-out")} in your next ${sp.fights} fights; miss that and it's a ${money(sp.pay * BROKEN_FINE)} fine.`,
+      text: sponsorOffer(sp),
       action: "sponsor",
       sponsor: id,
     };
