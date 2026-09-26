@@ -11,7 +11,7 @@ const KICKS = ["push_kick", "leg_kick", "body_kick", "head_kick"];
 const GROUND_ATTACKS = ["gnp", "sub"];
 
 function styled(name: string, removed: string[], weights: Partial<BotWeights>, style: BotStyle): Bot {
-  return { ...makeHeuristicBot({ ...DEFAULT_WEIGHTS, ...weights }, name, style), deck: withoutCards(DEFAULT_DECK, removed) };
+  return { ...makeHeuristicBot({ ...DEFAULT_WEIGHTS, ...weights }, name, style), deck: withoutCards(DEFAULT_DECK, removed), style };
 }
 
 /** Fast standing strikes from range: jabs, straights and teeps, and back out of the pocket. Wants no part of grappling. */

@@ -189,11 +189,12 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
   }
 }
 
-export function EventLog({ state, events }: { state: GameState; events: GameEvent[] }) {
+export function EventLog({ state, events, note }: { state: GameState; events: GameEvent[]; note?: string | null }) {
   const lines = events.map((e) => describeEvent(state, e)).filter((s): s is string => !!s);
   return (
     <div className="log" data-tut="log">
       <h3>Last turn</h3>
+      {note && <p className="log-note"><span className="turn-note-tag">Coach</span> {note}</p>}
       {lines.length === 0 ? <p className="muted">Nothing yet — make your first commit.</p> : lines.map((l, i) => <p key={i}>{l}</p>)}
     </div>
   );

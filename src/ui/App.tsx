@@ -24,6 +24,7 @@ import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrow
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog } from "./EventLog";
+import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
 import { Rules } from "./Rules";
 import { CardResults, CareerHub, CareerStart } from "./CareerHub";
 import { DIFFICULTIES } from "./difficulties";
@@ -539,6 +540,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
   const me = state.fighters[PLAYER];
   const gameOver = state.winner !== null || disconnected !== null;
+  // Coach's note on the last turn: not during a scripted lesson, which has its own tips.
+  const [tips, setTips] = useState(tipsOn);
+  const note = useMemo(() => (tips && !lesson ? turnNote(state, lastEvents, PLAYER) : null), [tips, lesson, state, lastEvents, PLAYER]);
   // Put a finished career fight on the record as soon as it ends, so it counts even if the tab is closed.
   const recorded = useRef(false);
   function recordCareer(outcome: "win" | "loss" | "draw", method: Method) {
@@ -790,6 +794,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           <div className={`header-actions ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)}>
             <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
             <button className="small" data-tut="rules" onClick={() => setShowRules(true)}>Rules</button>
+            {!lesson && (
+              <button className="small" onClick={() => { setTipsOn(!tips); setTips(!tips); }}>
+                Coach tips: {tips ? "on" : "off"}
+              </button>
+            )}
             {!career && <button className="small" onClick={onNewGame}>{tutorial ? "Restart Tutorial" : "New fight"}</button>}
             {career && !gameOver ? (
               <button className="small danger" onClick={throwInTheTowel}>Throw in the towel</button>
@@ -947,7 +956,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           <button className="log-toggle small" data-tut="log-toggle" onClick={() => setLogOpen((o) => !o)}>
             Last turn {logOpen ? "▾" : "▸"}
           </button>
-          <EventLog state={state} events={lastEvents} />
+          <EventLog state={state} events={lastEvents} note={note} />
           {match.sendChat && (
             <Chat
               lines={chat}
@@ -964,6 +973,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       </div>
 
       <div className={`hand-dock ${handOpen || lesson ? "open" : "collapsed"}`}>
+        {note && builder === EMPTY_BUILDER && !waiting && <div className="turn-note"><span className="turn-note-tag">Coach</span> {note}</div>}
         <div className="commit-bar">
           <button className="small hand-toggle" onClick={() => setHandOpen((o) => !o)}>
             {handOpen ? "Cards ▾" : "Cards ▴"}

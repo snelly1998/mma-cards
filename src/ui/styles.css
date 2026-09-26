@@ -202,6 +202,10 @@ footer a:hover { text-decoration: underline; }
 .log { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; flex: 1; min-height: 0; overflow-y: auto; }
 .log h3, .hand-group h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .log p { margin: 3px 0; }
+.log-note { padding: 4px 6px; border-radius: 6px; background: rgba(250, 204, 21, 0.08); border-left: 3px solid #facc15; }
+/* Desktop shows the note at the top of the Last turn log; on a phone the log is folded away, so it sits over the Commit bar. */
+.turn-note { display: none; font-size: 13px; line-height: 1.35; padding: 5px 10px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid #facc15; border-radius: 8px; }
+.turn-note-tag { font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: #facc15; margin-right: 4px; }
 
 /* ---------- Card dock ---------- */
 .hand-dock { display: flex; flex-direction: column; gap: 6px; }
@@ -332,6 +336,7 @@ footer a:hover { text-decoration: underline; }
   .hand-dock { min-height: 0; }
   .hand-toggle { display: inline-block; margin-right: auto; }
   .commit-bar { padding: 4px 6px; gap: 6px; flex-wrap: wrap; flex: none; }
+  .turn-note { display: block; flex: none; font-size: 12px; padding: 4px 8px; }
   .commit-bar button { padding: 4px 12px; }
   .builder-text {
     flex-basis: 100%; order: -1; white-space: normal; font-size: 12px; line-height: 1.3;
@@ -557,6 +562,10 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
 .fight-night { border-color: var(--dest); }
 .fight-night .row { display: flex; align-items: center; gap: 8px; }
+.scouting { width: 100%; text-align: left; font-size: 13px; border-top: 1px solid var(--border); padding-top: 8px; }
+.scouting summary { cursor: pointer; font-weight: bold; }
+.scouting p { margin: 6px 0 2px; }
+.scouting ul { margin: 2px 0; padding-left: 18px; }
 
 /* Fight night: walkouts, corners between rounds, the winner on the cage */
 .stage { transition: transform 0.45s ease-out; }

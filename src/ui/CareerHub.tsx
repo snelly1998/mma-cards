@@ -22,6 +22,7 @@ import type { FaceLook } from "../sprites/face";
 import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
 import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
+import { scout } from "../ai";
 
 /** No career yet: pick a fight name, the country you represent and your region's league, and build your fighter. */
 export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook, home: Home, age: number) => void }) {
@@ -116,6 +117,34 @@ function byMethod(history: FightRecord[], outcome: "win" | "loss"): string {
   const counts = new Map<Method, number>();
   for (const h of history) if (h.outcome === outcome) counts.set(h.method, (counts.get(h.method) ?? 0) + 1);
   return [...counts].map(([m, n]) => `${n} ${METHOD[m]}`).join(" · ") || "—";
+}
+
+/** Before a fight: the opponent's style, how they win, what they like to throw and what stops it, and their habits. */
+function ScoutingReport({ career, id }: { career: Career; id: string }) {
+  const { circuit } = career;
+  const f = fighter(circuit, id);
+  const report = f && scout(STYLES[f.style].bot);
+  if (!f || !report) return null;
+  const wins = new Map<Method, number>();
+  for (const b of boutsOf(circuit, id)) if (b.winner === id) wins.set(b.method, (wins.get(b.method) ?? 0) + 1);
+  const mine = playerBuild(career).health;
+  return (
+    <details className="scouting" open>
+      <summary>Scouting report: {f.name}</summary>
+      <p>
+        <strong>{STYLES[f.style].label}</strong> · {f.health} health{f.health !== mine ? ` (you have ${mine})` : ""}
+        {wins.size > 0 && <> · wins by {[...wins].map(([m, n]) => `${n} ${METHOD[m]}`).join(", ")}</>}
+      </p>
+      <p className="muted">Favourite shots, and the card that stops each one:</p>
+      <ul>
+        {report.favourites.map((x) => (
+          <li key={x.attack}>{x.attack}{x.guard && <span className="muted"> → {x.guard}</span>}</li>
+        ))}
+      </ul>
+      {report.never.length > 0 && <p><span className="muted">Never throws:</span> {report.never.join(", ")}.</p>}
+      {report.habits.length > 0 && <ul>{report.habits.map((h) => <li key={h}>{h}</li>)}</ul>}
+    </details>
+  );
 }
 
 /** Everyone on the circuit by name, you included. */
@@ -525,6 +554,7 @@ function ContractsScreen({ career, onSign, onHome }: { career: Career; onSign: (
               <span className="muted">
                 {r.wins}-{r.losses}-{r.draws} · {f.health} health{r.streak >= 2 ? ` · won ${r.streak} straight` : ""} · {STYLES[f.style].blurb}
               </span>
+              <span className="muted">Likes: {scout(STYLES[f.style].bot)?.favourites.map((x) => x.attack).join(", ")}</span>
             </button>
           );
         })}
@@ -865,6 +895,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
               <div className="lobby-card fight-night">
                 <strong>{cardName(career.home, circuit.card!.number)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
                 <span className="muted">{bout?.rounds ?? 3} rounds{signed.title ? " for the belt" : ""} · the card before yours is in the books below</span>
+                {bout && <ScoutingReport career={career} id={opponentIn(bout, PLAYER)} />}
                 {loadoutShort ? (
                   <button className="primary" onClick={() => go("moves")}>Fill your loadout first</button>
                 ) : (
