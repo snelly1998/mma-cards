@@ -3,11 +3,11 @@ import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateC
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
-import { PLAYER, STYLES, champion, fighter, playerBout } from "../career/circuit";
-import { changeGym, deleteCareer, dismissNotice, fightProgress, loadCareer, newCareer, recordFight, saveCareer, signFight, spendPoint } from "../career/store";
-import { buildOf } from "../career/gyms";
+import { PLAYER, STYLES, champion, fighter, monthLabel, monthOf, playerBout } from "../career/circuit";
+import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, signRegional, spendPoint } from "../career/store";
+import { fightDeck } from "../career/moves";
 import type { Career, FightResult, Method } from "../career/store";
-import { countryFor, fromText, leagueName } from "../career/places";
+import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
@@ -25,7 +25,7 @@ import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog } from "./EventLog";
 import { Rules } from "./Rules";
-import { CareerHub, CareerStart } from "./CareerHub";
+import { CardResults, CareerHub, CareerStart } from "./CareerHub";
 import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
@@ -34,6 +34,7 @@ import {
 import type { BuilderState } from "./commitBuilder";
 import { PixelFace, fighterFace } from "./PixelFace";
 import { Spotlight } from "./Tutorial";
+import { LoadingScreen, Spinner, useScreenReady } from "./Loading";
 import { TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, actTip, lessonStart, prepareLesson } from "./lessons";
 import type { Tip, TutorialKind, TutorialState } from "./lessons";
 
@@ -113,7 +114,7 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
-    const m = botMatch(STYLES[them.style].bot, them.name, them.health, buildOf(career.training), rounds, career.name, career.look, them.look, resume);
+    const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves));
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
@@ -192,10 +193,12 @@ export function App() {
               <button className="menu-card" onClick={() => setScreen("career")} disabled={career === undefined}>
                 <strong>{career ? "Continue career" : "Start career"}</strong>
                 <span className="muted">
-                  {career
+                  {career === undefined
+                    ? <><Spinner small /> Loading your career…</>
+                    : career
                     ? career.inFight
                       ? `${career.name} · fight with ${career.inFight.opponent} ${career.inFight.state ? "still on" : "signed"}`
-                      : `${career.name} · ${career.wins}-${career.losses}-${career.draws}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`
+                      : `${career.name} · ${recordSummary(career)}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`
                     : "Represent your country: climb your region's amateur league and fight for the belt."}
                 </span>
               </button>
@@ -224,8 +227,8 @@ export function App() {
                 {busy === "host" ? (
                   <div className="lobby-card">
                     <span className="muted">Share this code</span>
-                    <div className="game-code">{hostCode ?? "…"}</div>
-                    <span className="muted">Waiting for your friend to join…</span>
+                    <div className="game-code">{hostCode ?? <Spinner />}</div>
+                    <span className="muted">{hostCode ? <><Spinner small /> Waiting for your friend to join…</> : "Getting you a code…"}</span>
                     <button className="small" onClick={cancelLobby}>Cancel</button>
                   </div>
                 ) : (
@@ -257,6 +260,7 @@ export function App() {
                       {busy === "join" ? "Connecting…" : "Join"}
                     </button>
                   </form>
+                  {busy === "join" && <span className="muted"><Spinner small /> Connecting to your friend…</span>}
                   {busy === "join" && <button className="small" onClick={cancelLobby}>Cancel</button>}
                   <span className="muted">Enter a friend's code</span>
                 </div>
@@ -270,11 +274,15 @@ export function App() {
               <CareerHub career={career} onSign={signCareerFight} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
+                onLearn={(id) => updateCareer(learnMove(career, id))}
+                onLevel={(id) => updateCareer(levelMove(career, id))}
+                onCopies={(id, n) => updateCareer(setMoveCopies(career, id, n))}
                 onDismiss={(i) => updateCareer(dismissNotice(career, i))}
+                onSignRegional={() => updateCareer(signRegional(career))}
                 onExit={() => setScreen("home")}
               />
             ) : (
-              <CareerStart onStart={(name, look, home) => updateCareer(newCareer(name, look, home))} />
+              <CareerStart onStart={(name, look, home, age) => updateCareer(newCareer(name, look, home, age))} />
             ))}
 
           {screen !== "home" && !(screen === "career" && career) && (
@@ -299,7 +307,7 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout ? `${leagueName(career?.home)} · Night ${bout.card}${bout.title ? " · Title fight" : ""}` : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout && career ? `${cardName(career.home, bout.card)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
         bout && career
@@ -310,6 +318,8 @@ export function App() {
               defending: bout.defending,
               onProgress: (state) => updateCareer(fightProgress(career, state)),
               onResult: (r) => updateCareer(recordFight(career, { opponent: bout.opponent, title: bout.title, ...r })),
+              // Once the fight's on the record, the rest of the card's been fought too.
+              after: career.circuit.last?.number === bout.card ? career : undefined,
             }
           : undefined
       }
@@ -382,6 +392,8 @@ interface CareerFight {
   /** You go in holding the belt. */
   defending: boolean;
   onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
+  /** The career once this fight's on the record, with the whole card's results. */
+  after?: Career;
   /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
   onProgress: (state: GameState) => void;
 }
@@ -471,10 +483,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setAnnounce(null);
   }
 
+  // The loading screen stays over the arena until it's painted, so the walkouts don't start behind it.
+  const ready = useScreenReady();
   // Walkouts, then the opening bell (straight to the bell in a tutorial, or when picking a saved fight back up). The
   // fight screen always opens from a click, so the browser lets audio start.
   const rang = useRef(false);
   useEffect(() => {
+    if (!ready) return;
     // StrictMode runs effects twice in dev, and its pretend unmount clears the timers: a second walkout replaces the
     // first, but the bell only rings once.
     if (!tutorial && match.initial.turn === 0) walkout();
@@ -482,12 +497,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       rang.current = true;
       playBell(1);
     }
-  }, []);
-  // The arena hums for as long as the fight screen is up.
+  }, [ready]);
+  // The arena hums for as long as the fight screen is up (once it's loaded).
   useEffect(() => {
+    if (!ready) return;
     startCrowd();
     return stopCrowd;
-  }, []);
+  }, [ready]);
   const lessons = tutorial ? TUTORIALS[tutorial].lessons : [];
   const lesson = tutorial && !coachDone ? lessons[tut.lesson] : undefined;
   /** All lessons played and the player hasn't dismissed the wrap-up yet. */
@@ -602,7 +618,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   };
 
   async function onCommit() {
-    if (!commit || commitError || gameOver || waiting || roundBreak || walkingOut) return;
+    if (!ready || !commit || commitError || gameOver || waiting || roundBreak || walkingOut) return;
     setWaiting(true);
     const before = state.log.length;
     const next = await match.submit(state, commit);
@@ -744,6 +760,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
   return (
     <div className="app fight">
+      <LoadingScreen
+        done={ready}
+        label={tutorial ? "Setting up the lesson…" : match.initial.turn > 0 ? "Picking the fight back up…" : "Heading to the arena…"}
+        detail={tutorial ? undefined : `${career?.playerName ?? "You"} vs ${match.label}`}
+      />
       <header>
         <div className="title-row">
           <h1>King of the Hexagon</h1>
@@ -886,9 +907,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                     : `${career.playerName} wins!`
                   : `${match.label} wins.`}
               <HowItEnded state={state} />
-              <span className="muted" style={{ fontSize: 13, fontWeight: "normal" }}>
-                {state.winner === PLAYER ? "See how the rest of the card went on the hub." : "Back to the gym. The rest of the card's results are on the hub."}
-              </span>
+              {career.after && (
+                <div className="result-card">
+                  <CardResults career={career.after} card={career.after.circuit.last!} />
+                </div>
+              )}
               <button className="primary" onClick={onQuit}>Back to the hub</button>
             </div>
           ) : gameOver ? (

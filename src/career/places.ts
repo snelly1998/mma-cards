@@ -1,6 +1,8 @@
 // Where a career fighter comes from: the country they represent and the region they fight out of. Each region runs its
 // own amateur league, and that's the circuit you start on.
 
+import type { Level } from "./circuit";
+
 export interface Country {
   name: string;
   /** The regions with an amateur league, roughly each country's MMA scenes. */
@@ -38,9 +40,15 @@ export interface Home {
   region: string;
 }
 
-/** The region's amateur league (careers from before regions were picked are on a nameless one). */
-export function leagueName(home?: Home): string {
-  return home ? `${home.region} Amateur League` : "Amateur League";
+/** The region's amateur league or regional promotion (careers from before regions were picked are on nameless ones). */
+export function leagueName(home?: Home, level: Level = "amateur"): string {
+  const name = level === "regional" ? "Fighting Championship" : "Amateur League";
+  return home ? `${home.region} ${name}` : name;
+}
+
+/** A card's name: the region's show and its number, e.g. "Ontario MMA 7". Both levels fight on it. */
+export function cardName(home: Home | undefined, card: number): string {
+  return home ? `${home.region} MMA ${card}` : `MMA ${card}`;
 }
 
 /** "Ontario, Canada". */

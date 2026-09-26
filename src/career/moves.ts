@@ -1,0 +1,213 @@
+// Moves: the cards your fighter knows, how far each is trained, and the loadout you take into a fight. Every win is
+// 1 XP, spent on learning a move (your gym has to be good enough to teach it) or on training one you know up a level.
+
+import { CARD_INDEX, DEFAULT_DECK, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel } from "../engine";
+import type { CardKind, DeckList, Phase } from "../engine";
+
+export const XP_PER_WIN = 1;
+/** The most copies of one card a pile can hold. */
+export const MAX_COPIES = 3;
+export const KINDS: readonly CardKind[] = ["attack", "defense", "movement"];
+
+/**
+ * Moves a new fighter doesn't know, and the gym tier that can teach each one: 1 anywhere, 2 at Iron Temple or better,
+ * 3 only at Apex. Every other card in the default deck is known from the start.
+ */
+export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
+  // Standing
+  uppercut: 1, body_hook: 1, push_kick: 1, oblique_kick: 1, single_leg: 1,
+  overhand: 2, body_kick: 2, side_kick: 2, superman_punch: 2, spinning_back_fist: 2, head_movement: 2,
+  head_kick: 3, spinning_back_kick: 3, flying_knee: 3, standing_guillotine: 3,
+  // Clinch
+  trip: 1, thai_plum: 2, body_lock: 2, guillotine: 3,
+  // Ground
+  ground_elbows: 1, upkick: 2, armbar: 2, rear_naked_choke: 3,
+};
+
+function deckIds(list: DeckList): string[] {
+  return PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(list[p][k])));
+}
+
+/** What a new fighter knows: the basics of every phase, so there's always a way up, out and back. */
+export const STARTER_MOVES: string[] = deckIds(DEFAULT_DECK).filter((id) => !(id in MOVE_TIERS));
+
+/** How many cards each loadout pile holds: about half the default deck's, so every slot is a real choice. */
+export const PILE_SIZES: Record<Phase, Record<CardKind, number>> = {
+  standing: { attack: 12, defense: 8, movement: 6 },
+  clinch: { attack: 8, defense: 6, movement: 4 },
+  ground: { attack: 6, defense: 6, movement: 4 },
+};
+
+export function pileSize(phase: Phase, kind: CardKind): number {
+  return PILE_SIZES[phase][kind];
+}
+
+export interface Moves {
+  /** Unspent XP. */
+  xp: number;
+  /** Card ids you know, starter moves included. */
+  known: string[];
+  /** Cards trained past level 1. */
+  levels: Record<string, number>;
+  /** Your loadout: copies of each known card, by the pile it goes in (plain ids; `fightDeck` adds the levels). */
+  deck: DeckList;
+}
+
+export function newMoves(xp = 0): Moves {
+  return { xp, known: STARTER_MOVES.slice(), levels: {}, deck: defaultDeck(STARTER_MOVES) };
+}
+
+export function levelOf(m: Moves, id: string): number {
+  return m.levels[id] ?? 1;
+}
+
+/** Which pile a card goes in. */
+export function pileOf(id: string): { phase: Phase; kind: CardKind } {
+  const c = getCard(id);
+  return { phase: c.phase, kind: c.kind };
+}
+
+export function pileTotal(deck: DeckList, phase: Phase, kind: CardKind): number {
+  return Object.values(deck[phase][kind]).reduce((a, b) => a + b, 0);
+}
+
+/** The default deck's mix of the cards you know, scaled down to the pile size and topped up evenly to fill it. */
+export function defaultDeck(known: string[]): DeckList {
+  const deck = {} as DeckList;
+  for (const phase of PHASES) {
+    deck[phase] = {} as DeckList[Phase];
+    for (const kind of KINDS) deck[phase][kind] = defaultPile(known, phase, kind);
+  }
+  return deck;
+}
+
+function defaultPile(known: string[], phase: Phase, kind: CardKind): Record<string, number> {
+  const ids = known.filter((id) => { const p = pileOf(id); return p.phase === phase && p.kind === kind; });
+  const size = pileSize(phase, kind);
+  const full = Object.values(DEFAULT_DECK[phase][kind]).reduce((a, b) => a + b, 0);
+  const pile: Record<string, number> = Object.fromEntries(
+    ids.map((id) => [id, Math.min(MAX_COPIES, Math.floor(((DEFAULT_DECK[phase][kind][id] ?? 0) * size) / full))]),
+  );
+  let total = Object.values(pile).reduce((a, b) => a + b, 0);
+  while (total < size) {
+    // Round up the ones the default deck leans on most first, then spread the rest evenly.
+    const open = ids.filter((id) => pile[id] < MAX_COPIES)
+      .sort((a, b) => pile[a] - pile[b] || (DEFAULT_DECK[phase][kind][b] ?? 0) - (DEFAULT_DECK[phase][kind][a] ?? 0));
+    if (!open.length) break;
+    pile[open[0]]++;
+    total++;
+  }
+  return pile;
+}
+
+/**
+ * A saved loadout brought up to date: merged cards under their new ids, and any pile that no longer fits (the pile
+ * sizes or copy limit changed) dealt fresh from what you know.
+ */
+export function normalizeMoves(m: Moves): Moves {
+  const fix = (id: string) => RENAMED[id] ?? id;
+  const known = [...new Set(m.known.map(fix))].filter((id) => CARD_INDEX[id]);
+  for (const id of STARTER_MOVES) if (!known.includes(id)) known.push(id);
+  const levels: Record<string, number> = {};
+  for (const [id, n] of Object.entries(m.levels)) if (CARD_INDEX[fix(id)]) levels[fix(id)] = Math.max(levels[fix(id)] ?? 1, n);
+  const deck = {} as DeckList;
+  for (const phase of PHASES) {
+    deck[phase] = {} as DeckList[Phase];
+    for (const kind of KINDS) {
+      const pile: Record<string, number> = {};
+      for (const [id, n] of Object.entries(m.deck[phase]?.[kind] ?? {})) if (known.includes(fix(id))) pile[fix(id)] = (pile[fix(id)] ?? 0) + n;
+      const counts = Object.values(pile);
+      const fits = counts.every((n) => n <= MAX_COPIES) && counts.reduce((a, b) => a + b, 0) <= pileSize(phase, kind);
+      deck[phase][kind] = fits ? pile : defaultPile(known, phase, kind);
+    }
+  }
+  return { ...m, known, levels, deck };
+}
+
+/** Why you can't learn a move right now (null if you can). `gymTier` is your gym's. */
+export function cantLearn(m: Moves, id: string, gymTier: number): string | null {
+  if (m.known.includes(id)) return "Known";
+  const tier = MOVE_TIERS[id];
+  if (!tier) return "Not teachable";
+  if (tier > gymTier) return `Needs a tier ${tier} gym`;
+  if (m.xp < 1) return "Needs 1 XP";
+  return null;
+}
+
+/** Learn a move for 1 XP. It goes into your loadout with one copy, taken from the card you carry most of in that pile. */
+export function learn(m: Moves, id: string, gymTier: number): Moves | null {
+  if (cantLearn(m, id, gymTier)) return null;
+  const { phase, kind } = pileOf(id);
+  const pile = { ...m.deck[phase][kind] };
+  if (pileTotal(m.deck, phase, kind) >= pileSize(phase, kind)) {
+    const most = Object.keys(pile).sort((a, b) => pile[b] - pile[a])[0];
+    if (most) pile[most]--;
+  }
+  pile[id] = 1;
+  return { ...m, xp: m.xp - 1, known: [...m.known, id], deck: withPile(m.deck, phase, kind, pile) };
+}
+
+/** Why you can't train a move up a level (null if you can). */
+export function cantLevel(m: Moves, id: string): string | null {
+  if (!m.known.includes(id)) return "Not known";
+  if (levelOf(m, id) >= maxLevel(getCard(id))) return "Maxed";
+  if (m.xp < 1) return "Needs 1 XP";
+  return null;
+}
+
+/** Train a known move up a level for 1 XP. */
+export function levelUp(m: Moves, id: string): Moves | null {
+  if (cantLevel(m, id)) return null;
+  return { ...m, xp: m.xp - 1, levels: { ...m.levels, [id]: levelOf(m, id) + 1 } };
+}
+
+/** What training a card from `level - 1` to `level` gets you, e.g. "+1 damage" or "can follow a Jab". */
+export function levelPerk(id: string, level: number): string {
+  const base = getCard(id);
+  const was = levelCard(base, level - 1) as unknown as Record<string, unknown>;
+  const now = levelCard(base, level) as unknown as Record<string, unknown>;
+  const num = (c: Record<string, unknown>, k: string) => (typeof c[k] === "number" ? (c[k] as number) : 0);
+  const out: string[] = [];
+  for (const [key, label] of [["damage", "damage"], ["staminaDamage", "drain"], ["counter", "counter"], ["counterStamina", "drain"], ["speed", "speed"]] as const) {
+    const d = num(now, key) - num(was, key);
+    if (d) out.push(`+${d} ${label}`);
+  }
+  const cost = num(was, "stamina") - num(now, "stamina");
+  if (cost) out.push(`−${cost} stamina`);
+  if (now.comboFollow && !was.comboFollow) out.push("can follow a Jab");
+  return out.join(", ");
+}
+
+/** Carry `n` copies of a known card, or null if that's over the card's limit or overfills its pile. */
+export function setCopies(m: Moves, id: string, n: number): Moves | null {
+  if (!m.known.includes(id) || n < 0 || n > MAX_COPIES) return null;
+  const { phase, kind } = pileOf(id);
+  const pile = { ...m.deck[phase][kind], [id]: n };
+  if (Object.values(pile).reduce((a, b) => a + b, 0) > pileSize(phase, kind)) return null;
+  return { ...m, deck: withPile(m.deck, phase, kind, pile) };
+}
+
+/** The piles that aren't full yet: you can't fight until they are. */
+export function shortPiles(m: Moves): { phase: Phase; kind: CardKind; have: number; size: number }[] {
+  return PHASES.flatMap((phase) =>
+    KINDS.map((kind) => ({ phase, kind, have: pileTotal(m.deck, phase, kind), size: pileSize(phase, kind) })).filter((p) => p.have < p.size),
+  );
+}
+
+/** Your loadout as the engine takes it: every trained card under its leveled id. */
+export function fightDeck(m: Moves): DeckList {
+  const deck = {} as DeckList;
+  for (const phase of PHASES) {
+    deck[phase] = {} as DeckList[Phase];
+    for (const kind of KINDS) {
+      deck[phase][kind] = Object.fromEntries(
+        Object.entries(m.deck[phase][kind]).filter(([, n]) => n > 0).map(([id, n]) => [leveledId(id, levelOf(m, id)), n]),
+      );
+    }
+  }
+  return deck;
+}
+
+function withPile(deck: DeckList, phase: Phase, kind: CardKind, pile: Record<string, number>): DeckList {
+  return { ...deck, [phase]: { ...deck[phase], [kind]: pile } };
+}

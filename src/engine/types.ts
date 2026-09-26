@@ -31,6 +31,8 @@ interface CardBase {
   phase: Phase;
   stamina: number;
   requires?: Position;
+  /** A career fighter's trained-up copy of the card (2 or 3); unset is the plain card. See `levelCard`. */
+  level?: number;
 }
 
 export interface AttackCard extends CardBase {
@@ -55,6 +57,12 @@ export interface AttackCard extends CardBase {
   strike?: "punch" | "kick" | "knee" | "elbow";
   /** Opens a combo: one more strike can follow it in the same commit (the Jab). */
   combo?: boolean;
+  /** The guard that stops it, when it isn't the usual one for its target (the Guillotine: Defend Head). */
+  guardedBy?: GuardKind;
+  /** Only from the top of mount (the Rear Naked Choke). */
+  mountOnly?: boolean;
+  /** Can follow a combo opener even though it isn't a punch (a kick, knee or elbow trained to level 3). */
+  comboFollow?: boolean;
 }
 
 export interface DefenseCard extends CardBase {
@@ -62,7 +70,7 @@ export interface DefenseCard extends CardBase {
   guard: GuardKind;
   /** Damage dealt back on a timed parry. */
   counter: number;
-  /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass). */
+  /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass / Defend Pass and the Standing Guillotine). */
   counterStamina?: number;
 }
 

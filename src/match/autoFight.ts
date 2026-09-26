@@ -9,6 +9,8 @@ export interface AutoFighter {
   name?: string;
   /** Starting health; the default when unset. */
   health?: number;
+  /** Max stamina; the default when unset. */
+  stamina?: number;
 }
 
 /** Play a whole fight between two bots and return the final state. */
@@ -20,6 +22,7 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
     config: { rounds },
     decks: [a.bot.deck ?? DEFAULT_DECK, b.bot.deck ?? DEFAULT_DECK],
     health: [a.health ?? DEFAULT_CONFIG.maxHealth, b.health ?? DEFAULT_CONFIG.maxHealth],
+    stamina: [a.stamina ?? DEFAULT_CONFIG.maxStamina, b.stamina ?? DEFAULT_CONFIG.maxStamina],
   });
   while (state.winner === null) state = resolveTurn(state, [a.bot.choose(state, 0), b.bot.choose(state, 1)]);
   return state;

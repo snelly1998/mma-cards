@@ -1,9 +1,10 @@
 // Training: the gym you train out of, what it costs, the purse you fight for, and the points you put into your fighter
-// between fights. There's no calendar: a "week" is the stretch between one fight and the next.
+// between fights. Fees, purses and points all come once a fight: whatever the calendar says in between.
 
 import { AREAS, DEFAULT_CONFIG } from "../engine";
 import type { Area } from "../engine";
-import type { Outcome } from "./circuit";
+import type { Level, Outcome } from "./circuit";
+import { DEFENSE_BONUS } from "./contracts";
 
 export type GymId = "davis" | "iron" | "apex";
 
@@ -16,13 +17,15 @@ export interface Gym {
   fee: number;
   /** Training points it gives you after every fight. */
   points: number;
+  /** The hardest moves it can teach: a move's tier has to be this or lower (see `MOVE_TIERS`). */
+  tier: 1 | 2 | 3;
   blurb: string;
 }
 
 export const GYMS: Record<GymId, Gym> = {
-  davis: { id: "davis", name: "Coach Davis' Yoga Studio", signUp: 0, fee: 0, points: 1, blurb: "Free. Mostly stretching. Coach Davis believes in you." },
-  iron: { id: "iron", name: "Iron Temple MMA", signUp: 1_000, fee: 500, points: 2, blurb: "Real mats, real sparring partners, a coach who yells." },
-  apex: { id: "apex", name: "Apex Fight Academy", signUp: 10_000, fee: 1_500, points: 3, blurb: "Where the pros train. Priced like it." },
+  davis: { id: "davis", name: "Coach Davis' Yoga Studio", signUp: 0, fee: 0, points: 1, tier: 1, blurb: "Free. Mostly stretching. Coach Davis believes in you." },
+  iron: { id: "iron", name: "Iron Temple MMA", signUp: 1_000, fee: 500, points: 2, tier: 2, blurb: "Real mats, real sparring partners, a coach who yells." },
+  apex: { id: "apex", name: "Apex Fight Academy", signUp: 10_000, fee: 1_500, points: 3, tier: 3, blurb: "Where the pros train. Priced like it." },
 };
 
 /** Where every new fighter starts, and where you end up when you can't pay. */
@@ -67,12 +70,12 @@ export function buildOf(t: Training): FighterBuild {
   };
 }
 
-/** The amateur purse: show money for turning up and the same again for winning, both 10% up for every win you have. */
-export const PURSE_BASE = 150;
+/** The purse: show money for turning up and the same again for winning, both 10% up for every win you have at that level. */
+export const PURSE_BASE: Record<Level, number> = { amateur: 150, regional: 1_000 };
 export const PURSE_RAISE = 0.1;
 
-export function purse(wins: number): { show: number; win: number } {
-  const amount = Math.round(PURSE_BASE * (1 + PURSE_RAISE) ** wins);
+export function purse(wins: number, level: Level = "amateur"): { show: number; win: number } {
+  const amount = Math.round(PURSE_BASE[level] * (1 + PURSE_RAISE) ** wins);
   return { show: amount, win: amount };
 }
 
@@ -81,6 +84,8 @@ export interface Payday {
   show: number;
   /** The win bonus (0 if you didn't win). */
   win: number;
+  /** The regional champion's bonus for keeping the belt (none on saves from before). */
+  bonus?: number;
   gym: GymId;
   fee: number;
   points: number;
@@ -89,19 +94,21 @@ export interface Payday {
 }
 
 /**
- * After a fight: the purse goes in, the gym fee comes out and its points go in. `wins` is your wins going into the
- * fight. Can't cover the fee? You're dropped back to Coach Davis', who trains you for free.
+ * After a fight: the purse goes in, the gym fee comes out and its points go in. `wins` is your wins at the level you
+ * fought at, going into the fight; a regional champion who `defended` the belt gets half the purse again. Can't cover
+ * the fee? You're dropped back to Coach Davis', who trains you for free.
  */
-export function payday(t: Training, wins: number, outcome: Outcome): { training: Training; payday: Payday } {
-  const p = purse(wins);
+export function payday(t: Training, wins: number, outcome: Outcome, o: { level?: Level; defended?: boolean } = {}): { training: Training; payday: Payday } {
+  const p = purse(wins, o.level);
   const win = outcome === "win" ? p.win : 0;
-  const cash = t.cash + p.show + win;
+  const bonus = o.defended ? Math.round((p.show + win) * DEFENSE_BONUS) : 0;
+  const cash = t.cash + p.show + win + bonus;
   const gym = GYMS[t.gym];
   const dropped = cash < gym.fee;
   const now = dropped ? GYMS[FREE_GYM] : gym;
   return {
     training: { ...t, gym: now.id, cash: cash - now.fee, points: t.points + now.points },
-    payday: { show: p.show, win, gym: now.id, fee: now.fee, points: now.points, ...(dropped && { droppedFrom: gym.id }) },
+    payday: { show: p.show, win, bonus, gym: now.id, fee: now.fee, points: now.points, ...(dropped && { droppedFrom: gym.id }) },
   };
 }
 

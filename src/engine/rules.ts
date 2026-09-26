@@ -12,6 +12,11 @@ export function opponentOf(id: FighterId): FighterId {
   return id === 0 ? 1 : 0;
 }
 
+/** Which guard stops this attack: its own, or the usual one for its target. */
+export function guardFor(card: AttackCard): GuardKind | null {
+  return card.guardedBy ?? GUARD_FOR_TARGET[card.target];
+}
+
 /** Which guard stops an attack aimed at `target`. */
 export const GUARD_FOR_TARGET: Record<Target, GuardKind | null> = {
   head: "high", body: "body", legs: "check", takedown: "sprawl", clinch: "sprawl", trip: "trip", gnp: "gnp", sub: "sub",
@@ -38,15 +43,16 @@ export function effectiveSpeed(state: GameState, id: FighterId, card: AttackCard
 /**
  * A card's phase and position requirement against the current state, plus the situational bans: a downed fighter
  * plays no attacks or movement cards (they Stand Up or Rest), the bottom of mount can't submit, the top of mount has
- * nowhere further to pass.
+ * nowhere further to pass, and mount-only attacks need mount.
  */
 export function cardUsable(state: GameState, id: FighterId, card: Card): boolean {
   if (card.phase !== state.phase) return false;
   const pos = positionOf(state, id);
   if (card.requires && pos !== card.requires) return false;
   if (state.fighters[id].downed && card.kind !== "defense") return false;
+  if (card.kind === "attack" && card.mountOnly && !(state.phase === "ground" && state.mount && pos === "top")) return false;
   if (state.phase === "ground" && state.mount) {
-    if (card.kind === "attack" && card.target === "sub" && pos === "bottom") return false;
+    if (card.kind === "attack" && (card.target === "sub" || card.target === "gnp") && pos === "bottom") return false;
     if (card.kind === "movement" && card.move === "pass" && pos === "top") return false;
   }
   return true;
@@ -205,12 +211,12 @@ export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, stam
 }
 
 /**
- * Strikes that can follow a combo opener: any other strike card in hand (punch, kick, knee, elbow — not grapples),
+ * Strikes that can follow a combo opener: any other punch in hand (or a kick / knee / elbow trained to follow one),
  * aimed from the same origin, paid for out of what the opener left.
  */
 export function legalFollowUps(state: GameState, id: FighterId, opener: AttackOption, origin: Hex, staminaLeft: number, withMove: MovementCard | "rest" | null = null): AttackOption[] {
   if (!opener.card.combo) return [];
-  return legalAttacks(state, id, origin, staminaLeft - opener.card.stamina, withMove).filter((a) => a.cardIndex !== opener.cardIndex && a.card.strike !== undefined);
+  return legalAttacks(state, id, origin, staminaLeft - opener.card.stamina, withMove).filter((a) => a.cardIndex !== opener.cardIndex && (a.card.strike === "punch" || !!a.card.comboFollow));
 }
 
 export interface MoveOption {

@@ -1,51 +1,84 @@
-// Play the amateur circuit out with nobody at the controls: you're the heuristic bot, taking the first fight offered.
-// Run: npm run sim:circuit [cards] [seed]
+// Play the circuit out with nobody at the controls: you're the heuristic bot, taking the first fight offered and the
+// regional contract as soon as it comes. Prints each card (both levels), your contract, and who retired.
+// Run: npm run sim:circuit [fights] [seed] [age]  (--quiet prints only your fights, title fights and retirements; --gsp fights as GSP)
 
 import { heuristicBot } from "../src/ai";
 import { DEFAULT_CONFIG } from "../src/engine";
 import {
-  PLAYER, STYLES, champion, completeCard, fighter, newCircuit, opponentIn, playerBout, rankLabel, rankOf, signBout, titleEligible,
+  LEVELS, PLAYER, STYLES, ageOf, champion, completeCard, divisionOf, fighter, monthLabel, monthOf, newCircuit, opponentIn,
+  playerBout, promote, rankLabel, rankOf, recordOf, retiredAfter, signBout, titleEligible,
 } from "../src/career/circuit";
-import type { Circuit } from "../src/career/circuit";
+import type { Circuit, FightCard, Level } from "../src/career/circuit";
+import { CONTRACTS } from "../src/career/contracts";
+import { GSP } from "../src/career/store";
 import { autoFight } from "../src/match/autoFight";
 
-const cards = Number(process.argv[2] ?? 20);
-const seed = Number(process.argv[3] ?? 1);
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const quiet = process.argv.includes("--quiet");
+/** Fight as GSP: 1000 health and stamina. */
+const gsp = process.argv.includes("--gsp");
+const fights = Number(args[0] ?? 20);
+const seed = Number(args[1] ?? 1);
+const age = Number(args[2] ?? 21);
 
 const name = (c: Circuit, id: string) => (id === PLAYER ? "YOU" : fighter(c, id)!.name);
-function table(c: Circuit) {
-  for (const [i, id] of c.rankings.entries()) {
+function table(c: Circuit, level: Level) {
+  const d = c.divisions[level];
+  console.log(`  ${level.toUpperCase()}${d.vacant ? " (belt vacant)" : ""}`);
+  for (const [i, id] of d.rankings.entries()) {
     const f = fighter(c, id);
-    const r = c.records[id];
+    const r = recordOf(c, id, level);
+    const hp = f?.health ?? DEFAULT_CONFIG.maxHealth;
     console.log(
-      `  ${rankLabel(i).padEnd(9)} ${name(c, id).padEnd(22)} ${(f ? STYLES[f.style].label : "—").padEnd(10)} ${String(f?.health ?? DEFAULT_CONFIG.maxHealth).padEnd(3)} ${r.wins}-${r.losses}-${r.draws}  streak ${r.streak}${titleEligible(c, id) ? "  ★ title eligible" : ""}`,
+      `  ${(i === 0 && !d.vacant ? "Champ" : rankLabel(i)).padEnd(9)} ${name(c, id).padEnd(22)} ${(f ? STYLES[f.style].label : "—").padEnd(10)} ${String(hp).padEnd(3)} age ${String(ageOf(c, id)).padEnd(3)} ${r.wins}-${r.losses}-${r.draws}  streak ${r.streak}${level === c.level && titleEligible(c, id) ? "  ★ title eligible" : ""}`,
     );
   }
 }
-
-let c = newCircuit(seed);
-console.log("Starting rankings:");
-table(c);
-let sim = 0;
-for (let n = 0; n < cards; n++) {
-  c = signBout(c, c.offers[0]);
-  if (c.interim) {
-    console.log(`\nCard ${c.interim.number} (in between):`);
-    for (const b of c.interim.bouts) console.log(`  ${b.title ? "🏆 " : "   "}${name(c, b.red)} vs ${name(c, b.blue)} → ${b.result!.winner === "draw" ? "draw" : name(c, b.result!.winner)} (${b.result!.method})`);
+function printCard(c: Circuit, card: FightCard, label: string) {
+  console.log(`\nCard ${card.number} · ${monthLabel(monthOf(c, card.number))}${label}:`);
+  for (const b of card.bouts) {
+    if (quiet && !b.title && b.red !== PLAYER && b.blue !== PLAYER) continue;
+    const w = b.result!.winner;
+    console.log(`  ${b.level.slice(0, 3)} ${b.title ? "🏆 " : "   "}${name(c, b.red)} vs ${name(c, b.blue)} → ${w === "draw" ? "draw" : name(c, w)} (${b.result!.method})`);
   }
+  for (const f of retiredAfter(c, card.number)) console.log(`  ✋ ${f.name} (${f.level}) retires at ${ageOf(c, f.id, card.number)}; ${fighter(c, f.replacedBy!)!.name} debuts with ${f.health} HP`);
+}
+
+let c = newCircuit(seed, { age });
+if (!quiet) {
+  console.log("Starting rankings:");
+  for (const level of LEVELS) table(c, level);
+}
+let sim = 0;
+let bouts = 0;
+for (let n = 0; n < fights && !c.over; n++) {
+  if (c.callUp) {
+    c = promote(c);
+    console.log(`\n>>> Signed with the regional promotion after card ${c.held}: ${CONTRACTS[c.contract!.kind].label}`);
+  }
+  let t = performance.now();
+  c = signBout(c, c.offers[0]);
+  sim += performance.now() - t;
+  if (c.interim) printCard(c, c.interim, " (in between)");
   const mine = playerBout(c)!;
   const them = fighter(c, opponentIn(mine, PLAYER))!;
-  const res = autoFight([{ bot: heuristicBot, name: "YOU" }, { bot: STYLES[them.style].bot, name: them.name, health: them.health }], seed * 1000 + n, mine.rounds);
-  const t = performance.now();
+  const res = autoFight([{ bot: heuristicBot, name: "YOU", ...(gsp && GSP) }, { bot: STYLES[them.style].bot, name: them.name, health: them.health }], seed * 1000 + n, mine.rounds);
+  t = performance.now();
   c = completeCard(c, { outcome: res.winner === "draw" ? "draw" : res.winner === 0 ? "win" : "loss", method: res.method });
   sim += performance.now() - t;
-  console.log(`\nCard ${c.last!.number}:`);
-  for (const b of c.last!.bouts) {
-    const w = b.result!.winner;
-    console.log(`  ${b.title ? "🏆 " : "   "}${name(c, b.red)} vs ${name(c, b.blue)} → ${w === "draw" ? "draw" : name(c, w)} (${b.result!.method})`);
-  }
-  console.log(`  you: ${rankLabel(rankOf(c, PLAYER))}, streak ${c.records[PLAYER].streak} · champ ${name(c, champion(c))} (${c.defenses} defenses)${c.rematch ? " · rematch owed" : ""}${c.regionals ? " · regionals" : ""}`);
+  bouts += c.interim!.bouts.length + c.last!.bouts.length - 1;
+  printCard(c, c.last!, "");
+  const k = c.contract;
+  const champ = champion(c);
+  const me = recordOf(c, PLAYER);
+  console.log(
+    `  you: ${c.level} ${rankLabel(rankOf(c, PLAYER))}, ${me.wins}-${me.losses}-${me.draws}, age ${ageOf(c)}`
+    + ` · champ ${champ ? `${name(c, champ)} (${divisionOf(c).defenses} defenses)` : "vacant"}${divisionOf(c).rematch ? " · rematch owed" : ""}`
+    + `${k ? ` · ${CONTRACTS[k.kind].label} ${k.wins}W in ${k.fought} of ${CONTRACTS[k.kind].fights}` : ""}${c.callUp ? " · called up" : ""}`,
+  );
 }
+if (c.over) console.log(`\n### Career over: ${c.over === "cut" ? "cut by the regional promotion" : "retired at 45"}`);
 console.log("\nFinal rankings:");
-table(c);
-console.log(`\nSimulating the rest of each card took ${(sim / cards).toFixed(0)} ms on average.`);
+for (const level of LEVELS) table(c, level);
+const nights = Math.max(1, c.held / 2);
+console.log(`\n${c.fighters.filter((f) => f.retired !== undefined).length} retired. Simulating your two cards (${(bouts / nights).toFixed(1)} bouts) took ${(sim / nights).toFixed(0)} ms on average.`);

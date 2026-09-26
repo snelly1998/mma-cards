@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, GUARD_FOR_TARGET, GUARD_LABELS, getCard } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, getCard, guardFor } from "../engine";
 import { useEffect, useRef, useState } from "react";
 import type { Card, CardKind, FighterState, GuardKind } from "../engine";
 
@@ -22,7 +22,7 @@ const GUARD_SHORT: Record<Exclude<GuardKind, "slip">, string> = {
 };
 
 /** The one-line summary a card has room for; every detail is in `cardDetails` (hover, long-press or "i"). */
-function brief(c: Card): string {
+export function brief(c: Card): string {
   switch (c.kind) {
     case "attack": {
       const bits = [c.damage ? `${TARGET_SHORT[c.target]} ${c.damage}` : c.staminaDamage ? `${TARGET_SHORT[c.target]} -${c.staminaDamage}⚡` : TARGET_SHORT[c.target]];
@@ -49,7 +49,8 @@ function canHover(): boolean {
 /** Every detail of a card, one line each, for the hover / tap popover. */
 export function cardDetails(c: Card): string[] {
   const lines: string[] = [`${{ standing: "Standing", clinch: "Clinch", ground: "Ground" }[c.phase]} ${c.kind}`, `Costs ${c.stamina} stamina`];
-  if (c.requires) lines.push(`Only from ${c.phase === "clinch" ? (c.requires === "top" ? "the dominant" : "the pinned") : c.requires} position`);
+  if (c.kind === "attack" && c.mountOnly) lines.push("Only from the top of mount");
+  else if (c.requires) lines.push(`Only from ${c.phase === "clinch" ? (c.requires === "top" ? "the dominant" : "the pinned") : c.requires} position`);
   switch (c.kind) {
     case "attack": {
       const shape = c.width === 1 ? "Straight: hits the aimed hex" : c.width === 2 ? "Hook: sweeps the aimed hex + 1 more across your front" : "Sweep: sweeps the aimed hex + 2 more across your front";
@@ -57,7 +58,7 @@ export function cardDetails(c: Card): string[] {
       if (c.phase !== "standing") lines.push("Thrown on its own — no movement; always reaches (you're locked together)");
       else lines.push(c.width === 1 ? "Can be thrown with any movement (move first, then strike)" : "Can be thrown while circling (Circle first, then strike)");
       if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
-      lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${GUARD_FOR_TARGET[c.target] ? ` (stopped by ${GUARD_LABELS[GUARD_FOR_TARGET[c.target]!]} guard)` : ""}`);
+      lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${guardFor(c) ? ` (stopped by ${GUARD_LABELS[guardFor(c)!]} guard)` : ""}`);
       lines.push(c.damage ? `Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}` : `No damage; drains ${c.staminaDamage ?? 0} stamina`);
       lines.push(`Speed ${c.speed} (higher resolves first)`);
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
@@ -65,11 +66,12 @@ export function cardDetails(c: Card): string[] {
       if (c.knockback) lines.push(`Clean hit shoves them back ${c.knockback} hex — only if you're already touching, and the cage stops it`);
       if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; follows a downed one to the ground (→ you on top, in mount if it lands clean)");
       if (c.strike === "kick") lines.push("Kick: illegal against a downed opponent");
-      if (c.combo) lines.push("Combo: once it's aimed, pick another punch or kick to throw right behind it");
+      if (c.combo) lines.push("Combo: once it's aimed, pick a punch to throw right behind it");
+      if (c.comboFollow) lines.push("Trained: can follow a Jab like a punch");
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
       if (c.target === "takedown" || c.target === "trip") lines.push("Lands → fight goes to the ground, you on top");
       if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
-      if (c.target === "gnp") lines.push("Crits from mount");
+      if (c.target === "gnp") lines.push(c.requires === "bottom" ? "Not from under mount" : "Crits from mount");
       if (c.target === "sub") lines.push(`Taps them if the drain leaves them at 0 stamina. Not from the bottom of mount.`);
       break;
     }
@@ -83,6 +85,7 @@ export function cardDetails(c: Card): string[] {
       }
       lines.push("Already up when hit: half damage, no stun, guard drops");
       if (c.guard === "gnp") lines.push("Under mount, played the turn they strike: blocks it completely, but no counter");
+      if (c.guard === "high" && c.phase === "clinch") lines.push("Also stops the Guillotine");
       lines.push(`Played the turn they attack: counter — no damage${c.counter ? `, you hit back for ${c.counter}` : ""}${c.counterStamina ? `, drains them ${c.counterStamina}` : ""}, guard stays`);
       lines.push("Drops when you attack or the phase changes");
       break;
@@ -172,7 +175,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, sta
                     onContextMenu={(e) => e.preventDefault()}
                   >
                     <div className="card-head">
-                      <span className="card-name">{c.name}</span>
+                      <span className="card-name">{c.name}{c.level && <span className="card-level"> Lv{c.level}</span>}</span>
                       <span className="card-cost">{c.stamina}⚡</span>
                     </div>
                     <div className="card-brief">{brief(c)}</div>

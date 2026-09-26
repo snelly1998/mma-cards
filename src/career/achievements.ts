@@ -1,0 +1,79 @@
+// Achievements: career milestones, each worth XP the first time you reach it. Most are read off the career as it
+// stands (your record, belts, rankings, gym, moves), so an old save gets the ones it's already earned; a few need the
+// stats of the fight that just happened.
+
+import { PLAYER, champion, rankOf } from "./circuit";
+import { MOVE_TIERS, levelOf } from "./moves";
+import { getCard, maxLevel } from "../engine";
+import type { Career, FightResult, Notice } from "./store";
+
+export interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  xp: number;
+  /** Reached, given the career after whatever just happened (and the fight, if it was a fight). */
+  done: (c: Career, fight?: FightResult) => boolean;
+}
+
+const wins = (c: Career) => c.history.filter((h) => h.outcome === "win");
+const finishes = (c: Career) => wins(c).filter((h) => h.method === "KO" || h.method === "submission").length;
+/** Wins in a row, up to your latest fight. */
+export function winStreak(c: Career): number {
+  const i = c.history.findIndex((h) => h.outcome !== "win");
+  return i < 0 ? c.history.length : i;
+}
+const wonIt = (f?: FightResult) => f?.outcome === "win";
+const heldBelt = (c: Career, level: "amateur" | "regional") =>
+  champion(c.circuit, level) === PLAYER || c.history.some((h) => h.title && h.outcome === "win" && (h.level ?? "amateur") === level);
+
+export const ACHIEVEMENTS: Achievement[] = [
+  // Winning
+  { id: "first_win", name: "First Blood", description: "Win your first fight.", xp: 1, done: (c) => wins(c).length >= 1 },
+  { id: "first_ko", name: "Lights Out", description: "Win by KO.", xp: 1, done: (c) => wins(c).some((h) => h.method === "KO") },
+  { id: "first_sub", name: "Tap, Tap", description: "Win by submission.", xp: 1, done: (c) => wins(c).some((h) => h.method === "submission") },
+  { id: "finisher", name: "Finisher", description: "Finish 5 opponents (KO or submission).", xp: 2, done: (c) => finishes(c) >= 5 },
+  { id: "wins_10", name: "Double Digits", description: "Win 10 fights.", xp: 1, done: (c) => wins(c).length >= 10 },
+  { id: "wins_25", name: "Veteran", description: "Win 25 fights.", xp: 2, done: (c) => wins(c).length >= 25 },
+  // In the fight
+  { id: "untouchable", name: "Untouchable", description: "Win a fight taking 5 damage or less.", xp: 2, done: (_, f) => wonIt(f) && !!f!.theirs && f!.theirs.damage <= 5 },
+  { id: "comeback", name: "Back From the Brink", description: "Win a fight after being knocked down.", xp: 2, done: (_, f) => wonIt(f) && !!f!.theirs && f!.theirs.knockdowns > 0 },
+  // Streaks
+  { id: "streak_3", name: "On a Roll", description: "Win 3 fights in a row.", xp: 1, done: (c) => winStreak(c) >= 3 },
+  { id: "streak_5", name: "Hot Streak", description: "Win 5 fights in a row.", xp: 2, done: (c) => winStreak(c) >= 5 },
+  { id: "streak_10", name: "Unstoppable", description: "Win 10 fights in a row.", xp: 3, done: (c) => winStreak(c) >= 10 },
+  // Climbing
+  { id: "contender", name: "Contender", description: "Break into the top 5 of your division.", xp: 1, done: (c) => { const r = rankOf(c.circuit, PLAYER); return r >= 0 && r < 5; } },
+  { id: "amateur_champ", name: "Amateur Champion", description: "Win the amateur belt.", xp: 2, done: (c) => heldBelt(c, "amateur") },
+  { id: "signed", name: "Signed", description: "Sign with the regional promotion.", xp: 1, done: (c) => c.circuit.level === "regional" },
+  { id: "regional_champ", name: "Regional Champion", description: "Win the regional belt.", xp: 3, done: (c) => heldBelt(c, "regional") },
+  { id: "defended", name: "Defended", description: "Defend a belt.", xp: 1, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 1 },
+  { id: "dynasty", name: "Dynasty", description: "Defend a belt 3 times in a row.", xp: 3, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 3 },
+  // Training
+  { id: "apex", name: "Big Leagues", description: "Train at Apex Fight Academy.", xp: 1, done: (c) => c.training.gym === "apex" },
+  { id: "student", name: "Student of the Game", description: "Learn 5 new moves.", xp: 1, done: (c) => c.moves.known.filter((id) => id in MOVE_TIERS).length >= 5 },
+  { id: "mastered", name: "Mastered", description: "Train an attack or defense to level 3.", xp: 1, done: (c) => c.moves.known.some((id) => maxLevel(getCard(id)) >= 3 && levelOf(c.moves, id) >= 3) },
+  // The fans
+  { id: "fan_favourite", name: "Fan Favourite", description: "Reach 30 popularity.", xp: 1, done: (c) => c.popularity.score >= 30 },
+  { id: "star", name: "Star Power", description: "Reach 150 popularity.", xp: 2, done: (c) => c.popularity.score >= 150 },
+];
+
+export const ACHIEVEMENT_INDEX: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
+
+/** The career with every achievement it's newly reached marked, its XP paid, and a notice saying so. */
+export function awardAchievements(c: Career, fight?: FightResult): Career {
+  const earned = ACHIEVEMENTS.filter((a) => !(a.id in c.achievements) && a.done(c, fight));
+  if (!earned.length) return c;
+  const xp = earned.reduce((n, a) => n + a.xp, 0);
+  const at = Date.now();
+  const notice: Notice = {
+    from: earned.length > 1 ? "🏅 Achievements" : "🏅 Achievement",
+    text: `${earned.map((a) => `${a.name}: ${a.description.replace(/\.$/, "")} (+${a.xp} XP)`).join(". ")}.`,
+  };
+  return {
+    ...c,
+    achievements: { ...c.achievements, ...Object.fromEntries(earned.map((a) => [a.id, at])) },
+    moves: { ...c.moves, xp: c.moves.xp + xp },
+    notices: [...c.notices, notice],
+  };
+}

@@ -21,6 +21,20 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "takedown", name: "Takedown", width: 1, target: "takedown", damage: 2, stamina: 6, speed: 10, whiffStamina: 6, stun: true },
   /** Tie up: a clean hit takes the fight to the clinch with you dominant and them pinned against the cage. Sprawl stops it. */
   { kind: "attack", phase: "standing", id: "clinch", name: "Clinch", width: 1, target: "clinch", damage: 0, stamina: 4, speed: 8, whiffStamina: 4, stun: true },
+  // Standing — learned in career mode (not in DEFAULT_DECK).
+  /** Straight and quick where the Leg Kick is wide and slow. */
+  { kind: "attack", phase: "standing", id: "oblique_kick", name: "Oblique Kick", width: 1, target: "legs", damage: 4, stamina: 3, speed: 7, whiffStamina: 2, stun: true, strike: "kick" },
+  /** A heavier Push Kick: slower, harder, same shove. */
+  { kind: "attack", phase: "standing", id: "side_kick", name: "Side Kick", width: 1, range: 2, target: "body", damage: 5, stamina: 5, speed: 6, whiffStamina: 4, stun: true, knockback: 1, strike: "kick" },
+  /** The only punch with reach 2: closes like a Jab, lands like a Cross. */
+  { kind: "attack", phase: "standing", id: "superman_punch", name: "Superman Punch", width: 1, range: 2, target: "head", damage: 5, stamina: 5, speed: 6, whiffStamina: 5, stun: true, strike: "punch" },
+  /** A punch that sweeps like a kick: catches them circling away. Costly to miss. */
+  { kind: "attack", phase: "standing", id: "spinning_back_fist", name: "Spinning Back Fist", width: 3, target: "head", damage: 5, stamina: 5, speed: 6, whiffStamina: 6, stun: true, strike: "punch" },
+  { kind: "attack", phase: "standing", id: "spinning_back_kick", name: "Spinning Back Kick", width: 1, range: 2, target: "body", damage: 7, stamina: 7, speed: 4, whiffStamina: 7, stun: true, knockback: 1, strike: "kick" },
+  /** Head Kick damage from reach 2, and a knee can still hit a downed fighter. */
+  { kind: "attack", phase: "standing", id: "flying_knee", name: "Flying Knee", width: 1, range: 2, target: "head", damage: 8, stamina: 8, speed: 5, whiffStamina: 8, stun: true, strike: "knee" },
+  /** A cheaper, slightly slower Takedown. */
+  { kind: "attack", phase: "standing", id: "single_leg", name: "Single Leg", width: 1, target: "takedown", damage: 1, stamina: 4, speed: 9, whiffStamina: 4, stun: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.
   { kind: "attack", phase: "clinch", id: "clinch_punch", name: "Dirty Boxing", width: 1, target: "head", damage: 3, stamina: 2, speed: 7, whiffStamina: 0, stun: true, strike: "punch" },
   { kind: "attack", phase: "clinch", id: "elbow", name: "Elbow", width: 1, target: "head", damage: 4, stamina: 4, speed: 5, whiffStamina: 0, stun: true, strike: "elbow" },
@@ -29,11 +43,25 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "clinch", id: "foot_stomp", name: "Foot Stomp", width: 1, target: "legs", damage: 1, stamina: 0, speed: 9, whiffStamina: 0 },
   /** A clean trip takes the fight to the ground with you on top. Defend Trip stops it. */
   { kind: "attack", phase: "clinch", id: "trip", name: "Trip", width: 1, target: "trip", damage: 2, stamina: 6, speed: 8, whiffStamina: 2, stun: true },
+  // Clinch — learned in career mode.
+  { kind: "attack", phase: "clinch", id: "thai_plum", name: "Thai Plum Knee", requires: "top", width: 1, target: "head", damage: 5, stamina: 5, speed: 5, whiffStamina: 0, stun: true, strike: "knee" },
+  /** Slower and dearer than the Trip, but it hurts on the way down. */
+  { kind: "attack", phase: "clinch", id: "body_lock", name: "Body Lock Takedown", width: 1, target: "trip", damage: 4, stamina: 8, speed: 6, whiffStamina: 2, stun: true },
+  /** Wrapped around the neck: Defend Head stops it. */
+  { kind: "attack", phase: "clinch", id: "guillotine", name: "Guillotine", width: 1, target: "sub", guardedBy: "high", damage: 0, staminaDamage: 5, stamina: 6, speed: 5, whiffStamina: 0, stun: true },
   // Ground
   { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 4, speed: 6, whiffStamina: 0, stun: true, strike: "punch" },
   /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
   /** Not from the bottom of mount. */
   { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 0, staminaDamage: 5, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
+  // Ground — learned in career mode.
+  { kind: "attack", phase: "ground", id: "ground_elbows", name: "Ground Elbows", requires: "top", width: 1, target: "gnp", damage: 5, stamina: 5, speed: 5, whiffStamina: 0, stun: true, strike: "elbow" },
+  /** Offense from the bottom: Block stops it. Not from under mount. */
+  { kind: "attack", phase: "ground", id: "upkick", name: "Upkick", requires: "bottom", width: 1, target: "gnp", damage: 4, stamina: 4, speed: 7, whiffStamina: 0, stun: true, strike: "kick" },
+  /** Slow and deadly, from guard. */
+  /** The strongest finish there is, but only once you've passed to mount. */
+  { kind: "attack", phase: "ground", id: "rear_naked_choke", name: "Rear Naked Choke", requires: "top", mountOnly: true, width: 1, target: "sub", damage: 0, staminaDamage: 8, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
+  { kind: "attack", phase: "ground", id: "armbar", name: "Armbar", requires: "bottom", width: 1, target: "sub", damage: 0, staminaDamage: 7, stamina: 7, speed: 3, whiffStamina: 0, stun: true },
 ];
 
 /** Player-facing names for what each guard stops. The `guard` keys themselves are engine identifiers — don't rename those. */
@@ -50,6 +78,8 @@ export const DEFENSES: DefenseCard[] = [
   { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 2 },
   /** Head strikes miss you; anything else lands as a crit. */
   { kind: "defense", phase: "standing", id: "head_movement", name: "Head Movement", guard: "slip", counter: 0, stamina: 2 },
+  /** Stops a takedown or clinch like Sprawl, but a timed one drains their stamina instead of hitting back. (Career only.) */
+  { kind: "defense", phase: "standing", id: "standing_guillotine", name: "Standing Guillotine", guard: "sprawl", counter: 0, counterStamina: 6, stamina: 3 },
   // Clinch
   { kind: "defense", phase: "clinch", id: "defend_head", name: "Defend Head", guard: "high", counter: 2, stamina: 2 },
   { kind: "defense", phase: "clinch", id: "defend_body", name: "Defend Body", guard: "body", counter: 2, stamina: 2 },
@@ -83,10 +113,79 @@ export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
   [...ATTACKS, ...DEFENSES, ...MOVEMENTS].map((c) => [c.id, c]),
 );
 
+/** Cards that were taken out or merged into others, so fights and loadouts saved with the old ids still load. */
+export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head" };
+
+/**
+ * A card by id. A career fighter's trained cards sit in their deck as `<id>@<level>` (e.g. `head_kick@3`): those come
+ * back with the level's bonuses applied (see `levelCard`) and keep the full id, so they round-trip through hands and events.
+ */
 export function getCard(id: string): Card {
-  const c = CARD_INDEX[id];
+  const c = CARD_INDEX[id] ?? CARD_INDEX[RENAMED[id]] ?? leveledCard(id);
   if (!c) throw new Error(`Unknown card: ${id}`);
   return c;
+}
+
+/** The plain card's id: `head_kick@3` → `head_kick`. */
+export function baseId(id: string): string {
+  const at = id.indexOf("@");
+  return at < 0 ? id : id.slice(0, at);
+}
+
+/** The deck id for a card at a level: the plain id at level 1. */
+export function leveledId(id: string, level: number): string {
+  return level > 1 ? `${id}@${level}` : id;
+}
+
+const LEVELED: Record<string, Card> = {};
+
+function leveledCard(id: string): Card | undefined {
+  if (LEVELED[id]) return LEVELED[id];
+  const base = CARD_INDEX[baseId(id)] ?? CARD_INDEX[RENAMED[baseId(id)]];
+  const level = Number(id.slice(id.indexOf("@") + 1));
+  if (!base || !Number.isInteger(level) || level < 2 || level > maxLevel(base)) return undefined;
+  return (LEVELED[id] = { ...levelCard(base, level), id });
+}
+
+/** How far a card can be trained: movement that's already free can't get cheaper, other movement (and Head Movement) stops at 2. */
+export function maxLevel(card: Card): number {
+  if (card.kind === "movement") return card.stamina > 0 ? 2 : 1;
+  if (card.kind === "defense" && card.guard === "slip") return 2;
+  return 3;
+}
+
+/**
+ * A card trained up. Level 2: attacks +1 damage (+1 drain for submissions, +1 speed for the Clinch), defenses +1 counter
+ * (+1 drain for those that drain instead; Head Movement, which never counters, costs 1 less), movement −1 stamina. Level 3: punches +1 speed, kicks / knees / elbows can
+ * follow a Jab, grapples cost 1 less; defenses cost 1 less.
+ */
+export function levelCard(card: Card, level: number): Card {
+  const cheaper = (n: number) => Math.max(0, n - 1);
+  if (level <= 1) return card;
+  switch (card.kind) {
+    case "attack": {
+      const c: AttackCard = { ...card, level };
+      if (c.damage > 0) c.damage += 1;
+      else if (c.staminaDamage) c.staminaDamage += 1;
+      else c.speed += 1;
+      if (level >= 3) {
+        if (c.strike === "punch") c.speed += 1;
+        else if (c.strike) c.comboFollow = true;
+        else c.stamina = cheaper(c.stamina);
+      }
+      return c;
+    }
+    case "defense": {
+      const c: DefenseCard = { ...card, level };
+      if (c.guard === "slip") c.stamina = cheaper(c.stamina);
+      else if (c.counterStamina) c.counterStamina += 1;
+      else c.counter += 1;
+      if (level >= 3) c.stamina = cheaper(c.stamina);
+      return c;
+    }
+    case "movement":
+      return { ...card, level, stamina: cheaper(card.stamina) };
+  }
 }
 
 /** Default deck lists as card id → copies, per phase. Both fighters use this until decks exist. */

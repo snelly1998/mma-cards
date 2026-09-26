@@ -1,7 +1,7 @@
 // A simple scoring bot: estimates where the opponent will end up and values commits accordingly.
 
 import {
-  GUARD_FOR_TARGET, attackArc, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
+  attackArc, guardFor, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
   neighbours, onBoard, opponentOf,
 } from "../engine";
 import type { Area, AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay, Sweep, Target } from "../engine";
@@ -207,7 +207,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         const arc = attackArc(origin, anchor, c.width, sweep, c.range);
         let pHit = 0;
         for (const cell of oppDist.values()) if (arc.some((h) => hexEquals(h, cell.hex))) pHit += cell.p;
-        const needed = GUARD_FOR_TARGET[c.target];
+        const needed = guardFor(c);
         let factor = needed && guard === needed ? 0.5 : 1;
         // Head movement is public: head strikes slip, everything else crits.
         if (guard === "slip" && !opp.downed) factor = c.target === "head" ? 0 : 1.5;

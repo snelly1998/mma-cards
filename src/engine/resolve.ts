@@ -8,7 +8,7 @@ import { roundOf, startHexes, totalTurns } from "./game";
 import { directionTo, hexAdd, hexDistance, hexEquals, hexRing, hexSub, neighbour, onBoard } from "./hex";
 import type { Hex } from "./hex";
 import {
-  GUARD_FOR_TARGET, attackArc, attackOrigin, effectiveSpeed, isLocked, legalMoveDests, movementVsStrike, opponentOf, validateCommit,
+  attackArc, guardFor, attackOrigin, effectiveSpeed, isLocked, legalMoveDests, movementVsStrike, opponentOf, validateCommit,
 } from "./rules";
 import { AREAS, isRest, isStandUp } from "./types";
 import type {
@@ -27,6 +27,8 @@ interface PendingAttack {
   cancelled: string | null;
   /** Set once this strike has been worked out, so a later knockback doesn't rewrite a finished arc. */
   resolved: boolean;
+  /** The second strike of a combo: they walked into the opener, not this one, so walking in doesn't crit it. */
+  followUp?: boolean;
 }
 
 type PendingMove =
@@ -181,7 +183,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         if (f) {
           const second = getCard(me.hand.attack[f.cardIndex]) as AttackCard;
           me.stamina -= second.stamina;
-          attacks.push({ fighter: id, card: second, speed: effectiveSpeed(state, id, second), dir: directionTo(origin, f.anchor), sweep: f.sweep, arc: [], cancelled: null, resolved: false });
+          attacks.push({ fighter: id, card: second, speed: effectiveSpeed(state, id, second), dir: directionTo(origin, f.anchor), sweep: f.sweep, arc: [], cancelled: null, resolved: false, followUp: true });
         }
         if (commit.move) {
           queueMove(commit.move, me.hex);
@@ -324,7 +326,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       continue;
     }
 
-    const needed = GUARD_FOR_TARGET[atk.card.target];
+    const needed = guardFor(atk.card);
     const parry = timedGuard[oppId];
     if (needed && parry?.guard === needed && state.phase === "ground" && state.mount && state.top === atk.fighter) {
       // Stuck under mount there's no hitting back: the timed guard just blocks it. Nothing else happens, guard stays.
@@ -335,6 +337,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       // Timed counter (the engine calls it a parry): no damage, attacker eats a whiff penalty, guard stays.
       me.stamina -= atk.card.whiffStamina;
       me.health -= parry.counter;
+      me.stamina -= parry.counterStamina ?? 0;
       events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: parry.counter, arc: atk.arc, at: opp.hex });
       if (downed) finishedDowned = { by: atk.fighter, mount: false };
       continue;
@@ -350,7 +353,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       hurtArea(oppId, atk.card.target, dmg);
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
-      const critWhy = mvs.intoStrike
+      const critWhy = mvs.intoStrike && !atk.followUp
         ? "they walked into it"
         : countering[atk.fighter]
           ? "a counter off the slip"

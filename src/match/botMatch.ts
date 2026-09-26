@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
-import type { Area, GameState } from "../engine";
+import type { Area, DeckList, GameState } from "../engine";
 import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
 import type { Match } from "./types";
@@ -8,7 +8,7 @@ import type { Match } from "./types";
  * `player` is your fighter's health, or a whole build (a career fighter's, as trained). `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
- * of starting a new one.
+ * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck).
  */
 export function botMatch(
   bot: Bot,
@@ -20,6 +20,7 @@ export function botMatch(
   playerLook?: FaceLook,
   botLook?: Partial<FaceLook>,
   resume?: GameState,
+  playerDeck: DeckList = DEFAULT_DECK,
 ): Match {
   const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
@@ -29,7 +30,7 @@ export function botMatch(
       stamina: [me.stamina, DEFAULT_CONFIG.maxStamina],
       areas: [me.areas, undefined],
       config: { rounds },
-      decks: [DEFAULT_DECK, bot.deck ?? DEFAULT_DECK],
+      decks: [playerDeck, bot.deck ?? DEFAULT_DECK],
       looks: [playerLook, undefined],
     });
     if (botLook) game.fighters[1] = { ...game.fighters[1], look: { ...game.fighters[1].look, ...botLook } };

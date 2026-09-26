@@ -13,7 +13,7 @@ import {
 import type { Scene } from "./fightNight";
 import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
-import { GUARD_FOR_TARGET, attackArc, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
+import { attackArc, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 
 const SIZE = 34;
@@ -272,7 +272,7 @@ function DownReplay({ rose, fellAt, lying, upright, runKey, children }: { rose: 
 function defenseSwings(defended: AttackFx[], lying: boolean, phase: GameState["phase"]): Swing[] {
   return defended.flatMap((a): Swing[] => {
     if (a.defense === "slip") return [{ pose: { ...GUARD_POSES.slip, lunge: -9 }, delayMs: a.delayMs - 60, ms: 480 }];
-    const kind = GUARD_FOR_TARGET[(getCard(a.card) as AttackCard).target];
+    const kind = guardFor(getCard(a.card) as AttackCard);
     if (!kind) return [];
     const guard = GUARD_POSES[kind];
     if (a.defense === "block") return [{ pose: { ...guard, lunge: lying ? 0 : -5 }, delayMs: a.delayMs - 80, ms: 600 }];
