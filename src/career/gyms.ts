@@ -6,7 +6,7 @@ import type { Area } from "../engine";
 import type { Level, Outcome } from "./circuit";
 import { DEFENSE_BONUS } from "./contracts";
 
-export type GymId = "davis" | "iron" | "apex";
+export type GymId = "davis" | "iron" | "apex" | "jww";
 
 export interface Gym {
   id: GymId;
@@ -17,7 +17,7 @@ export interface Gym {
   fee: number;
   /** Training points it gives you after every fight. */
   points: number;
-  /** The hardest moves it can teach: a move's tier has to be this or lower (see `MOVE_TIERS`). */
+  /** The hardest moves it can teach: a move's tier has to be this or lower (see `MOVE_TIERS`). The top two both teach tier 3. */
   tier: 1 | 2 | 3;
   blurb: string;
 }
@@ -25,7 +25,9 @@ export interface Gym {
 export const GYMS: Record<GymId, Gym> = {
   davis: { id: "davis", name: "Coach Davis' Yoga Studio", signUp: 0, fee: 0, points: 1, tier: 1, blurb: "Free. Mostly stretching. Coach Davis believes in you." },
   iron: { id: "iron", name: "Iron Temple MMA", signUp: 1_000, fee: 500, points: 2, tier: 2, blurb: "Real mats, real sparring partners, a coach who yells." },
-  apex: { id: "apex", name: "Apex Fight Academy", signUp: 10_000, fee: 1_500, points: 3, tier: 3, blurb: "Where the pros train. Priced like it." },
+  // Was Apex Fight Academy: the id stays "apex" so saves still find it.
+  apex: { id: "apex", name: "Kinda-Top Team", signUp: 10_000, fee: 1_500, points: 3, tier: 3, blurb: "Where the pros train. Most of them. Some of the time." },
+  jww: { id: "jww", name: "Jackson Wink Wink Academy", signUp: 50_000, fee: 5_000, points: 4, tier: 3, blurb: "Champions train here. The altitude alone is worth the fee, they say. Wink." },
 };
 
 /** Where every new fighter starts, and where you end up when you can't pay. */

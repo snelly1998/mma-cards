@@ -5,6 +5,7 @@
 import { PLAYER, champion, levelRank, rankOf } from "./circuit";
 import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
+import { GYMS } from "./gyms";
 import { getCard, maxLevel } from "../engine";
 import type { Career, FightResult, Notice } from "./store";
 
@@ -57,7 +58,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "defended", name: "Defended", description: "Defend a belt.", xp: 1, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 1 },
   { id: "dynasty", name: "Dynasty", description: "Defend a belt 3 times in a row.", xp: 3, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 3 },
   // Training
-  { id: "apex", name: "Big Leagues", description: "Train at Apex Fight Academy.", xp: 1, done: (c) => c.training.gym === "apex" },
+  { id: "apex", name: "Big Leagues", description: "Train at Kinda-Top Team or better.", xp: 1, done: (c) => GYMS[c.training.gym].tier >= 3 },
+  { id: "jww", name: "Wink Wink", description: "Train at Jackson Wink Wink Academy.", xp: 2, done: (c) => c.training.gym === "jww" },
   { id: "student", name: "Student of the Game", description: "Learn 5 new moves.", xp: 1, done: (c) => c.moves.known.filter((id) => id in MOVE_TIERS).length >= 5 },
   { id: "mastered", name: "Mastered", description: "Train an attack or defense to level 3.", xp: 1, done: (c) => c.moves.known.some((id) => maxLevel(getCard(id)) >= 3 && levelOf(c.moves, id) >= 3) },
   // The fans

@@ -1,5 +1,5 @@
-// Sponsors: brands that pay you to shout them out on the mic after a finish (the mic's only yours after a KO or a
-// submission win). Each offers a deal once you're popular
+// Sponsors: brands that pay you a retainer for every fight you're on their books, and more to shout them out on the
+// mic after a finish (the mic's only yours after a KO or a submission win). Each offers a deal once you're popular
 // enough for them: so much a shout-out, and you promise them a shout-out in X of your next Y fights. Keep the promise
 // and they'll come back with another deal later; break it and you pay a fine and the fans hear about it.
 
@@ -12,6 +12,8 @@ export interface Sponsor {
   popularity: number;
   /** Paid for every shout-out. */
   pay: number;
+  /** Paid for every fight while the deal's on, shout-out or not. */
+  retainer: number;
   /** A shout-out in `shoutOuts` of your next `fights` fights. */
   shoutOuts: number;
   fights: number;
@@ -20,23 +22,23 @@ export interface Sponsor {
 }
 
 export const SPONSORS: Sponsor[] = [
-  { id: "douche_depot", name: "Douche Depot", pitch: "Everything you need to build, fix, or be a total tool.", popularity: 10, pay: 300, shoutOuts: 1, fights: 3 },
-  { id: "monstar", name: "Monstar Energy", pitch: "Unleash the heart palpitations.", popularity: 30, pay: 600, shoutOuts: 1, fights: 4 },
-  { id: "bud_wiper", name: "Bud Wiper", pitch: "The King of Beers You Regret.", popularity: 60, pay: 1_000, shoutOuts: 1, fights: 3 },
-  { id: "burger_thing", name: "Burger Thing", pitch: "Have it some way.", popularity: 100, pay: 1_500, shoutOuts: 2, fights: 6 },
-  { id: "mountain_dont", name: "Mountain Don't", pitch: "Do the Don't.", popularity: 175, pay: 2_500, shoutOuts: 1, fights: 3 },
-  { id: "daftkings", name: "DaftKings", pitch: "Bet the house. Lose the house. Bet it again.", popularity: 300, pay: 5_000, shoutOuts: 2, fights: 5 },
-  { id: "crypto_con", name: "Crypto.con", pitch: "Fortune favours the gullible.", popularity: 450, pay: 12_000, shoutOuts: 2, fights: 5, bounce: 0.3 },
-  { id: "amazin", name: "Amazin' Prime", pitch: "Delivered by tomorrow. Probably.", popularity: 700, pay: 15_000, shoutOuts: 1, fights: 4 },
-  { id: "just_dont", name: "Just Don't It", pitch: "Just don't.", popularity: 1_000, pay: 25_000, shoutOuts: 2, fights: 6 },
+  { id: "douche_depot", name: "Douche Depot", pitch: "Everything you need to build, fix, or be a total tool.", popularity: 10, pay: 300, retainer: 100, shoutOuts: 1, fights: 3 },
+  { id: "monstar", name: "Monstar Energy", pitch: "Unleash the heart palpitations.", popularity: 30, pay: 600, retainer: 200, shoutOuts: 1, fights: 4 },
+  { id: "bud_wiper", name: "Bud Wiper", pitch: "The King of Beers You Regret.", popularity: 60, pay: 1_000, retainer: 300, shoutOuts: 1, fights: 3 },
+  { id: "burger_thing", name: "Burger Thing", pitch: "Have it some way.", popularity: 100, pay: 1_500, retainer: 500, shoutOuts: 2, fights: 6 },
+  { id: "mountain_dont", name: "Mountain Don't", pitch: "Do the Don't.", popularity: 175, pay: 2_500, retainer: 800, shoutOuts: 1, fights: 3 },
+  { id: "daftkings", name: "DaftKings", pitch: "Bet the house. Lose the house. Bet it again.", popularity: 300, pay: 5_000, retainer: 1_500, shoutOuts: 2, fights: 5 },
+  { id: "crypto_con", name: "Crypto.con", pitch: "Fortune favours the gullible.", popularity: 450, pay: 12_000, retainer: 3_000, shoutOuts: 2, fights: 5, bounce: 0.3 },
+  { id: "amazin", name: "Amazin' Prime", pitch: "Delivered by tomorrow. Probably.", popularity: 700, pay: 15_000, retainer: 5_000, shoutOuts: 1, fights: 4 },
+  { id: "just_dont", name: "Just Don't It", pitch: "Just don't.", popularity: 1_000, pay: 25_000, retainer: 8_000, shoutOuts: 2, fights: 6 },
 ];
 
 export const SPONSOR_INDEX: Record<string, Sponsor> = Object.fromEntries(SPONSORS.map((s) => [s.id, s]));
 
 /** The most deals you can have on at once. */
 export const MAX_DEALS = 2;
-/** Breaking a deal: a fine of this many shout-outs' pay, and this much popularity. */
-export const BROKEN_FINE = 2;
+/** Breaking a deal: a fine of this many shout-outs' pay (about what its retainers paid you), and this much popularity. */
+export const BROKEN_FINE = 1;
 export const BROKEN_POP = 10;
 /** Fights before a sponsor will make another offer: after you turn them down, or after a deal's done (kept or broken). */
 export const COOLDOWN = { declined: 5, kept: 2, broken: 10 };
@@ -86,7 +88,7 @@ export function declineDeal(s: Sponsorships, id: string, fights: number): Sponso
 
 export interface DealsSettled {
   sponsorships: Sponsorships;
-  /** Cash in (shout-out pay) and out (fines). */
+  /** Cash in (retainers and shout-out pay) and out (fines). */
   paid: number;
   fined: number;
   popularity: number;
@@ -108,6 +110,8 @@ export function settleDeals(s: Sponsorships, shoutedFor: string | null, fights: 
   for (const d of s.deals) {
     const sp = SPONSOR_INDEX[d.sponsor];
     const shouted = d.sponsor === shoutedFor;
+    // The retainer comes in every fight, whatever happens on the mic.
+    paid += sp.retainer;
     const next = { ...d, fought: d.fought + 1, shouted: d.shouted + (shouted ? 1 : 0) };
     if (shouted) {
       if (sp.bounce && roll < sp.bounce) news.push({ from: sp.name, text: `Your ${money(sp.pay)} from ${sp.name} bounced. "Liquidity event," apparently. It still counts toward the deal.` });

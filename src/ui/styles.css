@@ -436,6 +436,10 @@ footer a:hover { text-decoration: underline; }
 .name-input { width: 100%; font: inherit; padding: 8px 10px; background: #0f1114; color: var(--text); border: 1px solid var(--border); border-radius: 6px; text-align: center; }
 .offers .contract-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .offers .contract-tag { font-size: 12px; font-weight: bold; color: var(--p0); }
+.offers .contract { background: var(--panel); border: 2px solid var(--border); border-radius: 6px; }
+.offers .contract:hover { background: var(--panel); border-color: var(--border); }
+.offers .contract.title { border-color: gold; }
+.offers .contract-sign { align-self: flex-start; margin-top: 6px; }
 .offers .contract.title .contract-tag { color: gold; }
 .offers .contract.title strong { color: gold; }
 button.danger { border-color: #b33; color: #f88; }
