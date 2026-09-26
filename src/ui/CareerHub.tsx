@@ -633,6 +633,10 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
       <div className="screen-head"><h2>Contracts · {cardName(career.home, nextPlayerCard(circuit), circuit.level)}</h2></div>
       <p className="muted screen-note">{monthLabel(monthOf(circuit, nextPlayerCard(circuit)))} · {titlePicture(circuit)}</p>
       <DealSummary career={career} />
+      <div className="contract-sponsors">
+        <h3>Sponsors</h3>
+        <SponsorList career={career} />
+      </div>
       <div className="menu offers">
         {circuit.offers.map((id) => {
           const f = fighter(circuit, id)!;
