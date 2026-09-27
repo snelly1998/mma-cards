@@ -735,6 +735,13 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
   const { circuit } = career;
   const champ = champion(circuit) === PLAYER;
   const pair = vacantPair(circuit, circuit.level);
+  // Your sponsor deals, on every version of the screen.
+  const sponsors = (
+    <div className="contract-sponsors">
+      <h3>Sponsors</h3>
+      <SponsorList career={career} />
+    </div>
+  );
   if (circuit.over)
     return (
       <>
@@ -743,6 +750,7 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
           <strong>No more fights</strong>
           <span className="muted">{circuit.over === "cut" ? "The promotion let you go." : "You've retired."}</span>
         </div>
+        {sponsors}
       </>
     );
   if (career.inFight)
@@ -754,6 +762,8 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
           <span className="muted">No new contracts until that fight's done.</span>
           <button className="primary" onClick={onHome}>Go to fight night</button>
         </div>
+        <DealSummary career={career} />
+        {sponsors}
       </>
     );
   return (
@@ -761,10 +771,7 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
       <div className="screen-head"><h2>Contracts · {cardName(career.home, nextPlayerCard(circuit), circuit.level)}</h2></div>
       <p className="muted screen-note">{monthLabel(monthOf(circuit, nextPlayerCard(circuit)))} · {titlePicture(circuit)}</p>
       <DealSummary career={career} />
-      <div className="contract-sponsors">
-        <h3>Sponsors</h3>
-        <SponsorList career={career} />
-      </div>
+      {sponsors}
       <div className="menu offers">
         {circuit.offers.map((id) => {
           const f = fighter(circuit, id)!;
