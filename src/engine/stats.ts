@@ -11,6 +11,16 @@ export function secondsPerTurn(state: GameState): number {
   return ROUND_SECONDS / state.config.turnsPerRound;
 }
 
+/**
+ * When a finished fight ended: the round, and the time on that round's clock (a decision goes the full 5:00 of the
+ * last round). `turn` is the number of turns fought; a fight stopped part-way (a towel) ends where it was.
+ */
+export function endTime(state: GameState): { round: number; seconds: number } {
+  const tpr = state.config.turnsPerRound;
+  const last = Math.max(0, state.turn - 1);
+  return { round: Math.floor(last / tpr) + 1, seconds: ((last % tpr) + 1) * secondsPerTurn(state) };
+}
+
 /** "4:30" */
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));

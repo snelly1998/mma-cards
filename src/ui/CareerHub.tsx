@@ -3,9 +3,9 @@ import {
   CALL_OUT_RANGE, CONTENDERS, DIVISIONS, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, titleEligible, vacantPair,
 } from "../career/circuit";
-import type { Circuit, FightCard, Level } from "../career/circuit";
+import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
-import { GUARD_LABELS, PHASES, getCard, maxLevel, roundOf } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, PHASES, getCard, maxLevel, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, buildOf, money } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
@@ -22,6 +22,8 @@ import type { Home } from "../career/places";
 import { AVERAGE, division, formatHeight, formatWeight } from "../sprites/build";
 import type { FaceLook } from "../sprites/face";
 import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
+import { PixelFace, faceDataUrl } from "./PixelFace";
+import { formatClock } from "./stats";
 import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
 import { scout } from "../ai";
@@ -244,6 +246,98 @@ function SponsorList({ career }: { career: Career }) {
   );
 }
 
+/**
+ * The tale of the tape before a fight: you and your opponent side by side, line by line, with whoever has the edge on
+ * each number picked out. "Walk out" starts the fight.
+ */
+function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }: {
+  career: Career;
+  opponentId: string;
+  rounds: number;
+  title: boolean;
+  onWalkOut: () => void;
+  onClose: () => void;
+}) {
+  const { circuit } = career;
+  const them = fighter(circuit, opponentId)!;
+  const build = playerBuild(career);
+  const side = (id: string) => {
+    const r = recordOf(circuit, id);
+    const look = id === PLAYER ? career.look : them.look;
+    const wins = boutsOf(circuit, id).filter((b) => b.winner === id);
+    return {
+      look,
+      record: `${r.wins}-${r.losses}-${r.draws}`,
+      rank: id === champion(circuit) ? "Champion" : rankLabel(rankOf(circuit, id)),
+      streak: r.streak,
+      finishes: wins.filter((b) => b.method === "KO" || b.method === "submission").length,
+      age: ageOf(circuit, id),
+      height: look.height ?? AVERAGE.height,
+      weight: look.weight ?? AVERAGE.weight,
+      style: id === PLAYER ? "Your own" : STYLES[them.style].label,
+      health: id === PLAYER ? build.health : them.health,
+      stamina: id === PLAYER ? build.stamina : DEFAULT_CONFIG.maxStamina,
+      areas: id === PLAYER ? build.areas : { head: DEFAULT_CONFIG.areaHealth, body: DEFAULT_CONFIG.areaHealth, legs: DEFAULT_CONFIG.areaHealth },
+    };
+  };
+  const [me, op] = [side(PLAYER), side(opponentId)];
+  // Rows: the label, each side's value as shown, and (for numbers where more is better) who has the edge.
+  const rows: { label: string; a: string; b: string; edge?: [number, number] }[] = [
+    { label: "Record", a: me.record, b: op.record },
+    { label: "Rank", a: me.rank, b: op.rank },
+    { label: "Win streak", a: String(me.streak), b: String(op.streak), edge: [me.streak, op.streak] },
+    { label: "Finishes", a: String(me.finishes), b: String(op.finishes), edge: [me.finishes, op.finishes] },
+    { label: "Age", a: String(me.age), b: String(op.age) },
+    { label: "Height", a: formatHeight(me.height), b: formatHeight(op.height), edge: [me.height, op.height] },
+    { label: "Weight", a: formatWeight(me.weight), b: formatWeight(op.weight) },
+    { label: "Style", a: me.style, b: op.style },
+    { label: "Health", a: String(me.health), b: String(op.health), edge: [me.health, op.health] },
+    { label: "Stamina", a: String(me.stamina), b: String(op.stamina), edge: [me.stamina, op.stamina] },
+    { label: "Head", a: String(me.areas.head), b: String(op.areas.head), edge: [me.areas.head, op.areas.head] },
+    { label: "Body", a: String(me.areas.body), b: String(op.areas.body), edge: [me.areas.body, op.areas.body] },
+    { label: "Legs", a: String(me.areas.legs), b: String(op.areas.legs), edge: [me.areas.legs, op.areas.legs] },
+  ];
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal tape-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head"><h2>Tale of the tape</h2></div>
+        <div className="modal-body">
+          <p className="muted tape-sub">{title ? "🏆 For the belt · " : ""}{rounds} rounds · {leagueName(career.home, circuit.level)}</p>
+          <div className="tape-fighters">
+            <div className="tape-fighter">
+              <FighterPreview look={me.look} height={110} />
+              <strong><Flag country={countryOf(career, PLAYER)} /> {career.name}</strong>
+            </div>
+            <span className="tape-vs">VS</span>
+            <div className="tape-fighter">
+              <FighterPreview look={op.look} height={110} />
+              <strong><Flag country={countryOf(career, opponentId)} /> {them.name}</strong>
+            </div>
+          </div>
+          <table className="tape-table">
+            <tbody>
+              {rows.map((r) => {
+                const [x, y] = r.edge ?? [0, 0];
+                return (
+                  <tr key={r.label}>
+                    <td className={x > y ? "edge" : ""}>{r.a}</td>
+                    <th>{r.label}</th>
+                    <td className={y > x ? "edge" : ""}>{r.b}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="row tape-actions">
+            <button onClick={onClose}>Not yet</button>
+            <button className="primary" onClick={onWalkOut}>Walk out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Everyone on the circuit by name, you included. */
 function nameOf(career: Career, id: string): string {
   return id === PLAYER ? career.name : fighter(career.circuit, id)?.name ?? "?";
@@ -260,37 +354,71 @@ function movement(circuit: Circuit, id: string): number {
   return before === -1 ? 0 : before - rankOf(circuit, id);
 }
 
+const METHOD_LONG: Record<Method, string> = { KO: "KO/TKO", submission: "Submission", decision: "Decision", towel: "Towel" };
+
+/** "KO/TKO · R1 3:14" (the time's left off bouts from before times were kept). */
+function resultLine(r: NonNullable<Bout["result"]>): string {
+  const when = r.round ? ` · R${r.round} ${formatClock(r.seconds ?? 0)}` : "";
+  return `${r.winner === "draw" ? "Draw · " : ""}${METHOD_LONG[r.method]}${when}`;
+}
+
+/** One side of a bout: their face (ringed and ticked if they won), name and record. */
+function BoutCorner({ career, id, level, won, side }: { career: Career; id: string; level: Level; won: boolean; side: "red" | "blue" }) {
+  const look = id === PLAYER ? career.look : fighter(career.circuit, id)?.look;
+  const r = recordOf(career.circuit, id, level);
+  return (
+    <div className={`bout-corner ${side} ${won ? "won" : ""}`}>
+      <span className="bout-face">
+        {look && <PixelFace src={faceDataUrl(look)} scale={1.4} />}
+        {won && <span className="bout-tick">✓</span>}
+      </span>
+      <span className="bout-name">
+        <strong><Flag country={countryOf(career, id)} /> {nameOf(career, id)}</strong>
+        <span className="muted">{r.wins} - {r.losses} - {r.draws}</span>
+      </span>
+    </div>
+  );
+}
+
 /**
- * The bouts on a finished card in your league (the one you fought in on it, or the one you're in now), biggest fight on
- * top (the main event first). Every league fights on every card, but each only shows its own.
+ * A finished card, bout by bout like a results page: both fighters, a tick on the winner, and how and when it ended.
+ * Every league fights on every card: tabs switch between them, starting on yours. Main event first.
  */
 export function CardResults({ career, card }: { career: Career; card: FightCard }) {
   const mine = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER)?.level ?? career.circuit.level;
+  const levels = LEVELS.filter((l) => card.bouts.some((b) => b.level === l && b.result)).reverse();
+  const [shown, setShown] = useState<Level>(mine);
+  const level = levels.includes(shown) ? shown : levels[0];
+  const bouts = card.bouts.filter((b) => b.level === level && b.result).reverse();
   return (
-    <table className="stats-table fight-card">
-      <tbody>
-        {[{ level: mine, label: leagueShort(mine) }].map(({ level, label }) => {
-          const bouts = card.bouts.filter((b) => b.level === level).reverse();
-          if (bouts.length === 0) return null;
-          return (
-            <Fragment key={level}>
-              <tr className="card-section"><td colSpan={2}>{label}</td></tr>
-              {bouts.map((b) => {
-                const { winner, method } = b.result!;
-                const mine = b.red === PLAYER || b.blue === PLAYER;
-                const loser = winner === "draw" ? b.blue : opponentIn(b, winner);
-                return (
-                  <tr key={`${b.red}-${b.blue}`} className={mine ? "me" : ""}>
-                    <td>{b.title && "🏆 "}{winner === "draw" ? <>{nameOf(career, b.red)} <span className="muted">drew with</span> {nameOf(career, b.blue)}</> : <><strong>{nameOf(career, winner)}</strong> <span className="muted">def.</span> {nameOf(career, loser)}</>}</td>
-                    <td>{METHOD[method]}</td>
-                  </tr>
-                );
-              })}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="fight-card-results">
+      {levels.length > 1 && (
+        <div className="card-tabs">
+          {levels.map((l) => (
+            <button key={l} className={`card-tab ${l === level ? "active" : ""} ${l === mine ? "mine" : ""}`} title={l === mine ? "Your league" : undefined} onClick={() => setShown(l)}>
+              {leagueShort(l)}
+            </button>
+          ))}
+        </div>
+      )}
+      {bouts.map((b, i) => {
+        const r = b.result!;
+        const tag = [b.title && "🏆 Title fight", i === 0 ? "Main event" : i === 1 ? "Co-main" : null].filter(Boolean).join(" · ");
+        return (
+          <div key={`${b.red}-${b.blue}`} className={`bout-row ${b.red === PLAYER || b.blue === PLAYER ? "me" : ""}`}>
+            <div className="bout-meta">
+              <span>{leagueShort(b.level)}{tag && <span className="muted"> · {tag}</span>}</span>
+              <span className="muted">Final</span>
+            </div>
+            <div className="bout-sides">
+              <BoutCorner career={career} id={b.red} level={b.level} won={r.winner === b.red} side="red" />
+              <BoutCorner career={career} id={b.blue} level={b.level} won={r.winner === b.blue} side="blue" />
+            </div>
+            <div className="bout-result">{resultLine(r)}</div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -906,6 +1034,8 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
   // Leagues that want to sign you: take an offer now, or any time between fights.
   const bids = circuit.over ? [] : circuit.bids.filter((l) => levelRank(l) > levelRank(circuit.level));
   const [rankingsLevel, setRankingsLevel] = useState<Level>(circuit.level);
+  // The tale of the tape, up between "Advance to fight" and the walkout.
+  const [tape, setTape] = useState(false);
   const unfinished = career.inFight?.state ? career.inFight : null;
   const signed = career.inFight?.signed ? career.inFight : null;
   const bout = signed && circuit.card?.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
@@ -959,6 +1089,17 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
             </div>
           </div>
         </div>
+      )}
+
+      {tape && signed && bout && (
+        <TaleOfTheTape
+          career={career}
+          opponentId={signed.opponentId}
+          rounds={bout.rounds}
+          title={signed.title}
+          onWalkOut={() => { setTape(false); onFight(); }}
+          onClose={() => setTape(false)}
+        />
       )}
 
       <div className="career-status">
@@ -1038,7 +1179,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
                 {loadoutShort ? (
                   <button className="primary" onClick={() => go("moves")}>Fill your loadout first</button>
                 ) : (
-                  <button className="primary" onClick={onFight}>Advance to fight</button>
+                  <button className="primary" onClick={() => setTape(true)}>Advance to fight</button>
                 )}
               </div>
             )}

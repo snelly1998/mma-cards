@@ -19,7 +19,7 @@ import { Scorecards, totalsText, verdictText } from "./Scorecards";
 import type { AnnouncerLine } from "./Scorecards";
 import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { ROUND_SECONDS, computeStats, formatClock, secondsPerTurn } from "./stats";
+import { ROUND_SECONDS, computeStats, endTime, formatClock, secondsPerTurn } from "./stats";
 import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
@@ -125,7 +125,7 @@ export function App() {
     if (!career?.inFight) return;
     const { opponent, title, state } = career.inFight;
     const [whole] = state ? computeStats(state) : [];
-    updateCareer(recordFight(career, { opponent, title, outcome: "loss", method: "towel", mine: whole?.[0], theirs: whole?.[1] }));
+    updateCareer(recordFight(career, { opponent, title, outcome: "loss", method: "towel", mine: whole?.[0], theirs: whole?.[1], ...(state && endTime(state)) }));
   }
 
   // Network lobby state
@@ -401,7 +401,7 @@ interface CareerFight {
   title: boolean;
   /** You go in holding the belt. */
   defending: boolean;
-  onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs">) => void;
+  onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs" | "round" | "seconds">) => void;
   /** The career once this fight's on the record, with the whole card's results. */
   after?: Career;
   /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
@@ -563,7 +563,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     if (!career || recorded.current) return;
     recorded.current = true;
     const [whole] = computeStats(state);
-    career.onResult({ outcome, method, mine: whole[PLAYER], theirs: whole[OTHER] });
+    career.onResult({ outcome, method, mine: whole[PLAYER], theirs: whole[OTHER], ...endTime(state) });
   }
   useEffect(() => {
     if (state.winner === null) return;
@@ -718,8 +718,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       // Back to the corners, the cornermen bring the stools in, and then the round's numbers.
       later(end + 900, () => {
         const key = ++sceneKey.current;
-        setScene({ kind: "corner", key, seated: false });
-        later(CORNER_SIT_MS, () => sceneKey.current === key && setScene({ kind: "corner", key, seated: true }));
+        setScene({ kind: "corner", key, seated: false, round: finished + 1 });
+        later(CORNER_SIT_MS, () => sceneKey.current === key && setScene({ kind: "corner", key, seated: true, round: finished + 1 }));
         later(CORNER_SCENE_MS, () => sceneKey.current === key && setStatsSheet({ round: finished, title: `Round ${finished} in the books` }));
       });
     } else if (next.turn % tpr === tpr - 1) {

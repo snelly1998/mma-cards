@@ -1,5 +1,5 @@
 import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
-import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb } from "../sprites/body";
+import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb, composeRingBody, composeRingLimb } from "../sprites/body";
 import type { FighterState } from "../engine";
 
 const cache = new Map<string, string>();
@@ -81,6 +81,17 @@ export function announcerSprites(look: FaceLook): Sprites {
     forearm: gridDataUrl(`announcerForearm/${key}`, () => composeAnnouncerLimb("forearm", look)),
     rearForearm: gridDataUrl(`announcerWatchArm/${key}`, () => composeAnnouncerLimb("watchArm", look)),
     leg: gridDataUrl(`announcerLeg/${key}`, () => composeAnnouncerLimb("leg", look)),
+  };
+}
+
+/** The ring card girl's sprite pieces. */
+export function ringGirlSprites(look: FaceLook): Sprites {
+  const key = lookKey(look);
+  return {
+    body: gridDataUrl(`ringBody/${key}`, () => composeRingBody(look)),
+    upperArm: gridDataUrl(`ringUpperArm/${key}`, () => composeRingLimb("upperArm", look)),
+    forearm: gridDataUrl(`ringForearm/${key}`, () => composeRingLimb("forearm", look)),
+    leg: gridDataUrl(`ringLeg/${key}`, () => composeRingLimb("leg", look)),
   };
 }
 

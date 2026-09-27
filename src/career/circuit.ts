@@ -162,7 +162,16 @@ export interface Bout {
   blue: string;
   title: boolean;
   rounds: 3 | 5;
-  result?: { winner: string | "draw"; method: Method };
+  result?: BoutResult;
+}
+
+/** How a bout went: who won, how, and when (unset on bouts from before times were kept). */
+export interface BoutResult {
+  winner: string | "draw";
+  method: Method;
+  /** The round it ended in, and the seconds gone on that round's clock. */
+  round?: number;
+  seconds?: number;
 }
 
 export interface FightCard {
@@ -633,21 +642,21 @@ function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: n
  * Fight a card bout by bout, amateurs up to the regional main event, putting every result on the records, the rankings
  * and the books. Your bout, if it's on it, goes the way `mine` says; the rest are simulated.
  */
-function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method }): { circuit: Circuit; card: FightCard } {
+function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }): { circuit: Circuit; card: FightCard } {
   const r = rng(c.rng);
   let next: Circuit = { ...c };
   const bouts = card.bouts.map((b): Bout => {
     let result: Bout["result"];
     if (mine && (b.red === PLAYER || b.blue === PLAYER)) {
       const opponent = opponentIn(b, PLAYER);
-      result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method };
+      result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds };
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
       const auto = autoFight([
         { bot: STYLES[red.style].bot, name: red.name, health: red.health },
         { bot: STYLES[blue.style].bot, name: blue.name, health: blue.health },
       ], r.seed(), b.rounds);
-      result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method };
+      result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
     return { ...b, result };
@@ -853,7 +862,7 @@ function demote(c: Circuit): Circuit {
  * can fight next. Cut from a national league, you drop a level; cut from the regionals, your career's over. `popularity`
  * is yours after the fight, for the offers it earns.
  */
-export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method }, popularity = 0): Circuit {
+export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine);
   let next: Circuit = { ...played, card: null, last: card, held: card.number };

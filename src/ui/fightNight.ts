@@ -9,8 +9,11 @@ import { GUARD, type Pose } from "./poses";
 export type Scene =
   /** The referee opens the cage door and both fighters walk in through it to their corners, blue first. */
   | { kind: "walkout"; key: number }
-  /** Between rounds: back to the corners, the referee opens the door, the corner teams come in and the fighters sit. */
-  | { kind: "corner"; key: number; seated: boolean }
+  /**
+   * Between rounds: back to the corners, the referee opens the door, the corner teams come in and the fighters sit.
+   * Then the ring card girl walks the cage with the next `round` held up.
+   */
+  | { kind: "corner"; key: number; seated: boolean; round: number }
   /** The next round: the fighters stand, the corner teams file out, and the referee shuts the door. Then the bell. */
   | { kind: "roundStart"; key: number }
   /**
@@ -56,7 +59,10 @@ export const TEAM_WALK_MS = 1400;
 /** Each corner has two coaches and a cutman. */
 export const TEAM_SIZE = 3;
 export const CORNER_SIT_MS = TEAM_IN_AT_MS + (2 * TEAM_SIZE - 1) * TEAM_GAP_MS + TEAM_WALK_MS;
-export const CORNER_SCENE_MS = CORNER_SIT_MS + 1400;
+/** Once they're sat, the ring card girl comes in the door, walks across the front of the cage and back out. */
+export const RING_IN_AT_MS = CORNER_SIT_MS + 200;
+export const RING_WALK_MS = 8000;
+export const CORNER_SCENE_MS = RING_IN_AT_MS + RING_WALK_MS + 300;
 /** The next round: the teams file out, the door swings shut behind them, then the bell. */
 export const TEAM_OUT_GAP_MS = 150;
 export const ROUND_START_MS = (2 * TEAM_SIZE - 1) * TEAM_OUT_GAP_MS + TEAM_WALK_MS + 400;
@@ -79,6 +85,11 @@ export const ANNOUNCER_TALK: Partial<Pose>[] = [
   { rearUpper: -60, rearFore: -50, leadUpper: -42 },
   { rearUpper: -30, rearFore: -80, leadUpper: -30 },
 ];
+
+/** The ring card girl: long blonde hair. */
+export const RING_GIRL_LOOK: FaceLook = { skin: "tan", hair: "bald", hairColor: "blonde", tattoo: "none", facialHair: "none" };
+/** Holding the round card up over her head with both hands. */
+export const RING_CARD_POSE: Pose = { rearUpper: 160, rearFore: 35, leadUpper: -160, leadFore: -35, rearLeg: 4, leadLeg: -4, lunge: 0 };
 
 /** Sat on the stool: legs out in front, hands on the knees. */
 export const SEATED: Pose = { rearUpper: -20, rearFore: -50, leadUpper: -35, leadFore: -40, rearLeg: -80, leadLeg: -88, lunge: 0 };

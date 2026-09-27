@@ -295,3 +295,69 @@ export function composeAnnouncerLimb(kind: LimbKind | "watchArm", look: FaceLook
   const g = plaid(kind === "watchArm" ? ANNOUNCER_WATCH_ARM : ANNOUNCER_LIMBS[kind]);
   return paint([g], announcerPalette(look), g[0].length, g.length);
 }
+
+// ---------- The ring card girl: long hair, a black crop top with gold trim, shorts and red heels ----------
+
+/** Long hair, parted and falling past the jaw either side: drawn over a bald head. */
+const LONG_HAIR: Grid = [
+  "",
+  "",
+  "",
+  "..........oooooooooooo",
+  "........ooHHHHHHHHHHHHoo",
+  "......ooHHHdHHHHHHHHdHHHoo",
+  ".....oHHdHHHHHHHHHHHHHHdHHo",
+  "....oHHdHHHHHHHHHHHHHHHHdHHo",
+  "....oHHH" + "d".repeat(16) + "HHHo",
+  ...Array<string>(18).fill("....oHHd" + ".".repeat(16) + "dHHo"),
+  "....oHHo" + ".".repeat(16) + "oHHo",
+  ".....oo" + ".".repeat(18) + "oo",
+];
+
+const RING_TORSO: Grid = [
+  ...Array<string>(29).fill(""),
+  "........ooSSSSSSSSSSSSoo",
+  ".......oSSSSSSSSSSSSSSSSo",
+  "......oSSKKKKKKKKKKKKKKSSo",
+  "......oSKKKKKKKKKKKKKKKKSo",
+  "......oSKKKKKKKKKKKKKKKKSo",
+  ".......oKKKKKKKKKKKKKKKKo",
+  ".......okkkkkkkkkkkkkkkko",
+  ".......oSSSSSSSsSSSSSSSSo",
+  "........oSSSSSSsSSSSSSSo",
+  "........oSSSSSSSSSSSSSSo",
+  "........occccccccccccccco",
+  ".......oCCCCCCCCCCCCCCCCo",
+  ".......oCCCCCCCccCCCCCCCo",
+  ".......oCCCCCCCooCCCCCCCo",
+  ".......oooooooo..oooooooo",
+];
+
+export const RING_LIMBS = {
+  upperArm: LIMBS.upperArm,
+  forearm: [".oSso.", ".oSso.", ".oSso.", ".oSso.", ".oSso.", "oSSSso", "oSSSso", ".oSso.", "..oo.."],
+  leg: ["oCCCCco", "ooooooo", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oSSso.", ".oQQQQo", ".oooooo"],
+} satisfies Record<LimbKind, Grid>;
+
+function ringPalette(look: FaceLook): Record<string, string> {
+  return {
+    ...lookPalette(look),
+    K: "#141418",
+    k: "#e8b923",
+    C: "#141418",
+    c: "#000000",
+    Q: "#c01f3a",
+    // Red lipstick.
+    m: "#c0263a",
+  };
+}
+
+export function composeRingBody(look: FaceLook): (string | null)[][] {
+  const head = [...faceLayers({ ...look, hair: "bald", facialHair: "none" }), autoShadeSkin(LONG_HAIR)].map((g) => g.slice(0, HEAD_ROWS));
+  return paint([...head, autoShadeSkin(RING_TORSO)], ringPalette(look), BODY_W, BODY_H);
+}
+
+export function composeRingLimb(kind: LimbKind, look: FaceLook): (string | null)[][] {
+  const g = autoShadeSkin(RING_LIMBS[kind]);
+  return paint([g], ringPalette(look), g[0].length, g.length);
+}

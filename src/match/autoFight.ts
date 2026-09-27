@@ -2,6 +2,7 @@
 
 import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
 import type { FighterId, GameState } from "../engine";
+import { endTime } from "../engine/stats";
 import type { Bot } from "../ai";
 
 export interface AutoFighter {
@@ -30,10 +31,10 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
 
 export type AutoMethod = "KO" | "submission" | "decision";
 
-/** Who won a bot-vs-bot fight, and how. */
-export function autoFight(fighters: [AutoFighter, AutoFighter], seed: number, rounds: number): { winner: FighterId | "draw"; method: AutoMethod } {
+/** Who won a bot-vs-bot fight, how, and when (the round, and the seconds gone on its clock). */
+export function autoFight(fighters: [AutoFighter, AutoFighter], seed: number, rounds: number): { winner: FighterId | "draw"; method: AutoMethod; round: number; seconds: number } {
   const state = playBots(fighters, seed, rounds);
   const over = state.log.find((e) => e.type === "gameOver");
   const method: AutoMethod = over?.type === "gameOver" && (over.reason === "KO" || over.reason === "submission") ? over.reason : "decision";
-  return { winner: state.winner!, method };
+  return { winner: state.winner!, method, ...endTime(state) };
 }

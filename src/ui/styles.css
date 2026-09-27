@@ -472,6 +472,18 @@ select.name-input:disabled { cursor: default; opacity: 0.6; }
 button.link { background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 button.link:hover { text-decoration-style: solid; }
 .notice-modal { width: min(420px, 100%); border-color: var(--p0); }
+/* Tale of the tape: the two fighters side by side, and a line per number with the edge picked out. */
+.tape-modal { width: min(460px, 100%); border-color: gold; }
+.tape-sub { text-align: center; margin: 0; }
+.tape-fighters { display: flex; align-items: flex-end; justify-content: space-around; gap: 8px; margin: 8px 0; }
+.tape-fighter { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; flex: 1; text-align: center; }
+.tape-fighter strong { font-size: 14px; overflow-wrap: anywhere; }
+.tape-vs { font-weight: bold; color: gold; align-self: center; }
+.tape-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tape-table td, .tape-table th { padding: 5px 4px; border-bottom: 1px solid var(--border); text-align: center; width: 36%; }
+.tape-table th { width: 28%; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.tape-table td.edge { color: #22c55e; font-weight: bold; }
+.tape-actions { justify-content: center; margin-top: 12px; gap: 10px; }
 .notice-modal .modal-body { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 12px; text-align: center; }
 
 /* Career: a game-style shell — status bar, tab bar, one screen at a time. */
@@ -630,7 +642,29 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 /* The mic, after a finish: the card's results wait until it's been used. */
 .result .mic { width: min(420px, 86vw); max-height: 55vh; overflow-y: auto; font-size: 13px; font-weight: normal; padding: 12px; }
 .result .mic strong { font-size: 14px; }
-.result-card { max-height: 45vh; max-width: min(520px, 86vw); overflow-y: auto; font-size: 13px; font-weight: normal; text-align: left; }
+.result-card { max-height: 45vh; width: min(520px, 86vw); max-width: min(520px, 86vw); overflow-y: auto; font-size: 13px; font-weight: normal; text-align: left; }
+/* Fight card results, one bout per row like a results page: winner ticked, how and when it ended in green. */
+.fight-card-results { display: flex; flex-direction: column; align-self: stretch; text-align: left; font-weight: normal; }
+.card-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 2px; overflow-x: auto; }
+.card-tab { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.card-tab.active { color: var(--text); border-bottom-color: var(--text); font-weight: bold; }
+/* Your league's tab: a blue dot. */
+.card-tab.mine::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--p0); vertical-align: middle; }
+.bout-row { padding: 10px 4px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.bout-row.me { background: rgba(59, 130, 246, 0.07); }
+.bout-meta { display: flex; justify-content: space-between; font-size: 12px; }
+.bout-sides { display: flex; justify-content: space-between; gap: 8px; }
+.bout-corner { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.bout-corner.blue { flex-direction: row-reverse; text-align: right; }
+.bout-face { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: visible; border: 2px solid #111; background: #0c0d10; display: flex; align-items: center; justify-content: center; }
+.bout-face img { border-radius: 50%; }
+.bout-corner.won .bout-face { border-color: #22c55e; }
+.bout-tick { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: #22c55e; color: #0c0d10; font-size: 12px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+.bout-name { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.bout-name strong { font-weight: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bout-corner.won .bout-name strong { color: var(--text); font-weight: bold; }
+.bout-name .muted { font-size: 12px; }
+.bout-result { font-size: 13px; color: #22c55e; }
 .fight-card .card-section td { padding-top: 10px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted) !important; }
 
 /* Grapples in the replay. Each starts from standing (undoing the lean the turn left them in) and ends in place. */
@@ -700,3 +734,9 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 @keyframes spinner-turn { to { transform: rotate(360deg); } }
 @keyframes spinner-chase { to { stroke-dashoffset: -60; } }
 @media (prefers-reduced-motion: reduce) { .spinner, .spinner polygon { animation-duration: 3s; } }
+
+/* The ring card girl's card: white, the round number big. */
+.round-card rect { fill: #fafafa; stroke: #141418; stroke-width: 1.5; }
+.round-card text { text-anchor: middle; font-family: inherit; font-weight: bold; fill: #141418; }
+.round-card-label { font-size: 7px; letter-spacing: 0.08em; }
+.round-card-num { font-size: 13px; fill: #c01f3a !important; }

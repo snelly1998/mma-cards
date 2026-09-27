@@ -429,6 +429,9 @@ export interface FightResult {
   /** Your stats and the opponent's for this fight (none for a fight abandoned from an old save). */
   mine?: FighterStats;
   theirs?: FighterStats;
+  /** When it ended: the round, and the seconds gone on its clock. */
+  round?: number;
+  seconds?: number;
 }
 
 /**

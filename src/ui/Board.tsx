@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, SVGProps } from "react";
-import { ANNOUNCER_LIMBS, ANNOUNCER_WATCH_ARM, REF_LIMBS } from "../sprites/body";
+import { ANNOUNCER_LIMBS, ANNOUNCER_WATCH_ARM, REF_LIMBS, RING_LIMBS } from "../sprites/body";
 import { Figure, FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
-import { announcerSprites, coachSprites, refereeSprites } from "./PixelFace";
+import { announcerSprites, coachSprites, refereeSprites, ringGirlSprites } from "./PixelFace";
 import { capeUrl, flagUrl } from "./Flag";
 import { CORNER_COLORS } from "./FighterFigure";
 import {
   ANNOUNCER_CALL, ANNOUNCER_EXIT_MS, ANNOUNCER_LEAVE_AT_MS, ANNOUNCER_LOOK, ANNOUNCER_REST, ANNOUNCER_TALK, ARMS_UP, AT_EASE, FLAG_HOLD, REF_KNEEL, REF_KNEEL_DROP, WAVE_MS, WAVE_OFF, BLUE_WALK_AT_MS, DECISION_GAP, CLIMB_MS, COACH_TALK, CORNER_DOOR_OPEN_AT_MS, CUTMAN_SHIRT, CUTMAN_WORK, DOOR_OPEN_AT_MS, DOOR_REACH,
   DOOR_SWING_MS, RED_WALK_AT_MS, ROUND_START_MS, SEATED, TEAM_GAP_MS, TEAM_IN_AT_MS, TEAM_LOOKS, TEAM_OUT_GAP_MS, TEAM_SIZE,
-  TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS,
+  TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
 import type { Scene } from "./fightNight";
 import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
@@ -364,14 +364,18 @@ const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(pr
  * has put them. They face the way they're walking, then turn to `facing` on arrival. `through` splits the walk at a
  * waypoint and shows only the part before or after it, so a walker can be drawn in front of the fence while outside
  * the cage and behind it once in. They're hidden until they set off, unless `waitShown` (standing at the start in
- * view). `onPhase` hears when they set off and when they get there.
+ * view). `onPhase` hears when they set off and when they get there. `spans` (waypoint index pairs) is `through` for a
+ * route that goes in and back out: shown only along those stretches. `overlay` rides along without turning (a sign
+ * they're holding, which mustn't read backwards).
  */
-function Walk({ path, delayMs, durMs = WALK_MS, facing, through, waitShown, runKey, onPhase, children }: {
+function Walk({ path, delayMs, durMs = WALK_MS, facing, through, spans, overlay, waitShown, runKey, onPhase, children }: {
   path: Pt[];
   delayMs: number;
   durMs?: number;
   facing: 1 | -1;
   through?: { at: number; show: "before" | "after" };
+  spans?: [number, number][];
+  overlay?: ReactNode;
   waitShown?: boolean;
   runKey: number;
   onPhase?: (phase: "walking" | "done") => void;
@@ -402,9 +406,19 @@ function Walk({ path, delayMs, durMs = WALK_MS, facing, through, waitShown, runK
     turns.push({ transform: "scaleX(1)", offset: 1 });
     anims.push(turn.current!.animate(turns, timing));
     // Out of sight until they set off (the base style hides them), then shown for their part of the walk.
-    const [a, b] = through ? (through.show === "before" ? [1, 0] : [0, 1]) : [1, 1];
-    const o = through ? offs[through.at] : 0;
-    anims.push(move.current!.animate([{ opacity: a }, { opacity: a, offset: o }, { opacity: b, offset: o }, { opacity: b }], { ...timing, fill: "forwards" }));
+    if (spans) {
+      const frames: Keyframe[] = [{ opacity: 0, offset: 0 }];
+      for (const [from, to] of spans) {
+        frames.push({ opacity: 0, offset: offs[from] }, { opacity: 1, offset: offs[from] }, { opacity: 1, offset: offs[to] });
+        if (to < path.length - 1) frames.push({ opacity: 0, offset: offs[to] });
+      }
+      frames.push({ opacity: frames[frames.length - 1].opacity, offset: 1 });
+      anims.push(move.current!.animate(frames, { ...timing, fill: "forwards" }));
+    } else {
+      const [a, b] = through ? (through.show === "before" ? [1, 0] : [0, 1]) : [1, 1];
+      const o = through ? offs[through.at] : 0;
+      anims.push(move.current!.animate([{ opacity: a }, { opacity: a, offset: o }, { opacity: b, offset: o }, { opacity: b }], { ...timing, fill: "forwards" }));
+    }
     const to = (p: "walking" | "done") => () => {
       setPhase(p);
       onPhase?.(p);
@@ -416,10 +430,12 @@ function Walk({ path, delayMs, durMs = WALK_MS, facing, through, waitShown, runK
     };
   }, [runKey]);
   // Once there, the base style matches where the animations left them.
-  const shown = phase === "done" ? through?.show !== "before" : phase === "waiting" && !!waitShown;
+  const endsShown = spans ? spans.some(([, to]) => to === path.length - 1) : through?.show !== "before";
+  const shown = phase === "done" ? endsShown : phase === "waiting" && !!waitShown;
   return (
     <g ref={move} className={`stage ${phase === "walking" ? "walking" : ""}`} style={{ opacity: shown ? 1 : 0 }}>
       <g ref={turn} className="turn">{children}</g>
+      {overlay}
     </g>
   );
 }
@@ -895,6 +911,57 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         })
       : [];
 
+  // Between rounds, once the fighters are sat: the ring card girl in through the door, across the front of the cage
+  // with the next round held up, and back out. Drawn inside the cage (behind the fence) between the doorways, and in
+  // front of it outside.
+  const ringScene = scene?.kind === "corner" && motion ? scene : null;
+  // She waits just outside the door (not up the tunnel), so the walk is nearly all in the cage.
+  const ringside: Pt[] = [{ x: cageR * 1.3 * Math.cos(TUNNEL.angle), y: cageR * 1.3 * Math.sin(TUNNEL.angle) }];
+  const ringPath: Pt[] = [
+    ...ringside,
+    door.outside,
+    door.doorway,
+    door.inside,
+    // Through the middle, clear of both corners (blue at the back, red at the front).
+    { x: cageR * 0.3, y: -SIZE * 0.4 },
+    { x: -cageR * 0.15, y: SIZE * 0.6 },
+    door.inside,
+    door.doorway,
+    door.outside,
+    // Off up the tunnel, out of sight.
+    ...tunnel,
+  ];
+  const ringIn = ringside.length + 1;
+  const ringOut = ringPath.length - tunnel.length - 2;
+  const ringWalker = (side: "inside" | "outside") => {
+    const end = ringPath[ringPath.length - 1];
+    const card = (
+      <g className="round-card" style={{ transform: `translate(0px, ${-(FIGURE_HEIGHT + 7)}px)` }}>
+        <rect x={-19} y={-12} width={38} height={24} rx={2} />
+        <text className="round-card-label" x={0} y={-3}>ROUND</text>
+        <text className="round-card-num" x={0} y={10}>{ringScene!.round}</text>
+      </g>
+    );
+    return (
+      <g key={`ring-${side}`} pointerEvents="none" style={{ transform: `translate(${end.x}px, ${end.y * TILT}px)` }}>
+        <Walk
+          key={`ring-${ringScene!.key}-${side}`}
+          path={ringPath}
+          delayMs={RING_IN_AT_MS}
+          durMs={RING_WALK_MS}
+          facing={1}
+          spans={side === "inside" ? [[ringIn, ringOut]] : [[0, ringIn], [ringOut, ringPath.length - 1]]}
+          overlay={card}
+          runKey={ringScene!.key}
+        >
+          <Figure sprites={ringGirlSprites(RING_GIRL_LOOK)} limbs={RING_LIMBS} rest={RING_CARD_POSE} facing={1} lean={0} swings={[]} animKey={0} />
+        </Walk>
+      </g>
+    );
+  };
+  // Drawn between the corners in depth: in front of blue's (at the back), behind red's (at the front).
+  const ringNodes = ringScene ? [{ y: SIZE * 0.3, node: ringWalker("inside") }] : [];
+
   // The ring announcer: at the back of the cage for the walkouts, mic up, calling each fighter as they come out; and
   // back again for a decision, reading the judges' cards.
   const announcer = scene?.kind === "walkout" && announcing ? announcing : null;
@@ -1131,6 +1198,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         { y: refAtDoor ? door.referee.y : decision ? DECISION_Y - 6 : kneel ? kneel.depth : hexToPixel(refHex, SIZE).y, node: refNode },
         ...teamNodes,
         ...stoolNodes,
+        ...ringNodes,
       ]
         .sort((a, b) => a.y - b.y)
         .map((a) => a.node)}
@@ -1152,6 +1220,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       </g>
       {walkout && state.fighters.map(outsideNode)}
       {teamScene && motion && team.map((t) => teamWalker(t, "outside"))}
+      {ringScene && ringWalker("outside")}
       {exitWalker("outside")}
       <CageDoor door={door} moves={doorMoves ?? {}} runKey={doorRunKey} />
       {/* Replay labels float over the fighters' heads */}
