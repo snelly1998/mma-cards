@@ -1,5 +1,5 @@
 // The fight scene: the amateur league, the regional promotion, and the three national leagues above it (Snellator, TWO FC
-// and the UHC), the fighters in each, their rankings, and the fight cards they all fight on. One card a month; everyone gets older, and retires at 45.
+// and the UHC), the fighters in each, their rankings, and the fight cards they all fight on. A card every two months, so a fight every four for you (three a year); everyone gets older, and retires at 45.
 // Pure and seeded: the same circuit and the same results always play out the same way.
 
 import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
@@ -127,6 +127,8 @@ export const REGIONALS_WINS = 5;
 export const RETIRE_AGE = 45;
 /** How old you are when you start, unless you say otherwise. */
 export const PLAYER_AGE = 21;
+/** Months between cards. You fight on every other card, so three fights a year. */
+export const CARD_GAP = 2;
 /** When a new circuit's first card is held if nobody says: January 2027 (months counted from year 0). */
 export const DEFAULT_START = 2027 * 12;
 
@@ -216,8 +218,10 @@ export interface Circuit {
   divisions: Record<Level, Division>;
   /** The level you fight at. */
   level: Level;
-  /** The month of card 0 (months counted from year 0): card n is held n months later. */
+  /** The month of card 0 (months counted from year 0). */
   start: number;
+  /** Cards up to this one were held a month apart (saves from before the slower calendar), and `CARD_GAP` apart after it. */
+  slowFrom?: number;
   /** The month you were born. */
   born: number;
   /** Who you can sign to fight on the next card (at your level). */
@@ -355,7 +359,7 @@ function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitF
 
 /**
  * A fresh circuit: 15 amateurs, and 20 in the regional promotion and in each national league. You start unranked in the
- * amateurs, `age` years old, with the first card held the month after `start`.
+ * amateurs, `age` years old, with the first card held `CARD_GAP` months after `start`.
  */
 export function newCircuit(seed: number, opts: { start?: number; age?: number } = {}): Circuit {
   const r = rng(seed);
@@ -370,6 +374,7 @@ export function newCircuit(seed: number, opts: { start?: number; age?: number } 
     divisions,
     level: "amateur",
     start,
+    slowFrom: 0,
     born: start - (opts.age ?? PLAYER_AGE) * 12,
     offers: [],
     card: null,
@@ -476,7 +481,8 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 /** The month a card's held in (months counted from year 0). */
 export function monthOf(c: Circuit, card: number): number {
-  return c.start + card;
+  const from = c.slowFrom ?? card;
+  return c.start + card + (CARD_GAP - 1) * Math.max(0, card - from);
 }
 
 /** "March 2027". */
@@ -946,7 +952,8 @@ export interface OldCircuit {
  * years old. If your record already earns a call-up, it's waiting for you.
  */
 export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = PLAYER_AGE): Circuit {
-  if ("divisions" in saved) return withLeagues(saved, now);
+  // Saves from before the slower calendar keep the dates of the cards already held; the ones after are spaced out.
+  if ("divisions" in saved) return withLeagues({ ...saved, slowFrom: saved.slowFrom ?? saved.held }, now);
   const old = saved;
   const r = rng(old.rng);
   const fighters = old.fighters.map((f) => ({ ...f, level: "amateur" as const, born: now - r.int(...DIVISIONS.amateur.age) * 12 - r.int(0, 11) }));
@@ -965,6 +972,7 @@ export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = P
     } as Record<Level, Division>,
     level: "amateur",
     start: now - old.held,
+    slowFrom: old.held,
     born: now - age * 12,
     offers: old.offers,
     card: upgrade(old.card),
