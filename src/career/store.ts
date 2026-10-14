@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  callOut, fighter, levelRank, migrateCircuit, movedUpAfter, newCircuit, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
+  callOut, fighter, levelRank, migrateCircuit, monthOf, movedUpAfter, newCircuit, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -51,7 +51,7 @@ export interface Career {
   training: Training;
   /** Your XP, the moves you know and how far they're trained, and your loadout. */
   moves: Moves;
-  /** Achievements reached, by id, with when (ms since the epoch). */
+  /** Achievements reached, by id, with the in-game month they were reached in (months counted from year 0). */
   achievements: Record<string, number>;
   /** How much the fans care about you (it doesn't do anything yet). */
   popularity: Popularity;
@@ -102,6 +102,8 @@ export interface FightRecord {
   method: Method;
   title: boolean;
   at: number;
+  /** The card it was on, for its in-game date (unset on fights the circuit has no record of). */
+  card?: number;
   /** The league it was in (unset on fights from before the regional promotion: amateur). */
   level?: Level;
 }
@@ -169,6 +171,8 @@ export async function loadCareer(): Promise<Career | null> {
       career.popularity = p;
     }
     career.circuit = refreshBids(career.circuit, career.popularity.score);
+    career.history = withCards(career.history, career.circuit);
+    career.achievements = inGameAchievements(career);
     career.sponsorships = c.sponsorships ?? newSponsorships();
     career.mic = c.mic ?? null;
     // Saves from before achievements get the ones they've already earned (and their XP).
@@ -185,6 +189,24 @@ export async function loadCareer(): Promise<Career | null> {
   } catch {
     return null;
   }
+}
+
+/** Fights saved without their card get it from the circuit's log of your bouts (both newest-last there, newest-first here). */
+export function withCards(history: FightRecord[], c: Circuit): FightRecord[] {
+  const mine = c.log.filter((b) => b.red === PLAYER || b.blue === PLAYER);
+  return history.map((h, i) => (h.card !== undefined ? h : { ...h, card: mine[mine.length - 1 - i]?.card }));
+}
+
+/**
+ * Achievements saved with a real-world time (ms since the epoch) get the in-game month of the fight they came with: the
+ * last one on your record by then, or the last card held if there's none.
+ */
+export function inGameAchievements(c: Career): Record<string, number> {
+  const monthAt = (t: number) => {
+    const h = c.history.find((h) => h.at <= t && h.card !== undefined);
+    return monthOf(c.circuit, h ? h.card! : c.circuit.held);
+  };
+  return Object.fromEntries(Object.entries(c.achievements).map(([id, t]) => [id, t > 1e9 ? monthAt(t) : t]));
 }
 
 export async function saveCareer(c: Career): Promise<void> {
@@ -452,7 +474,7 @@ function recordResult(before: Career, r: FightResult): Career {
   const defended = level !== "amateur" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
   const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase });
   const dropped = paid.payday.droppedFrom;
-  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), level }, ...c.history];
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), card: c.circuit.card?.number, level }, ...c.history];
   const streak = winStreak({ ...c, history });
   const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
   const circuit = completeCard(c.circuit, r, popularity.score);
