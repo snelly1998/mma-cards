@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, DIVISIONS, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
-  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, titleEligible, vacantPair,
+  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair,
 } from "../career/circuit";
 import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
@@ -192,7 +192,7 @@ export function MicCard({ career, onMic }: { career: Career; onMic: (choice: Mic
         <div className="mic-options">
           {targets.map((id) => {
             const f = fighter(circuit, id)!;
-            const r = recordOf(circuit, id);
+            const r = shownRecordOf(circuit, id);
             return (
               <button key={id} className="menu-card" onClick={() => onMic({ kind: "callout", id })}>
                 <strong>{id === champion(circuit) ? "🏆 " : `${rankLabel(rankOf(circuit, id))} · `}{f.name}</strong>
@@ -262,7 +262,7 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
   const them = fighter(circuit, opponentId)!;
   const build = playerBuild(career);
   const side = (id: string) => {
-    const r = recordOf(circuit, id);
+    const r = shownRecordOf(circuit, id);
     const look = id === PLAYER ? career.look : them.look;
     const wins = boutsOf(circuit, id).filter((b) => b.winner === id);
     return {
@@ -365,7 +365,7 @@ function resultLine(r: NonNullable<Bout["result"]>): string {
 /** One side of a bout: their face (ringed and ticked if they won), name and record. */
 function BoutCorner({ career, id, level, won, side }: { career: Career; id: string; level: Level; won: boolean; side: "red" | "blue" }) {
   const look = id === PLAYER ? career.look : fighter(career.circuit, id)?.look;
-  const r = recordOf(career.circuit, id, level);
+  const r = shownRecordOf(career.circuit, id, level);
   return (
     <div className={`bout-corner ${side} ${won ? "won" : ""}`}>
       <span className="bout-face">
@@ -435,10 +435,12 @@ function FighterDetail({ career, id, onOpen, onBack }: {
   const look = f?.look ?? career.look;
   const rank = rankOf(circuit, id);
   const holdsBelt = champion(circuit, levelAt(circuit, id)) === id;
-  const r = recordOf(circuit, id);
+  const r = shownRecordOf(circuit, id);
   const bouts = boutsOf(circuit, id);
   // Records carry fights from before the circuit kept its books (the amateurs' starting records): count those apart.
-  const tally = (won: (w: string) => boolean) => bouts.filter((b) => won(b.winner)).length;
+  // The record shown is amateur or pro, so only count the bouts on the same side of that line.
+  const pro = levelAt(circuit, id) !== "amateur";
+  const tally = (won: (w: string) => boolean) => bouts.filter((b) => (b.level !== "amateur") === pro && won(b.winner)).length;
   const prior = { wins: r.wins - tally((w) => w === id), losses: r.losses - tally((w) => w !== id && w !== "draw"), draws: r.draws - tally((w) => w === "draw") };
   const hasPrior = prior.wins + prior.losses + prior.draws > 0;
   return (
@@ -775,7 +777,7 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
       <div className="menu offers">
         {circuit.offers.map((id) => {
           const f = fighter(circuit, id)!;
-          const r = recordOf(circuit, id);
+          const r = shownRecordOf(circuit, id);
           const forVacant = !!pair && pair.includes(id) && pair.includes(PLAYER);
           const title = id === champion(circuit) || champ || forVacant;
           const { rematch: owed } = divisionOf(circuit);
@@ -824,7 +826,7 @@ function RankingsScreen({ career, level, onLevel, onOpen }: { career: Career; le
         <tbody>
           {d.rankings.map((id, i) => {
             const f = fighter(circuit, id);
-            const r = recordOf(circuit, id, level);
+            const r = shownRecordOf(circuit, id, level);
             const moved = movement(circuit, id);
             return (
               <tr key={id} className={`clickable ${id === PLAYER ? "me" : ""}`} onClick={() => onOpen(id)}>
@@ -1046,7 +1048,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
   const unfinished = career.inFight?.state ? career.inFight : null;
   const signed = career.inFight?.signed ? career.inFight : null;
   const bout = signed && circuit.card?.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
-  const me = recordOf(circuit, PLAYER);
+  const me = shownRecordOf(circuit, PLAYER);
   const [tab, setTab] = useState<Tab>("home");
   // The profiles opened from Rankings, in order: the last is on screen, Back pops it.
   const [profiles, setProfiles] = useState<string[]>([]);

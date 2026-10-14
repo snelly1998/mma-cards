@@ -405,6 +405,19 @@ export function recordOf(c: Circuit, id: string, level: Level = levelOf(c, id)):
   return c.divisions[level].records[id] ?? FRESH;
 }
 
+/**
+ * Someone's record as it's shown: amateur fights at the amateur level; at a pro level, every pro league they've fought in
+ * added up, so signing with a new league doesn't wipe it. The streak is the one at that level (it's what title shots go on).
+ */
+export function shownRecordOf(c: Circuit, id: string, level: Level = levelOf(c, id)): FighterRecord {
+  const here = recordOf(c, id, level);
+  if (level === "amateur") return here;
+  return LEVELS.filter((l) => l !== "amateur" && l !== level).reduce((a, l) => {
+    const r = c.divisions[l].records[id];
+    return r ? { ...a, wins: a.wins + r.wins, losses: a.losses + r.losses, draws: a.draws + r.draws } : a;
+  }, here);
+}
+
 /** 0 for the top spot (the champion's, unless the belt's vacant); -1 for anyone who's left their division. */
 export function rankOf(c: Circuit, id: string): number {
   return divisionOf(c, id).rankings.indexOf(id);
