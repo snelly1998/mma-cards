@@ -922,7 +922,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
               <span className="achievement-icon">{got ? "🏅" : "🔒"}</span>
               <div className="gym-text">
                 <strong>{a.name}</strong>
-                <span className="muted">{a.description}{got ? ` · ${new Date(got).toLocaleDateString()}` : ""}</span>
+                <span className="muted">{a.description}{got ? ` · ${monthLabel(got)}` : ""}</span>
               </div>
               <span className="achievement-xp">+{a.xp} XP</span>
             </div>
@@ -940,7 +940,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
                 <td className={`result-${h.outcome}`}>{RESULT[h.outcome]}</td>
                 <td>{h.title && "🏆 "}{h.opponent}{h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}</td>
                 <td>{METHOD[h.method]}</td>
-                <td className="muted">{new Date(h.at).toLocaleDateString()}</td>
+                <td className="muted">{h.card !== undefined ? monthLabel(monthOf(career.circuit, h.card)) : ""}</td>
               </tr>
             ))}
           </tbody>

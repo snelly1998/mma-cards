@@ -2,7 +2,7 @@
 // stands (your record, belts, rankings, gym, moves), so an old save gets the ones it's already earned; a few need the
 // stats of the fight that just happened.
 
-import { PLAYER, champion, levelRank, rankOf } from "./circuit";
+import { PLAYER, champion, levelRank, monthOf, rankOf } from "./circuit";
 import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { GYMS } from "./gyms";
@@ -74,7 +74,8 @@ export function awardAchievements(c: Career, fight?: FightResult): Career {
   const earned = ACHIEVEMENTS.filter((a) => !(a.id in c.achievements) && a.done(c, fight));
   if (!earned.length) return c;
   const xp = earned.reduce((n, a) => n + a.xp, 0);
-  const at = Date.now();
+  // The in-game month: the last card held (the one you just fought on, after a fight).
+  const at = monthOf(c.circuit, c.circuit.held);
   const notice: Notice = {
     from: earned.length > 1 ? "🏅 Achievements" : "🏅 Achievement",
     text: `${earned.map((a) => `${a.name}: ${a.description.replace(/\.$/, "")} (+${a.xp} XP)`).join(". ")}.`,
