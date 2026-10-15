@@ -88,8 +88,19 @@ export const UHC_POPULARITY = 500;
 /** TWO FC wants a champion, or a Snellator contender (top 5) on a win streak; the UHC a champion or a TWO FC contender. */
 export const OFFER_TOP = 5;
 export const OFFER_STREAK = 3;
-/** A CPU champion who defends the belt this many times moves up a level. */
-export const CHAMPION_MOVES_UP = 2;
+/** A CPU champion who's defended the belt this many times moves up a level in the January window (see `offseason`). */
+export const CHAMPION_MOVES_UP = 1;
+/** The most fighters a league sends up each January; it sends as many of its own down to the league below in return. */
+export const MOVES_PER_YEAR = 2;
+/** Who gets sent down first: anyone this far from the bottom who's lost this many in a row. */
+export const SLIDE_PLACES = 3;
+export const SLIDE = 3;
+
+/**
+ * How CPU fighters change: they get better after every fight until `until` (by more for a win), up to their potential;
+ * they hold steady after that, and from `declineAge` they lose some health every January. Never below `floor`.
+ */
+export const GROWTH = { until: 30, win: 3, other: 1, declineAge: 35, decline: [1, 2] as [number, number], floor: 10 };
 
 /**
  * How often a fighter gives away their next move, from the least talented at the level (the lowest health there) to the
@@ -103,10 +114,15 @@ export const TELL_CHANCE: Record<Level, { worst: number; best: number }> = {
   uhc: { worst: 0.15, best: 0.05 },
 };
 
-export function tellChance(f: CircuitFighter): number {
-  const spec = DIVISIONS[f.level];
+/** The lowest and highest health a level's fighters start with. */
+export function healthRange(level: Level): [number, number] {
+  const spec = DIVISIONS[level];
   const all = Array.from({ length: spec.size }, (_, i) => spec.health(i));
-  const [lo, hi] = [Math.min(...all), Math.max(...all)];
+  return [Math.min(...all), Math.max(...all)];
+}
+
+export function tellChance(f: CircuitFighter): number {
+  const [lo, hi] = healthRange(f.level);
   const talent = hi > lo ? Math.min(1, Math.max(0, (f.health - lo) / (hi - lo))) : 0.5;
   const { worst, best } = TELL_CHANCE[f.level];
   return worst + (best - worst) * talent;
@@ -138,6 +154,8 @@ export interface CircuitFighter {
   look: FaceLook;
   style: Style;
   health: number;
+  /** The most health they'll ever have (see `GROWTH`). Unset on fighters from before they grew: they stay as they are. */
+  potential?: number;
   /** The level they fight at. */
   level: Level;
   /** The month they were born (months counted from year 0, like the calendar). */
@@ -145,6 +163,8 @@ export interface CircuitFighter {
   /** The card they retired after, if they have, and the newcomer who took their place. */
   retired?: number;
   replacedBy?: string;
+  /** They retired early, sent down from the regional promotion with nowhere lower to go. */
+  released?: boolean;
 }
 
 export interface FighterRecord {
@@ -317,7 +337,17 @@ function startingRecord(spec: DivisionSpec, place: number, r: Rng): FighterRecor
 
 const FRESH: FighterRecord = { wins: 0, losses: 0, draws: 0, streak: 0, lastCard: 0 };
 
-/** A fighter of a style, with a build that fits it, `age` (and some months) as of `month`. */
+/**
+ * How far a fighter of `age` can still grow: most by about a level's worth (10 health), a quarter by two, and a rare
+ * few by more. Nobody grows past `GROWTH.until`, so the older they are, the less of it they'll get to.
+ */
+function rollPotential(r: Rng, health: number, age: number): number {
+  if (age >= GROWTH.until) return health;
+  const room = r.int(0, 15) + (r.next() < 0.25 ? r.int(5, 20) : 0) + (r.next() < 0.05 ? r.int(10, 25) : 0);
+  return health + room;
+}
+
+/** A fighter of a style, with a build that fits it, `age` (and some months) as of `month`, and a potential to match. */
 function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health: number; level: Level; month: number; age: number }): CircuitFighter {
   const { height, weight } = STYLES[o.style];
   return {
@@ -326,6 +356,7 @@ function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health
     look: { ...randomLook(r.seed()).look, height: r.int(...height), weight: r.int(...weight) },
     style: o.style,
     health: o.health,
+    potential: rollPotential(r, o.health, o.age),
     level: o.level,
     born: o.month - o.age * 12 - r.int(0, 11),
   };
@@ -678,6 +709,7 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
+    for (const id of [b.red, b.blue]) next = grow(next, id, result.winner === id, card.number);
     return { ...b, result };
   });
   const played = { ...card, bouts };
@@ -685,6 +717,21 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
 }
 
 // ---------- Getting older ----------
+
+/** A CPU fighter after a fight on card `card`: better, if they're young enough and have room to grow (see `GROWTH`). */
+function grow(c: Circuit, id: string, won: boolean, card: number): Circuit {
+  if (id === PLAYER) return c;
+  const f = fighter(c, id)!;
+  const cap = f.potential ?? f.health;
+  if (f.health >= cap || ageOf(c, id, card) >= GROWTH.until) return c;
+  const health = Math.min(cap, f.health + (won ? GROWTH.win : GROWTH.other));
+  return { ...c, fighters: c.fighters.map((x) => (x.id === id ? { ...x, health } : x)) };
+}
+
+/** Whether a card is the first of its year: that's when the January window opens (see `offseason`). */
+export function opensYear(c: Circuit, card: number): boolean {
+  return card > 0 && Math.floor(monthOf(c, card) / 12) > Math.floor(monthOf(c, card - 1) / 12);
+}
 
 /** An id nobody on the circuit has had: the level's prefix and the next number after the highest in use. */
 function freshId(c: Circuit, level: Level): string {
@@ -711,20 +758,11 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
   const r = rng(c.rng);
   let next = c;
   for (const level of LEVELS) {
-    const spec = DIVISIONS[level];
     for (const id of c.divisions[level].rankings) {
       if (id === PLAYER || keep.has(id) || ageOf(c, id) < RETIRE_AGE) continue;
       const old = fighter(next, id)!;
       const d = next.divisions[level];
-      const newcomer = makeFighter(r, {
-        id: freshId(next, level),
-        name: freshName(next, r),
-        style: old.style,
-        health: old.health,
-        level,
-        month: monthOf(c, c.held),
-        age: r.int(...spec.debut),
-      });
+      const newcomer = debut(next, r, level, old.style);
       const wasChamp = champion(next, level) === id;
       next = {
         ...next,
@@ -743,51 +781,130 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
       };
     }
   }
-  next = moveUps({ ...next, rng: r.state }, keep);
+  next = { ...next, rng: r.state };
+  if (opensYear(next, next.held)) next = offseason(next, keep);
   return !next.over && ageOf(next) >= RETIRE_AGE ? { ...next, over: "retired" } : next;
 }
 
+/** A newcomer to a level, of `style`: as young as they come there, with the lowest health it has, and room to grow. */
+function debut(c: Circuit, r: Rng, level: Level, style: Style): CircuitFighter {
+  return makeFighter(r, { id: freshId(c, level), name: freshName(c, r), style, health: healthRange(level)[0], level, month: monthOf(c, c.held), age: r.int(...DIVISIONS[level].debut) });
+}
+
+/** Losses in a row at a level, up to now. */
+function skid(c: Circuit, id: string, level: Level): number {
+  let n = 0;
+  for (const b of boutsOf(c, id)) {
+    if (b.level !== level) continue;
+    if (b.winner === id || b.winner === "draw") break;
+    n++;
+  }
+  return n;
+}
+
 /**
- * A CPU champion who's defended the belt `CHAMPION_MOVES_UP` times moves up a level, in at the bottom of its rankings,
- * leaving the belt vacant. A newcomer with the same health and style takes their place, as for a retirement.
+ * Who a level would send up, best first: its champion once they've defended the belt `CHAMPION_MOVES_UP` times, then
+ * contenders (top 5) on a `TITLE_STREAK` win streak. The amateurs send up on your call-up rules instead: unbeaten in 3,
+ * 5 wins and above .500, or the belt.
  */
-function moveUps(c: Circuit, keep: Set<string>): Circuit {
+function movingUp(c: Circuit, level: Level, keep: Set<string>): string[] {
+  const d = c.divisions[level];
+  const champ = champion(c, level);
+  return d.rankings.filter((id, rank) => {
+    if (id === PLAYER || keep.has(id)) return false;
+    const rec = d.records[id];
+    if (level === "amateur") {
+      return id === champ || (rec.wins >= REGIONALS_AT && rec.losses + rec.draws === 0) || (rec.wins >= REGIONALS_WINS && rec.wins > rec.losses + rec.draws);
+    }
+    return id === champ ? d.defenses >= CHAMPION_MOVES_UP : rank < CONTENDERS && rec.streak >= TITLE_STREAK;
+  });
+}
+
+/**
+ * Who a level would send down, first to go first: anyone in the bottom `SLIDE_PLACES` who's lost `SLIDE` in a row, then
+ * the rest of the bottom half from the bottom up. Only those with a few fights there (`SLIDE`): newcomers get a chance.
+ */
+function movingDown(c: Circuit, level: Level, keep: Set<string>, exclude: Set<string>): string[] {
+  const d = c.divisions[level];
+  const champ = champion(c, level);
+  const half = d.rankings.slice(Math.floor(d.rankings.length / 2)).reverse().filter((id) => {
+    const rec = d.records[id];
+    return id !== PLAYER && id !== champ && !keep.has(id) && !exclude.has(id) && rec.wins + rec.losses + rec.draws >= SLIDE;
+  });
+  const sliding = half.filter((id) => d.rankings.length - d.rankings.indexOf(id) <= SLIDE_PLACES && skid(c, id, level) >= SLIDE);
+  return [...sliding, ...half.filter((id) => !sliding.includes(id))];
+}
+
+/** A division with someone gone from it: the belt vacant if it was theirs, and any rematch they were in called off. */
+function without(c: Circuit, level: Level, id: string): Division {
+  const d = c.divisions[level];
+  const wasChamp = champion(c, level) === id;
+  return {
+    ...d,
+    rankings: d.rankings.filter((x) => x !== id),
+    vacant: d.vacant || wasChamp,
+    defenses: wasChamp ? 0 : d.defenses,
+    rematch: d.rematch && [d.rematch.champion, d.rematch.challenger].includes(id) ? null : d.rematch,
+  };
+}
+
+/** A CPU fighter onto a level's rankings at `at` (the bottom if unset), with their record there if they've fought there before. */
+function onto(c: Circuit, level: Level, id: string, at?: number): Division {
+  const d = c.divisions[level];
+  const rankings = d.rankings.slice();
+  rankings.splice(at ?? rankings.length, 0, id);
+  const rec = d.records[id];
+  return { ...d, rankings, records: { ...d.records, [id]: rec ? { ...rec, streak: 0 } : { ...FRESH } } };
+}
+
+/**
+ * The January window, after the year's first card. Everyone 35 and over loses some health. Then each league sends up
+ * to `MOVES_PER_YEAR` of its best (see `movingUp`) to the one above, in at the bottom of its rankings, and the league
+ * above sends as many of its worst (see `movingDown`) the other way, in at the middle of the rankings below, so every
+ * league stays the same size. The amateurs fill their gaps with newcomers; anyone sent down from the regional promotion
+ * retires. A champion who leaves leaves the belt vacant. You, and anyone signed on your next card (`keep`), stay put.
+ */
+function offseason(c: Circuit, keep: Set<string>): Circuit {
   const r = rng(c.rng);
-  let next = c;
-  for (const level of LEVELS.slice(0, -1)) {
-    const d = next.divisions[level];
-    const champ = champion(next, level);
-    if (!champ || champ === PLAYER || keep.has(champ) || d.defenses < CHAMPION_MOVES_UP) continue;
-    const up = LEVELS[levelRank(level) + 1];
-    const spec = DIVISIONS[level];
-    const old = fighter(next, champ)!;
-    const newcomer = makeFighter(r, { id: freshId(next, level), name: freshName(next, r), style: old.style, health: old.health, level, month: monthOf(c, c.held), age: r.int(...spec.debut) });
-    const above = next.divisions[up];
-    next = {
-      ...next,
-      fighters: [...next.fighters.map((f) => (f.id === champ ? { ...f, level: up } : f)), newcomer],
-      divisions: {
-        ...next.divisions,
-        [level]: {
-          ...d,
-          rankings: [...d.rankings.filter((x) => x !== champ), newcomer.id],
-          records: { ...d.records, [newcomer.id]: { ...FRESH } },
-          vacant: true,
-          defenses: 0,
-          rematch: null,
-        },
-        [up]: { ...above, rankings: [...above.rankings, champ], records: { ...above.records, [champ]: above.records[champ] ?? { ...FRESH } } },
-      },
-    };
+  const active = new Set(LEVELS.flatMap((l) => c.divisions[l].rankings));
+  let next: Circuit = {
+    ...c,
+    fighters: c.fighters.map((f) => (active.has(f.id) && ageOf(c, f.id) >= GROWTH.declineAge ? { ...f, health: Math.max(GROWTH.floor, f.health - r.int(...GROWTH.decline)) } : f)),
+  };
+  // Everyone's picked from the rankings as they stand, before anyone moves.
+  const ups = LEVELS.slice(0, -1).map((level) => movingUp(next, level, keep).slice(0, MOVES_PER_YEAR));
+  const goingUp = new Set(ups.flat());
+  const swaps = LEVELS.slice(0, -1).map((level, i) => {
+    const above = LEVELS[i + 1];
+    const down = movingDown(next, above, keep, goingUp).slice(0, ups[i].length);
+    return { level, above, up: ups[i].slice(0, down.length), down };
+  });
+  for (const { level, above, up, down } of swaps) {
+    for (const [i, id] of up.entries()) {
+      next = { ...next, divisions: { ...next.divisions, [level]: without(next, level, id) } };
+      next = { ...next, divisions: { ...next.divisions, [above]: onto(next, above, id) }, fighters: next.fighters.map((f) => (f.id === id ? { ...f, level: above } : f)) };
+      const gone = down[i];
+      next = { ...next, divisions: { ...next.divisions, [above]: without(next, above, gone) } };
+      if (level === "amateur") {
+        // Nowhere lower than the regionals to go: they retire, and the amateur coming up takes their place.
+        next = { ...next, fighters: next.fighters.map((f) => (f.id === gone ? { ...f, retired: c.held, replacedBy: id, released: true } : f)) };
+        const newcomer = debut(next, r, level, fighter(next, id)!.style);
+        const d = next.divisions[level];
+        next = { ...next, fighters: [...next.fighters, newcomer], divisions: { ...next.divisions, [level]: { ...d, rankings: [...d.rankings, newcomer.id], records: { ...d.records, [newcomer.id]: { ...FRESH } } } } };
+      } else {
+        const mid = Math.floor(next.divisions[level].rankings.length / 2);
+        next = { ...next, divisions: { ...next.divisions, [level]: onto(next, level, gone, mid) }, fighters: next.fighters.map((f) => (f.id === gone ? { ...f, level } : f)) };
+      }
+    }
   }
   return { ...next, rng: r.state };
 }
 
-/** The CPU champions who moved up a level after a card (they're at their new level now). */
-export function movedUpAfter(before: Circuit, after: Circuit): CircuitFighter[] {
-  return after.fighters.filter((f) => {
+/** The CPU fighters who moved up or down a level after a card (they're at their new level now). */
+export function movedAfter(before: Circuit, after: Circuit): { fighter: CircuitFighter; from: Level }[] {
+  return after.fighters.flatMap((f) => {
     const was = fighter(before, f.id);
-    return was && was.level !== f.level && !f.retired;
+    return was && was.level !== f.level && f.retired === undefined ? [{ fighter: f, from: was.level }] : [];
   });
 }
 
@@ -953,7 +1070,7 @@ export interface OldCircuit {
  */
 export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = PLAYER_AGE): Circuit {
   // Saves from before the slower calendar keep the dates of the cards already held; the ones after are spaced out.
-  if ("divisions" in saved) return withLeagues({ ...saved, slowFrom: saved.slowFrom ?? saved.held }, now);
+  if ("divisions" in saved) return withPotential(withLeagues({ ...saved, slowFrom: saved.slowFrom ?? saved.held }, now));
   const old = saved;
   const r = rng(old.rng);
   const fighters = old.fighters.map((f) => ({ ...f, level: "amateur" as const, born: now - r.int(...DIVISIONS.amateur.age) * 12 - r.int(0, 11) }));
@@ -985,6 +1102,14 @@ export function migrateCircuit(saved: Circuit | OldCircuit, now: number, age = P
     over: null,
   };
   return withLeagues({ ...c, bids: earnsCallUp(c) ? ["regional"] : [] }, now);
+}
+
+/** A circuit saved before fighters grew: everyone still fighting gets a potential, from their health and age now. */
+function withPotential(c: Circuit): Circuit {
+  if (c.fighters.every((f) => f.potential !== undefined || f.retired !== undefined)) return c;
+  const r = rng(c.rng);
+  const fighters = c.fighters.map((f) => (f.potential !== undefined || f.retired !== undefined ? f : { ...f, potential: rollPotential(r, f.health, ageOf(c, f.id)) }));
+  return { ...c, fighters, rng: r.state };
 }
 
 /** A circuit saved before the national leagues: they're added, and a regional call-up it held becomes an offer. */
