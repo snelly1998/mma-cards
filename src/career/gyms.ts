@@ -130,6 +130,18 @@ export function joinGym(t: Training, id: GymId): Training | null {
   return { ...t, gym: id, cash: t.cash - gym.signUp };
 }
 
+/** From this age, every January takes this much off your HP and stamina, never below `AGE_FLOOR` of either. */
+export const DECLINE_AGE = 35;
+export const DECLINE = { hp: 1, stamina: 1 };
+export const AGE_FLOOR = 10;
+
+/** Your training after a year of getting older: `DECLINE` off your HP and stamina (what's lost comes off what you trained). */
+export function age(t: Training): Training {
+  const hp = Math.max(AGE_FLOOR - DEFAULT_CONFIG.maxHealth, t.trained.hp - DECLINE.hp);
+  const stamina = Math.max(AGE_FLOOR - DEFAULT_CONFIG.maxStamina, t.trained.stamina - DECLINE.stamina);
+  return { ...t, trained: { ...t.trained, hp, stamina } };
+}
+
 /** Put a point into an attribute, or null if there are none to spend. */
 export function train(t: Training, attr: Attribute): Training | null {
   if (t.points <= 0) return null;

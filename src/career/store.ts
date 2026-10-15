@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedUpAfter, newCircuit, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
+  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -13,7 +13,7 @@ import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, s
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
-import { GYMS, PURSE_BASE, buildOf, joinGym, money, newTraining, payday, purse, train } from "./gyms";
+import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, joinGym, money, newTraining, payday, purse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
@@ -347,10 +347,12 @@ export function dismissNotice(c: Career, index: number): Career {
 /** Sign to fight `opponentId` on the next card: the card in between is fought now, yours when you advance to it. */
 export function signFight(c: Career, opponentId: string): Career {
   const circuit = signBout(c.circuit, opponentId);
+  const aged = aging(c, c.training, circuit);
   return {
     ...c,
     circuit,
-    notices: [...c.notices, ...retirementNews(c, circuit)],
+    training: aged.training,
+    notices: [...c.notices, ...retirementNews(c, circuit), ...aged.notices],
     inFight: { opponentId, opponent: fighter(circuit, opponentId)!.name, title: playerBout(circuit)!.title, signed: true },
   };
 }
@@ -360,10 +362,13 @@ export function signSportFight(c: Career): Career {
   const sport = activeSport(c);
   if (!sport || c.inFight || c.circuit.over) return c;
   const circuit = signBout(c.circuit, null);
+  const aged = aging(c, c.training, circuit);
   const { next } = sport;
   return {
     ...c,
     circuit,
+    training: aged.training,
+    notices: [...c.notices, ...aged.notices],
     inFight: { opponentId: next.id, opponent: next.name, title: !!next.boss, signed: true, sport: sport.sport },
   };
 }
@@ -414,12 +419,37 @@ function offerReason(after: Circuit, level: Level, pop: number): string {
   }
 }
 
-/** Word of anyone at your level who retired on the cards held since `before`, and of champions moving up into or out of it. */
+/**
+ * Your training after every January since the last cards held (in `after`) that found you `DECLINE_AGE` or older,
+ * with a word from Coach Davis about it.
+ */
+function aging(c: Career, training: Training, after: Circuit): { training: Training; notices: Notice[] } {
+  const cards = Array.from({ length: after.held - c.circuit.held }, (_, i) => c.circuit.held + 1 + i);
+  const years = cards.filter((n) => opensYear(after, n) && ageOf(after, PLAYER, n) >= DECLINE_AGE);
+  if (years.length === 0) return { training, notices: [] };
+  const aged = years.reduce((t) => age(t), training);
+  const lost = (k: "hp" | "stamina") => training.trained[k] - aged.trained[k];
+  const text = `You're ${ageOf(after)} now, ${c.name}. The body's not what it was: you've lost ${lost("hp")} HP and ${lost("stamina")} stamina this year. Keep training and we'll hold off the rest.`;
+  return { training: aged, notices: lost("hp") + lost("stamina") > 0 ? [{ from: "Coach Davis", text }] : [] };
+}
+
+/** Word of anyone at your level who retired on the cards held since `before`, and of fighters moving up or down into or out of it. */
 function retirementNews(c: Career, after: Circuit): Notice[] {
-  const moves = movedUpAfter(c.circuit, after).flatMap((f): Notice[] => {
-    const from = c.circuit.fighters.find((x) => x.id === f.id)!.level;
-    if (from === after.level) return [{ from: leagueName(c.home, from), text: `Champion ${f.name} has moved up to ${theLeague(c.home, f.level)}, leaving the belt vacant: the two best ranked who won their last fight will fight for it.` }];
-    if (f.level === after.level) return [{ from: leagueName(c.home, f.level), text: `${f.name}, champion of ${theLeague(c.home, from)}, has moved up to join us.` }];
+  const moves = movedAfter(c.circuit, after).flatMap(({ fighter: f, from }): Notice[] => {
+    const up = levelRank(f.level) > levelRank(from);
+    const wasChamp = champion(c.circuit, from) === f.id;
+    if (from === after.level) {
+      const text = up
+        ? `${wasChamp ? "Champion " : ""}${f.name} has moved up to ${theLeague(c.home, f.level)}${wasChamp ? ", leaving the belt vacant: the two best ranked who won their last fight will fight for it" : ""}.`
+        : `${f.name} has been sent down to ${theLeague(c.home, f.level)}.`;
+      return [{ from: leagueName(c.home, from), text }];
+    }
+    if (f.level === after.level) {
+      const text = up
+        ? `${f.name}${wasChamp ? `, champion of ${theLeague(c.home, from)},` : ` of ${theLeague(c.home, from)}`} has moved up to join us.`
+        : `${f.name} joins us from ${theLeague(c.home, from)}, sent down after a rough year.`;
+      return [{ from: leagueName(c.home, f.level), text }];
+    }
     return [];
   });
   return [...moves, ...retiredNews(c, after)];
@@ -432,7 +462,9 @@ function retiredNews(c: Career, after: Circuit): Notice[] {
     const wasChamp = champion(c.circuit, f.level) === f.id;
     return {
       from: leagueName(c.home, after.level),
-      text: `${wasChamp ? "Champion " : ""}${f.name} has retired at ${RETIRE_AGE}${wasChamp ? ", leaving the belt vacant: the two best ranked who won their last fight will fight for it" : ""}. ${fighter(after, f.replacedBy!)!.name} joins the rankings in their place.`,
+      text: f.released
+        ? `${f.name} has been let go after a rough year, with nowhere lower to go, and retires at ${ageOf(after, f.id, f.retired)}. ${fighter(after, f.replacedBy!)!.name} comes up from the amateurs in their place.`
+        : `${wasChamp ? "Champion " : ""}${f.name} has retired at ${RETIRE_AGE}${wasChamp ? ", leaving the belt vacant: the two best ranked who won their last fight will fight for it" : ""}. ${fighter(after, f.replacedBy!)!.name} joins the rankings in their place.`,
     };
   });
 }
@@ -518,10 +550,11 @@ function recordResult(before: Career, r: FightResult): Career {
   const streak = winStreak({ ...c, history });
   const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
   const circuit = completeCard(c.circuit, r, popularity.score);
+  const aged = aging(c, paid.training, circuit);
   return awardAchievements({
     ...c,
     popularity,
-    training: paid.training,
+    training: aged.training,
     moves: r.outcome === "win" ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
     payday: paid.payday,
     notices: [
@@ -529,6 +562,7 @@ function recordResult(before: Career, r: FightResult): Career {
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
       ...careerNews(c, circuit, r.outcome === "win", popularity.score),
       ...retirementNews(c, circuit),
+      ...aged.notices,
     ],
     circuit,
     mic: earnsMic(r) ? { level, outcome: r.outcome, opponent: r.opponent } : null,
@@ -605,10 +639,11 @@ function recordSportResult(before: Career, r: FightResult): Career {
       });
     }
   }
+  const aged = aging(c, paid.training, circuit);
   const after = awardAchievements({
     ...c,
     popularity,
-    training: paid.training,
+    training: aged.training,
     moves: won ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
     payday: paid.payday,
     notices: [
@@ -617,6 +652,7 @@ function recordSportResult(before: Career, r: FightResult): Career {
       ...news,
       // News from MMA only once you're in it.
       ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...aged.notices,
     ],
     sport,
     circuit,
