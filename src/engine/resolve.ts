@@ -415,6 +415,12 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     events.push({ type: "stalemate", what: "takedown" });
   } else if (grapples.length === 1) {
     const { by, target } = grapples[0];
+    // A grapple landed from reach (the Lunging Takedown) carries the shooter in: they end up next to their opponent.
+    if (hexDistance(f[by].hex, f[opponentOf(by)].hex) > 1) {
+      const from = f[by].hex;
+      const beside = [0, 1, 2, 3, 4, 5].map((dir) => neighbour(f[opponentOf(by)].hex, dir)).filter((h) => onBoard(h, radius));
+      f[by].hex = beside.sort((a, b) => hexDistance(from, a) - hexDistance(from, b))[0];
+    }
     if (target === "clinch") {
       changePhase("clinch", "clinch");
       state.top = by;
