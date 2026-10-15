@@ -10,8 +10,8 @@ export const MAX_COPIES = 3;
 export const KINDS: readonly CardKind[] = ["attack", "defense", "movement"];
 
 /**
- * Moves a new fighter doesn't know, and the gym tier that can teach each one: 1 anywhere, 2 at Iron Temple or better,
- * 3 only at Kinda-Top Team or Jackson Wink Wink. Every other card in the default deck is known from the start.
+ * Moves a new fighter doesn't know, and the gym tier that can teach each one: 1 anywhere, 2 at Parachute Box or better,
+ * 3 only at Kinda Top Team or the Baltic Avenue Laboratory Co-operative. Every other card in the default deck is known from the start.
  */
 export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
   // Standing
