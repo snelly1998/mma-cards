@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, GUARD_LABELS, getCard, guardFor } from "../engine";
+import { CALF_KICK_MOVE_COST, DEFAULT_CONFIG, GUARD_LABELS, getCard, guardFor } from "../engine";
 import { useEffect, useRef, useState } from "react";
 import type { Card, CardKind, FighterState, GuardKind } from "../engine";
 
@@ -69,7 +69,12 @@ export function cardDetails(c: Card): string[] {
       if (c.combo) lines.push("Combo: once it's aimed, pick a punch to throw right behind it");
       if (c.comboFollow) lines.push("Trained: can follow a Jab like a punch");
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
-      if (c.target === "takedown" || c.target === "trip") lines.push("Lands → fight goes to the ground, you on top");
+      if (c.phase === "ground" && c.target === "trip") lines.push("Lands → you roll them and come up on top, in guard. Not from under mount");
+      else if (c.target === "takedown" || c.target === "trip") lines.push(c.toMount ? "Lands → fight goes to the ground, you in mount" : "Lands → fight goes to the ground, you on top");
+      if (c.target === "takedown" && c.range && c.range > 1) lines.push("Shot from 2 hexes away, it carries you in. A strike at the hex in between catches it: the faster card wins");
+      if (c.area) lines.push(`Also wears down their ${c.area}`);
+      if (c.breaksClinch) lines.push("Spins you out: the clinch ends after you throw it, landed or not");
+      if (c.hobbles) lines.push("Clean hit: their movement cards cost 1 more stamina next turn");
       if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
       if (c.target === "gnp") lines.push(c.requires === "bottom" ? "Not from under mount" : "Crits from mount");
       if (c.target === "sub") lines.push(`Taps them if the drain leaves them at 0 stamina. Not from the bottom of mount.`);
@@ -176,7 +181,7 @@ export function Hand({ fighter, selected, disabled, restCount, restDisabled, sta
                   >
                     <div className="card-head">
                       <span className="card-name">{c.name}{c.level && <span className="card-level"> Lv{c.level}</span>}</span>
-                      <span className="card-cost">{c.stamina}⚡</span>
+                      <span className="card-cost">{c.kind === "movement" && fighter.calfKicked ? `${c.stamina + CALF_KICK_MOVE_COST}` : c.stamina}⚡</span>
                     </div>
                     <div className="card-brief">{brief(c)}</div>
                   </button>

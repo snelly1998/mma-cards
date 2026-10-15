@@ -35,8 +35,15 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "flying_knee", name: "Flying Knee", width: 1, range: 2, target: "head", damage: 8, stamina: 8, speed: 5, whiffStamina: 8, stun: true, strike: "knee" },
   /** A cheaper, slightly slower Takedown. */
   { kind: "attack", phase: "standing", id: "single_leg", name: "Single Leg", width: 1, target: "takedown", damage: 1, stamina: 4, speed: 9, whiffStamina: 4, stun: true },
-  /** Shoots from reach 2 and closes the gap when it lands: slower than a Takedown, so a Jab can stop it. Sprawl stops it. */
-  { kind: "attack", phase: "standing", id: "lunging_takedown", name: "Lunging Takedown", width: 1, range: 2, target: "takedown", damage: 2, stamina: 7, speed: 8, whiffStamina: 7, stun: true },
+  /**
+   * Shoots from reach 2 and closes the gap when it lands. One slower than a Cross, and a strike thrown at the hex in
+   * between meets it on the way in (see `resolveTurn`). Sprawl stops it.
+   */
+  { kind: "attack", phase: "standing", id: "lunging_takedown", name: "Lunging Takedown", width: 1, range: 2, target: "takedown", damage: 2, stamina: 7, speed: 6, whiffStamina: 7, stun: true },
+  /** Slower and harder than a Takedown, and it lands you straight in mount. Sprawl stops it. */
+  { kind: "attack", phase: "standing", id: "double_leg", name: "Double Leg", width: 1, target: "takedown", damage: 4, stamina: 8, speed: 7, whiffStamina: 8, stun: true, toMount: true },
+  /** Quick and straight at the shin: a clean one makes every movement card cost them 1 more stamina next turn. */
+  { kind: "attack", phase: "standing", id: "calf_kick", name: "Calf Kick", width: 1, target: "legs", damage: 2, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "kick", hobbles: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.
   { kind: "attack", phase: "clinch", id: "clinch_punch", name: "Dirty Boxing", width: 1, target: "head", damage: 3, stamina: 2, speed: 7, whiffStamina: 0, stun: true, strike: "punch" },
   { kind: "attack", phase: "clinch", id: "elbow", name: "Elbow", width: 1, target: "head", damage: 4, stamina: 4, speed: 5, whiffStamina: 0, stun: true, strike: "elbow" },
@@ -49,6 +56,8 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "clinch", id: "thai_plum", name: "Thai Plum Knee", requires: "top", width: 1, target: "head", damage: 5, stamina: 5, speed: 5, whiffStamina: 0, stun: true, strike: "knee" },
   /** Slower and dearer than the Trip, but it hurts on the way down. */
   { kind: "attack", phase: "clinch", id: "body_lock", name: "Body Lock Takedown", width: 1, target: "trip", damage: 4, stamina: 8, speed: 6, whiffStamina: 2, stun: true },
+  /** Big and spinning: hits like a Head Kick, and you spin out of the clinch afterwards, landed or not. */
+  { kind: "attack", phase: "clinch", id: "spinning_elbow", name: "Spinning Elbow", width: 1, target: "head", damage: 6, stamina: 6, speed: 4, whiffStamina: 0, stun: true, strike: "elbow", breaksClinch: true },
   /** Wrapped around the neck: Defend Head stops it. */
   { kind: "attack", phase: "clinch", id: "guillotine", name: "Guillotine", width: 1, target: "sub", guardedBy: "high", damage: 0, staminaDamage: 5, stamina: 6, speed: 5, whiffStamina: 0, stun: true },
   // Ground
@@ -62,6 +71,12 @@ export const ATTACKS: AttackCard[] = [
   /** The strongest finish there is, but only once you've passed to mount. */
   { kind: "attack", phase: "ground", id: "rear_naked_choke", name: "Rear Naked Choke", requires: "top", mountOnly: true, width: 1, target: "sub", damage: 0, staminaDamage: 8, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
   /** Slow and deadly, from guard. */
+  /** A shoulder lock from top or bottom: a smaller drain than the Armbar, but it hurts the body too. */
+  { kind: "attack", phase: "ground", id: "kimura", name: "Kimura", width: 1, target: "sub", damage: 2, staminaDamage: 4, stamina: 6, speed: 5, whiffStamina: 0, stun: true, area: "body" },
+  /** The biggest drain on the ground, but it's a leg lock: Block stops it, not Sub Block. */
+  { kind: "attack", phase: "ground", id: "heel_hook", name: "Heel Hook", width: 1, target: "sub", guardedBy: "gnp", damage: 0, staminaDamage: 9, stamina: 8, speed: 3, whiffStamina: 0, stun: true },
+  /** From the bottom of guard (not under mount): roll them and come up on top. Block Pass stops it. */
+  { kind: "attack", phase: "ground", id: "sweep", name: "Sweep", requires: "bottom", width: 1, target: "trip", guardedBy: "pass", damage: 2, stamina: 5, speed: 6, whiffStamina: 0, stun: true },
   { kind: "attack", phase: "ground", id: "triangle_choke", name: "Triangle Choke", requires: "bottom", width: 1, target: "sub", damage: 0, staminaDamage: 7, stamina: 7, speed: 3, whiffStamina: 0, stun: true },
 ];
 

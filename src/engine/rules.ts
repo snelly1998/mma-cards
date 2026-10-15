@@ -52,7 +52,7 @@ export function cardUsable(state: GameState, id: FighterId, card: Card): boolean
   if (state.fighters[id].downed && card.kind !== "defense") return false;
   if (card.kind === "attack" && card.mountOnly && !(state.phase === "ground" && state.mount && pos === "top")) return false;
   if (state.phase === "ground" && state.mount) {
-    if (card.kind === "attack" && (card.target === "sub" || card.target === "gnp") && pos === "bottom") return false;
+    if (card.kind === "attack" && (card.target === "sub" || card.target === "gnp" || card.target === "trip") && pos === "bottom") return false;
     if (card.kind === "movement" && card.move === "pass" && pos === "top") return false;
   }
   return true;
@@ -233,7 +233,7 @@ export function legalMoves(state: GameState, id: FighterId, from: Hex, staminaLe
   me.hand.movement.forEach((cardId, cardIndex) => {
     if (cardIndex === excludeIndex) return;
     const card = getCard(cardId) as MovementCard;
-    if (staminaLeft < card.stamina) return;
+    if (staminaLeft < moveCardCost(state, id, card)) return;
     const dests = legalMoveDests(state, id, card, from, opp);
     if (dests.length) out.push({ cardIndex, card, dests });
   });
@@ -251,7 +251,15 @@ export function legalDefenses(state: GameState, id: FighterId, staminaLeft: numb
 export function moveCost(state: GameState, id: FighterId, play: MovePlay): number {
   if (isRest(play)) return 0;
   if (isStandUp(play)) return state.config.standUpStamina;
-  return getCard(state.fighters[id].hand.movement[play.cardIndex]).stamina;
+  return moveCardCost(state, id, getCard(state.fighters[id].hand.movement[play.cardIndex]) as MovementCard);
+}
+
+/** Extra stamina every movement card costs a fighter who ate a clean Calf Kick last turn. */
+export const CALF_KICK_MOVE_COST = 1;
+
+/** What a movement card costs this fighter right now: its stamina, plus the Calf Kick tax. */
+export function moveCardCost(state: GameState, id: FighterId, card: MovementCard): number {
+  return card.stamina + (state.fighters[id].calfKicked ? CALF_KICK_MOVE_COST : 0);
 }
 
 export function validateCommit(state: GameState, id: FighterId, commit: Commit): string | null {
@@ -312,7 +320,7 @@ function validateMove(state: GameState, id: FighterId, play: MovePlay, from: Hex
   const cardId = me.hand.movement[play.cardIndex];
   if (!cardId) return "No such movement card";
   const card = getCard(cardId) as MovementCard;
-  if (stamina < card.stamina) return "Not enough stamina";
+  if (stamina < moveCardCost(state, id, card)) return "Not enough stamina";
   return legalMoveDests(state, id, card, from, opp).some((h) => hexEquals(h, play.dest)) ? null : "Illegal destination";
 }
 
@@ -341,7 +349,7 @@ export function enumerateCommits(state: GameState, id: FighterId): Commit[] {
   }
   for (const m of legalMoves(state, id, me.hex, me.stamina)) {
     for (const dest of m.dests) {
-      firsts.push({ play: { cardIndex: m.cardIndex, dest }, from: dest, left: me.stamina - m.card.stamina, exclude: m.cardIndex });
+      firsts.push({ play: { cardIndex: m.cardIndex, dest }, from: dest, left: me.stamina - moveCardCost(state, id, m.card), exclude: m.cardIndex });
     }
   }
 

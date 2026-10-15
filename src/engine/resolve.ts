@@ -8,7 +8,7 @@ import { roundOf, startHexes, totalTurns } from "./game";
 import { directionTo, hexAdd, hexDistance, hexEquals, hexRing, hexSub, neighbour, onBoard } from "./hex";
 import type { Hex } from "./hex";
 import {
-  attackArc, guardFor, attackOrigin, effectiveSpeed, isLocked, legalMoveDests, movementVsStrike, opponentOf, validateCommit,
+  attackArc, guardFor, attackOrigin, effectiveSpeed, isLocked, legalMoveDests, moveCardCost, movementVsStrike, opponentOf, validateCommit,
 } from "./rules";
 import { AREAS, isRest, isStandUp } from "./types";
 import type {
@@ -161,7 +161,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         return prev;
       }
       const card = getCard(me.hand.movement[play.cardIndex]) as MovementCard;
-      me.stamina -= card.stamina;
+      me.stamina -= moveCardCost(input, id, card);
       if (card.move === "getup") wantsUp[id] = true;
       if (card.move === "pass") wantsPass[id] = true;
       if (card.move === "break") wantsBreak[id] = true;
@@ -260,6 +260,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   // ---- 4-6. Attacks: arc check, defense check, damage — fastest first ----
   // A slip last turn primes this turn's counter; a slip this turn primes the next one.
   const countering = [f[0].counterReady, f[1].counterReady];
+  // Last turn's Calf Kick tax has been paid; a clean one this turn sets it again.
+  for (const me of f) me.calfKicked = false;
   for (const me of f) me.counterReady = false;
   // Arcs are built now, from wherever the attacker actually ended up (clinch / ground: the opponent's hex).
   for (const atk of attacks) {
@@ -268,15 +270,15 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     atk.arc = attackArc(me.hex, anchor, atk.card.width, atk.sweep, atk.card.range);
   }
   attacks.sort((a, b) => b.speed - a.speed);
-  const grapples: { by: FighterId; target: Target }[] = [];
+  const grapples: { by: FighterId; target: Target; card: AttackCard }[] = [];
   const cleanSubs: { by: FighterId; drain: number }[] = [];
   const submittedBy: FighterId[] = [];
   /** Punched a downed opponent who stayed down: follow them to the ground — into mount if it landed clean, on top if they guarded it. */
   let finishedDowned: { by: FighterId; mount: boolean } | null = null;
 
   /** Damage to a body area; at 0 the area breaks (a debuff for the round) and a standing / clinched fighter goes down. */
-  const hurtArea = (victimId: FighterId, target: Target, dmg: number) => {
-    const area = AREA_FOR_TARGET[target];
+  const hurtArea = (victimId: FighterId, target: Target, dmg: number, override?: Area) => {
+    const area = override ?? AREA_FOR_TARGET[target];
     const victim = f[victimId];
     if (!area || dmg <= 0) return;
     victim.areas[area] = Math.max(0, victim.areas[area] - dmg);
@@ -309,7 +311,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
 
     const mvs = movementVsStrike(me.hex, atk.arc, atk.card.width, atk.sweep, paths[oppId]);
-    const reaches = atk.arc.some((h) => hexEquals(h, opp.hex)) || mvs.caughtPassing;
+    // A grapple shot from reach (the Lunging Takedown) crosses the hex in between: a strike there meets it on the way in.
+    const shooting = attacks.find((o) => o.fighter === oppId && !o.resolved && !o.cancelled && GRAPPLES[o.card.target] && hexDistance(opp.hex, me.hex) > 1);
+    const meetsShot = !!shooting && atk.arc.some((h) => hexEquals(h, shooting.arc[0]));
+    const reaches = atk.arc.some((h) => hexEquals(h, opp.hex)) || mvs.caughtPassing || meetsShot;
     atk.resolved = true;
     if (!reaches) {
       me.stamina -= atk.card.whiffStamina;
@@ -350,7 +355,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, arc: atk.arc, at: opp.hex });
       dropGuard(oppId, "hit");
       if (downed) finishedDowned = { by: atk.fighter, mount: false };
-      hurtArea(oppId, atk.card.target, dmg);
+      hurtArea(oppId, atk.card.target, dmg, atk.card.area);
     } else {
       const staminaDamage = atk.card.staminaDamage ?? 0;
       const critWhy = mvs.intoStrike && !atk.followUp
@@ -371,12 +376,13 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       opp.health -= damage;
       landedClean = true;
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
-      if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target });
+      if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target, card: atk.card });
+      if (atk.card.hobbles) opp.calfKicked = true;
       if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
       dropGuard(oppId, "hit");
       if (downed) finishedDowned = { by: atk.fighter, mount: true };
-      hurtArea(oppId, atk.card.target, damage);
+      hurtArea(oppId, atk.card.target, damage, atk.card.area);
     }
     if (landedClean && atk.card.knockback && !isLocked(state)) pushBack(atk.fighter, oppId, atk.card.knockback);
     if (landedClean && atk.card.stun) {
@@ -405,6 +411,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (victim.stamina <= 0) submittedBy.push(by);
   }
 
+  let swept = false;
   if (finishedDowned !== null) {
     // Punching a fighter who stayed down follows them to the canvas: straight into mount, or just on top if they guarded it.
     changePhase("ground", "knockdown");
@@ -414,7 +421,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   } else if (grapples.length === 2) {
     events.push({ type: "stalemate", what: "takedown" });
   } else if (grapples.length === 1) {
-    const { by, target } = grapples[0];
+    const { by, target, card } = grapples[0];
     // A grapple landed from reach (the Lunging Takedown) carries the shooter in: they end up next to their opponent.
     if (hexDistance(f[by].hex, f[opponentOf(by)].hex) > 1) {
       const from = f[by].hex;
@@ -426,16 +433,27 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       state.top = by;
       events.push({ type: "positionChange", top: by, reason: "clinch" });
       pinToCage(by);
+    } else if (state.phase === "ground") {
+      // Already down there (the Sweep): the bottom fighter rolls through and comes up on top, in guard. That settles
+      // this turn's position: nobody's getup or pass goes through on top of it.
+      swept = true;
+      state.top = by;
+      state.mount = false;
+      events.push({ type: "positionChange", top: by, reason: "pass" });
     } else {
       changePhase("ground", target);
       state.top = by;
       events.push({ type: "positionChange", top: by, reason: target });
+      if (card.toMount) {
+        state.mount = true;
+        events.push({ type: "positionChange", top: by, reason: "mount" });
+      }
     }
   }
 
   // Getups, passes and breaks: only if the phase they were played in still holds. First see which attempts get past
   // the opponent's guard, then reconcile.
-  if (state.phase === startPhase && isLocked(state)) {
+  if (state.phase === startPhase && isLocked(state) && !swept) {
     const upOk: boolean[] = [false, false];
     const passOk: boolean[] = [false, false];
     for (const id of [0, 1] as FighterId[]) {
@@ -486,6 +504,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       }
     }
   }
+
+  // A Spinning Elbow spins you out of the tie-up: whatever it did, the clinch is over.
+  if (startPhase === "clinch" && state.phase === "clinch" && attacks.some((a) => a.card.breaksClinch)) changePhase("standing", "break");
 
   // ---- 8. Cleanup ----
   for (const me of f) me.health = Math.max(0, me.health);
