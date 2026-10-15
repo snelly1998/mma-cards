@@ -92,6 +92,8 @@ export const OFFER_STREAK = 3;
 export const CHAMPION_MOVES_UP = 1;
 /** The most fighters a league sends up each January; it sends as many of its own down to the league below in return. */
 export const MOVES_PER_YEAR = 2;
+/** A contender (top 5) moves up on a win streak this long: two of their three fights that year, and the last one. */
+export const MOVE_STREAK = 2;
 /** Who gets sent down first: anyone this far from the bottom who's lost this many in a row. */
 export const SLIDE_PLACES = 3;
 export const SLIDE = 3;
@@ -100,7 +102,7 @@ export const SLIDE = 3;
  * How CPU fighters change: they get better after every fight until `until` (by more for a win), up to their potential;
  * they hold steady after that, and from `declineAge` they lose some health every January. Never below `floor`.
  */
-export const GROWTH = { until: 30, win: 3, other: 1, declineAge: 35, decline: [1, 2] as [number, number], floor: 10 };
+export const GROWTH = { until: 31, win: 3, other: 1, declineAge: 35, decline: [0, 2] as [number, number], floor: 10 };
 
 /**
  * How often a fighter gives away their next move, from the least talented at the level (the lowest health there) to the
@@ -338,12 +340,13 @@ function startingRecord(spec: DivisionSpec, place: number, r: Rng): FighterRecor
 const FRESH: FighterRecord = { wins: 0, losses: 0, draws: 0, streak: 0, lastCard: 0 };
 
 /**
- * How far a fighter of `age` can still grow: most by about a level's worth (10 health), a quarter by two, and a rare
- * few by more. Nobody grows past `GROWTH.until`, so the older they are, the less of it they'll get to.
+ * How far a fighter of `age` can still grow: most by up to two levels' worth (20 health), some by three, and a rare
+ * few all the way from the amateurs to the UHC. Nobody grows past `GROWTH.until`, so the older they are, the less of it
+ * they'll get to.
  */
 function rollPotential(r: Rng, health: number, age: number): number {
   if (age >= GROWTH.until) return health;
-  const room = r.int(0, 15) + (r.next() < 0.25 ? r.int(5, 20) : 0) + (r.next() < 0.05 ? r.int(10, 25) : 0);
+  const room = r.int(0, 20) + (r.next() < 0.3 ? r.int(10, 25) : 0) + (r.next() < 0.08 ? r.int(15, 30) : 0);
   return health + room;
 }
 
@@ -786,9 +789,14 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
   return !next.over && ageOf(next) >= RETIRE_AGE ? { ...next, over: "retired" } : next;
 }
 
-/** A newcomer to a level, of `style`: as young as they come there, with the lowest health it has, and room to grow. */
+/**
+ * A newcomer to a level, of `style`: as young as they come there, in the bottom half of its health, with room to grow.
+ * The amateurs' are as raw as they come: the lowest health there.
+ */
 function debut(c: Circuit, r: Rng, level: Level, style: Style): CircuitFighter {
-  return makeFighter(r, { id: freshId(c, level), name: freshName(c, r), style, health: healthRange(level)[0], level, month: monthOf(c, c.held), age: r.int(...DIVISIONS[level].debut) });
+  const [lo, hi] = healthRange(level);
+  const health = level === "amateur" ? lo : lo + r.int(0, Math.floor((hi - lo) / 2));
+  return makeFighter(r, { id: freshId(c, level), name: freshName(c, r), style, health, level, month: monthOf(c, c.held), age: r.int(...DIVISIONS[level].debut) });
 }
 
 /** Losses in a row at a level, up to now. */
@@ -804,7 +812,7 @@ function skid(c: Circuit, id: string, level: Level): number {
 
 /**
  * Who a level would send up, best first: its champion once they've defended the belt `CHAMPION_MOVES_UP` times, then
- * contenders (top 5) on a `TITLE_STREAK` win streak. The amateurs send up on your call-up rules instead: unbeaten in 3,
+ * contenders (top 5) on a `MOVE_STREAK` win streak. The amateurs send up on your call-up rules instead: unbeaten in 3,
  * 5 wins and above .500, or the belt.
  */
 function movingUp(c: Circuit, level: Level, keep: Set<string>): string[] {
@@ -816,7 +824,7 @@ function movingUp(c: Circuit, level: Level, keep: Set<string>): string[] {
     if (level === "amateur") {
       return id === champ || (rec.wins >= REGIONALS_AT && rec.losses + rec.draws === 0) || (rec.wins >= REGIONALS_WINS && rec.wins > rec.losses + rec.draws);
     }
-    return id === champ ? d.defenses >= CHAMPION_MOVES_UP : rank < CONTENDERS && rec.streak >= TITLE_STREAK;
+    return id === champ ? d.defenses >= CHAMPION_MOVES_UP : rank < CONTENDERS && rec.streak >= MOVE_STREAK;
   });
 }
 
