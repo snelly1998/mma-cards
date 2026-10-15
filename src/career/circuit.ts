@@ -268,6 +268,11 @@ export interface Circuit {
   purseBase?: number;
   /** Your career's over: you turned 45, or the regional promotion cut you. */
   over: "retired" | "cut" | null;
+  /**
+   * You're boxing or wrestling instead (see `SportCareer`): in no division, with no fights on offer and no league
+   * bidding for you (bar the regional offer a win streak there earns), while the cards go on without you.
+   */
+  away?: boolean;
 }
 
 // ---------- Randomness ----------
@@ -395,13 +400,15 @@ function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitF
  * A fresh circuit: 15 amateurs, and 20 in the regional promotion and in each national league. You start unranked in the
  * amateurs, `age` years old, with the first card held `CARD_GAP` months after `start`.
  */
-export function newCircuit(seed: number, opts: { start?: number; age?: number } = {}): Circuit {
+export function newCircuit(seed: number, opts: { start?: number; age?: number; away?: boolean } = {}): Circuit {
   const r = rng(seed);
   const start = opts.start ?? DEFAULT_START;
   const made = newDivisions(r, LEVELS, start);
   const divisions = Object.fromEntries(made.map((m) => [m.level, m.division])) as Record<Level, Division>;
-  divisions.amateur.rankings.push(PLAYER);
-  divisions.amateur.records[PLAYER] = { ...FRESH };
+  if (!opts.away) {
+    divisions.amateur.rankings.push(PLAYER);
+    divisions.amateur.records[PLAYER] = { ...FRESH };
+  }
   const c: Circuit = {
     rng: r.state,
     fighters: made.flatMap((m) => m.fighters),
@@ -419,6 +426,7 @@ export function newCircuit(seed: number, opts: { start?: number; age?: number } 
     bids: [],
     contract: null,
     over: null,
+    ...(opts.away && { away: true }),
   };
   return withOffers(c);
 }
@@ -534,7 +542,7 @@ export function ageOf(c: Circuit, id: string = PLAYER, card: number = c.held): n
 
 /** Who you can sign to fight next. */
 function offersFor(c: Circuit, r: Rng): string[] {
-  if (c.over) return [];
+  if (c.over || c.away) return [];
   const d = divisionOf(c);
   const champ = champion(c);
   // A title fight that's owed you, for the vacant belt or a rematch, is the only fight on offer.
@@ -633,9 +641,9 @@ function rankingsNow(c: Circuit): Record<Level, string[]> {
  * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
-export function signBout(c: Circuit, opponent: string): Circuit {
+export function signBout(c: Circuit, opponent: string | null): Circuit {
   const r = rng(c.rng);
-  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level ? opponent : null));
+  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
   const played = playOut({ ...c, rng: r.state }, between);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
@@ -940,7 +948,7 @@ export function earnsCallUp(c: Circuit): boolean {
  * - the UHC: both: a big enough name who's a champion anywhere below, or a TWO FC contender.
  */
 export function earnsOffer(c: Circuit, level: Level, popularity: number): boolean {
-  if (levelRank(level) <= levelRank(c.level) || c.over) return false;
+  if (levelRank(level) <= levelRank(c.level) || c.over || c.away) return false;
   const champ = champion(c) === PLAYER;
   const rank = rankOf(c, PLAYER);
   const contender = rank >= 0 && rank < OFFER_TOP;
@@ -988,11 +996,29 @@ export function promote(c: Circuit, level: Level, purseBase?: number): Circuit {
   if (!c.bids.includes(level) || levelRank(level) <= levelRank(c.level) || c.card || c.over) return c;
   return withOffers({
     ...c,
+    away: false,
     level,
     bids: c.bids.filter((l) => levelRank(l) > levelRank(level)),
     contract: newContract("prospect"),
     purseBase,
     divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level) },
+  });
+}
+
+/**
+ * Back from boxing or wrestling into MMA: into the amateurs, or the regional promotion on a prospect's deal. Any offer
+ * the sport earned you lapses.
+ */
+export function enterMma(c: Circuit, level: "amateur" | "regional"): Circuit {
+  if (!c.away) return c;
+  return withOffers({
+    ...c,
+    away: false,
+    level,
+    bids: [],
+    contract: level === "regional" ? newContract("prospect") : null,
+    purseBase: undefined,
+    divisions: { ...c.divisions, [level]: join(c, level) },
   });
 }
 

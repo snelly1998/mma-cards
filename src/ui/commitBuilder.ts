@@ -287,7 +287,11 @@ export function describeBuilder(state: GameState, id: FighterId, b: BuilderState
   for (const m of b.moves) parts.push(isRest(m) ? `Rest (+${state.config.restStamina} stamina)` : slotName(state, id, m));
   if (b.pendingMoveCard !== null) parts.push(`${getCard(me.hand.movement[b.pendingMoveCard]).name} → pick destination`);
   if (b.defenseIndex !== null) parts.push(getCard(me.hand.defense[b.defenseIndex]).name);
-  if (!parts.length && me.downed) return "You're down! Stand Up, or Rest and cover up — stay down and a punch puts them on top of you.";
+  if (!parts.length && me.downed) {
+    return state.config.ruleset === "boxing"
+      ? "You're down! Stand Up before the count: stay down this turn and you're counted out."
+      : "You're down! Stand Up, or Rest and cover up — stay down and a punch puts them on top of you.";
+  }
   if (!parts.length) return state.phase !== "standing" ? "Pick an attack, or a move / rest — then another move, rest, or a guard." : "Pick an attack, or a move / rest — then another move, rest, a guard, or a straight.";
   if (b.moves.length === 1 && b.defenseIndex === null && b.pendingMoveCard === null) {
     // What can still follow this slot: on the ground never an attack; standing, a Circle opens up any attack, other moves only straights.

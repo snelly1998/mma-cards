@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  callOut, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
+  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -19,6 +19,8 @@ import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, toggle
 import type { Moves } from "./moves";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
+import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, bossFor, newSport, opponentFor, sportFights, sportLabel } from "./sport";
+import type { CareerPath, Sport, SportCareer } from "./sport";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
@@ -46,7 +48,7 @@ export interface Career {
    * and the fight waits on the hub for you to advance to it. (Older saves with neither can't be resumed and go down as
    * thrown in.)
    */
-  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState } | null;
+  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing or wrestling match, against `sport.next`. */ sport?: Sport } | null;
   /** Your gym, your money and your training points. */
   training: Training;
   /** Your XP, the moves you know and how far they're trained, and your loadout. */
@@ -63,6 +65,15 @@ export interface Career {
   mic: Mic | null;
   /** Messages waiting on the hub until you dismiss them, oldest first. */
   notices: Notice[];
+  /** How the career started (unset on careers from before paths: MMA). */
+  path?: CareerPath;
+  /** A boxing or wrestling career, while it's on and once it's over (null for MMA from the start). */
+  sport?: SportCareer | null;
+}
+
+/** The boxing or wrestling career you're in now, if you are. */
+export function activeSport(c: Career): SportCareer | null {
+  return c.sport && !c.sport.over ? c.sport : null;
 }
 
 /** The fight the mic's for. */
@@ -106,6 +117,8 @@ export interface FightRecord {
   card?: number;
   /** The league it was in (unset on fights from before the regional promotion: amateur). */
   level?: Level;
+  /** A boxing or wrestling match, not MMA (its `level` is the amateurs', for its purse and popularity). */
+  sport?: Sport;
 }
 
 const DB = "king-of-the-hexagon";
@@ -247,10 +260,15 @@ function thisMonth(): number {
   return now.getFullYear() * 12 + now.getMonth();
 }
 
-/** A new fighter, `age` years old, on a freshly generated circuit starting this month, signed with Coach Davis. */
-export function newCareer(name: string, look: FaceLook, home?: Home, age?: number): Career {
+/**
+ * A new fighter, `age` years old, on a freshly generated circuit starting this month, signed with Coach Davis. On the
+ * MMA path they start in the amateurs; boxing or wrestling, on that sport's ladder, out of the circuit until they switch.
+ */
+export function newCareer(name: string, look: FaceLook, home?: Home, age?: number, path: CareerPath = "mma"): Career {
+  const seed = Date.now() >>> 0;
+  const sport = path === "mma" ? null : newSport(path, seed ^ 0x5b0c);
   return {
-    name, look, home, circuit: newCircuit(Date.now() >>> 0, { start: thisMonth(), age }), wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null,
+    name, look, home, path, sport, circuit: newCircuit(seed, { start: thisMonth(), age, away: !!sport }), wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null,
     training: newTraining(),
     moves: newMoves(),
     achievements: {},
@@ -260,7 +278,7 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
     mic: null,
     notices: [{
       from: "Coach Davis",
-      text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Every win earns you XP to learn a new move or sharpen one you know. Win some purses and you can move on to a real gym. Now go pick a fight.`,
+      text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Every win earns you XP to learn a new move or sharpen one you know. Win some purses and you can move on to a real gym. ${sport ? `${sportLabel(sport.sport)}, eh? Each one they put in front of you will be tougher than the last. Lose and it's MMA for you, so don't. Win ${SWITCH_STREAK} in a row and the regional promotion might come calling.` : "Now go pick a fight."}`,
     }],
   };
 }
@@ -279,8 +297,10 @@ export function recordLine(r: FighterRecord): string {
   return `${r.wins}-${r.losses}${r.draws ? `-${r.draws}` : ""}`;
 }
 
-/** How your career reads in one line: pro record first once you have one. */
+/** How your career reads in one line: pro record first once you have one (your boxing or wrestling record while that's on). */
 export function recordSummary(c: Career): string {
+  const sport = activeSport(c);
+  if (sport) return `${sportLabel(sport.sport)} ${recordLine({ ...sport, lastCard: 0 })}`;
   const { amateur, pro } = playerRecords(c);
   return pro ? `Pro ${recordLine(pro)} · amateur ${recordLine(amateur)}` : `Amateur ${recordLine(amateur)}`;
 }
@@ -337,6 +357,22 @@ export function signFight(c: Career, opponentId: string): Career {
   };
 }
 
+/** Sign for your next boxing or wrestling match: the cards in between are fought now, and time moves on as for MMA. */
+export function signSportFight(c: Career): Career {
+  const sport = activeSport(c);
+  if (!sport || c.inFight || c.circuit.over) return c;
+  const circuit = signBout(c.circuit, null);
+  const aged = aging(c, c.training, circuit);
+  const { next } = sport;
+  return {
+    ...c,
+    circuit,
+    training: aged.training,
+    notices: [...c.notices, ...aged.notices],
+    inFight: { opponentId: next.id, opponent: next.name, title: !!next.boss, signed: true, sport: sport.sport },
+  };
+}
+
 /** What you make a fight now: the purse your league pays for your wins there. */
 export function currentPurse(c: Career): number {
   const { circuit } = c;
@@ -355,9 +391,11 @@ export function signWith(c: Career, level: Level): Career {
   if (circuit === c.circuit) return c;
   const promotion = leagueName(c.home, level);
   const deal = CONTRACTS.prospect;
+  const sport = activeSport(c);
   return awardAchievements({
     ...c,
     circuit,
+    ...(sport && { sport: { ...sport, over: "switched" as const } }),
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
       { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. You start unranked on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another. Break into the top ${TOP_TEN} and we'll talk about a bigger one.` },
@@ -495,7 +533,7 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
-  const after = recordResult(before, r);
+  const after = before.inFight?.sport && activeSport(before) ? recordSportResult(before, r) : recordResult(before, r);
   // No finish, no mic: the fight still counts on every sponsor deal.
   return after.mic ? after : settleFight(after, null);
 }
@@ -536,6 +574,98 @@ function recordResult(before: Career, r: FightResult): Career {
     against: r.theirs ? addStats(c.against, r.theirs) : c.against,
     inFight: null,
   }, r);
+}
+
+/**
+ * A boxing or wrestling match on the record: paid at the amateur purse (the sport's legend pays a million), XP, popularity,
+ * the cards in between fought, and then on up the ladder. A loss sends you to MMA: the amateurs if it was one of your
+ * first fights, the regionals after that. A win streak earns a standing regional offer, and enough boxing wins earn
+ * a fight with the sport's legend (Money Maywezzer's belt, or Olympic gold), which sends you to the regionals. No mic:
+ * that's an MMA thing.
+ */
+function recordSportResult(before: Career, r: FightResult): Career {
+  const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
+  const s = c.sport!;
+  const boss = !!s.next.boss;
+  const label = sportLabel(s.sport);
+  const won = r.outcome === "win";
+  const paid = boss && won
+    ? payday(c.training, 0, "win", { base: BOSS_PURSE / 2 })
+    : payday(c.training, s.wins, r.outcome, { level: "amateur" });
+  const dropped = paid.payday.droppedFrom;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: boss, at: Date.now(), card: c.circuit.card?.number, level: "amateur", sport: s.sport }, ...c.history];
+  const streak = winStreak({ ...c, history });
+  const popularity = addPopularity(c.popularity, popularityGain(boss ? "regional" : "amateur", r.outcome, r.method, boss, streak));
+  let circuit = completeCard(c.circuit, r, popularity.score);
+  const fought = sportFights(s);
+  let sport: SportCareer = {
+    ...s,
+    wins: s.wins + (won ? 1 : 0),
+    losses: s.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: s.draws + (r.outcome === "draw" ? 1 : 0),
+    streak: won ? s.streak + 1 : 0,
+  };
+  const news: Notice[] = [];
+  const regional = leagueName(c.home, "regional");
+  const legend = BOSSES[s.sport];
+  if (boss && won) {
+    sport = { ...sport, belt: true, over: "belt" };
+    circuit = enterMma(circuit, "regional");
+    news.push({ from: s.sport === "boxing" ? legend.name : "Coach Davis", text: legend.beaten(c.name) });
+    news.push({ from: regional, text: `The whole region saw you beat ${legend.name}, ${c.name}. You're on a prospect's deal with ${theLeague(c.home, "regional")}: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.` });
+  } else if (r.outcome === "loss") {
+    const level = fought < EARLY_FIGHTS ? "amateur" : "regional";
+    sport = { ...sport, over: "lost" };
+    circuit = enterMma(circuit, level);
+    news.push({
+      from: "Coach Davis",
+      text: level === "amateur"
+        ? `That's ${label.toLowerCase()} done for you, ${c.name}. Everything you learned still counts: we'll start you in ${theLeague(c.home, "amateur")} and you'll work your way up from there.`
+        : `That's ${label.toLowerCase()} done for you, ${c.name}, but you went ${sport.wins}-${sport.losses}${sport.draws ? `-${sport.draws}` : ""} and people noticed. ${TheLeague(c.home, "regional")} will take you on a prospect's deal: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.`,
+    });
+  } else {
+    const next = sport.wins >= BOSS_AFTER && !s.next.boss ? bossFor(s.sport, s.seed) : opponentFor(s.sport, s.seed, fought + 1);
+    sport = { ...sport, next };
+    if (next.boss) {
+      news.push({ from: legend.caller, text: legend.call(c.name, sport.wins) });
+    }
+    if (sport.streak >= SWITCH_STREAK && !circuit.bids.includes("regional")) {
+      circuit = { ...circuit, bids: ["regional", ...circuit.bids] };
+      news.push({
+        from: regional,
+        text: `${sport.streak} straight ${label.toLowerCase()} wins, ${c.name}. Fancy the cage? We'd sign you on a prospect's deal, ${CONTRACTS.prospect.fights} fights, win at least ${CONTRACTS.prospect.keep} to be offered another. No rush: the offer stands while you keep ${label === "Boxing" ? "boxing" : "wrestling"}.`,
+        action: "sign",
+        level: "regional",
+      });
+    }
+  }
+  const aged = aging(c, paid.training, circuit);
+  const after = awardAchievements({
+    ...c,
+    popularity,
+    training: aged.training,
+    moves: won ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
+    payday: paid.payday,
+    notices: [
+      ...c.notices,
+      ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      ...news,
+      // News from MMA only once you're in it.
+      ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...aged.notices,
+    ],
+    sport,
+    circuit,
+    mic: null,
+    wins: c.wins + (won ? 1 : 0),
+    losses: c.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: c.draws + (r.outcome === "draw" ? 1 : 0),
+    history,
+    totals: r.mine ? addStats(c.totals, r.mine) : c.totals,
+    against: r.theirs ? addStats(c.against, r.theirs) : c.against,
+    inFight: null,
+  }, r);
+  return after;
 }
 
 /**

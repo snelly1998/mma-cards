@@ -563,6 +563,8 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .career-create { display: flex; gap: 20px; align-items: flex-start; justify-content: center; flex-wrap: wrap; width: 100%; max-width: 720px; margin: 0 auto; }
 .career-create-fighter { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 240px; padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; text-align: center; }
 .career-create-fighter .row { display: flex; gap: 8px; }
+.career-paths { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.career-paths .difficulty { width: auto; }
 .fighter-preview { display: block; overflow: visible; }
 .fighter-preview .preview-shadow { fill: var(--p0); fill-opacity: 0.25; stroke: var(--p0); stroke-width: 1.5; }
 .look-picker { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }

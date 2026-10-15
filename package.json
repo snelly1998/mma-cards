@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "sim": "tsx sim/simulate.ts",
     "sim:circuit": "tsx sim/circuit.ts",
+    "sim:sports": "tsx sim/sports.ts",
     "sim:leagues": "tsx sim/leagues.ts",
     "typecheck": "tsc --noEmit",
     "deploy": "npm run build && git add -A && git commit -m \"Deploy build\" && git push"

@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
-import type { Area, DeckList, GameState } from "../engine";
+import type { Area, DeckList, GameState, Ruleset } from "../engine";
 import { describeTell, tellShows } from "../ai";
 import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
@@ -10,7 +10,8 @@ import type { Match } from "./types";
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
  * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck). `tellChance` is how often
- * the bot gives away its next move (0 to 1). `playerPerks` are a career fighter's perks (their card effects are already in `playerDeck`).
+ * the bot gives away its next move (0 to 1). `playerPerks` are a career fighter's perks (their card effects are already in `playerDeck`). `ruleset`
+ * is MMA unless it's a boxing or wrestling match.
  */
 export function botMatch(
   bot: Bot,
@@ -25,6 +26,7 @@ export function botMatch(
   playerDeck: DeckList = DEFAULT_DECK,
   tellChance = 0,
   playerPerks: string[] = [],
+  ruleset: Ruleset = "mma",
 ): Match {
   const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
@@ -33,7 +35,7 @@ export function botMatch(
       health: [me.health, botHealth],
       stamina: [me.stamina, DEFAULT_CONFIG.maxStamina],
       areas: [me.areas, undefined],
-      config: { rounds },
+      config: { rounds, ruleset },
       decks: [playerDeck, bot.deck ?? DEFAULT_DECK],
       looks: [playerLook, undefined],
       perks: [playerPerks, undefined],

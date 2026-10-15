@@ -7,15 +7,18 @@ import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
 import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
-import { ATTRIBUTES, GYMS, buildOf, money } from "../career/gyms";
+import { ATTRIBUTES, GYMS, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
-import { CROWD_POP, RIVAL_POP, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse } from "../career/store";
+import { CROWD_POP, RIVAL_POP, activeSport, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
+import { BOSSES, EARLY_FIGHTS, PATHS, SWITCH_STREAK, sportBot, sportFights, sportLabel } from "../career/sport";
+import type { CareerPath } from "../career/sport";
+import { RULESETS } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
 import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, theLeague } from "../career/places";
 import type { Home } from "../career/places";
@@ -28,9 +31,10 @@ import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
 import { scout } from "../ai";
 
-/** No career yet: pick a fight name, the country you represent and your region's league, and build your fighter. */
-export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook, home: Home, age: number) => void }) {
+/** No career yet: pick a fight name, the country you represent and your region's league, a career path, and build your fighter. */
+export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook, home: Home, age: number, path: CareerPath) => void }) {
   const [name, setName] = useState("");
+  const [path, setPath] = useState<CareerPath>("mma");
   const [age, setAge] = useState(PLAYER_AGE);
   const [look, setLook] = useState(rollLook);
   const [country, setCountry] = useState("");
@@ -45,7 +49,7 @@ export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLoo
         className="career-create"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) onStart(trimmed, look, { country, region }, age);
+          if (ready) onStart(trimmed, look, { country, region }, age, path);
         }}
       >
         <div className="career-create-fighter">
@@ -75,7 +79,22 @@ export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLoo
           <select className="name-input" value={age} onChange={(e) => setAge(Number(e.target.value))}>
             {Array.from({ length: 13 }, (_, i) => 18 + i).map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-          {country && region && <span className="muted career-league">You'll start in the {leagueName({ country, region })}.</span>}
+          <span className="muted">Pick a career path</span>
+          <div className="career-paths">
+            {PATHS.map((p) => (
+              <button key={p.id} type="button" className={`difficulty ${path === p.id ? "selected" : ""}`} onClick={() => setPath(p.id)}>
+                <strong>{p.label}</strong>
+                <span className="muted">{p.blurb}</span>
+              </button>
+            ))}
+          </div>
+          {country && region && (
+            <span className="muted career-league">
+              {path === "mma"
+                ? `You'll start in the ${leagueName({ country, region })}.`
+                : `You'll start out ${path === "boxing" ? "boxing" : "wrestling"}, against tougher and tougher opponents. Lose and it's MMA: the amateurs if it's one of your first ${EARLY_FIGHTS} fights, the ${leagueName({ country, region }, "regional")} after that. Win ${SWITCH_STREAK} in a row and the regionals may offer to take you early.`}
+            </span>
+          )}
           <button className="primary" type="submit" disabled={!ready}>Sign with a promotion</button>
         </div>
         <LookPicker look={look} onChange={setLook} />
@@ -647,6 +666,11 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
             ? `${m.xp} XP to spend: 1 learns a move or trains one up a level.`
             : "Every win is 1 XP, and achievements (on your Profile) pay more: learn a move, or train one up a level."}
       </p>
+      {activeSport(career) && (
+        <p className="muted screen-note">
+          {sportLabel(activeSport(career)!.sport)} rules: only the legal cards in your loadout come with you ({RULESETS[activeSport(career)!.sport].blurb.split(".")[0].toLowerCase()}), and each pile is topped back up from the legal moves you know. Everything you learn still counts once you switch to MMA.
+        </p>
+      )}
       {short.length > 0 && (
         <p className="error screen-note">
           Fill your loadout before you fight: {short.map((p) => `${PHASE_LABEL[p.phase]} ${KIND_LABEL[p.kind].toLowerCase()} ${p.have}/${p.size}`).join(", ")}.
@@ -759,8 +783,30 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   );
 }
 
+/** Your next boxing or wrestling opponent, and the button to sign for them. */
+function SportContract({ career, onSign }: { career: Career; onSign: () => void }) {
+  const sport = activeSport(career)!;
+  const { next } = sport;
+  const bot = sportBot(sport.sport);
+  return (
+    <div className="menu offers">
+      <div className={`menu-card contract ${next.boss ? "title" : ""}`}>
+        <span className="contract-head">
+          <span className="muted">{sportLabel(sport.sport)} · fight {sportFights(sport) + 1} · {next.rounds} rounds</span>
+          <span className="contract-tag">{next.boss ? BOSSES[sport.sport].tag : ""}</span>
+        </span>
+        <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${sport.sport === "wrestling" ? "🥇" : "🏆"} ${next.name}` : next.name}</strong>
+        <span className="muted">{next.health} health · {STYLES[sport.sport === "boxing" ? "boxer" : "wrestler"].blurb}</span>
+        <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
+        <span className="muted">{RULESETS[sport.sport].blurb}</span>
+        <button className="primary contract-sign" onClick={onSign}>Sign to fight {next.name.split(" ")[0]}</button>
+      </div>
+    </div>
+  );
+}
+
 /** The Contracts screen: who you can sign to fight on your next card, or who you've signed to fight. */
-function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; onSign: (opponentId: string) => void; onOpen: (id: string) => void; onHome: () => void }) {
+function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { career: Career; onSign: (opponentId: string) => void; onSignSport: () => void; onOpen: (id: string) => void; onHome: () => void }) {
   const { circuit } = career;
   const champ = champion(circuit) === PLAYER;
   const pair = vacantPair(circuit, circuit.level);
@@ -793,6 +839,16 @@ function ContractsScreen({ career, onSign, onOpen, onHome }: { career: Career; o
         </div>
         <DealSummary career={career} />
         {sponsors}
+      </>
+    );
+  if (activeSport(career))
+    return (
+      <>
+        <div className="screen-head"><h2>Contracts · {sportLabel(activeSport(career)!.sport)}</h2></div>
+        <p className="muted screen-note">{monthLabel(monthOf(circuit, nextPlayerCard(circuit)))} · each opponent tougher than the last</p>
+        <DealSummary career={career} />
+        {sponsors}
+        <SportContract career={career} onSign={onSignSport} />
       </>
     );
   return (
@@ -878,6 +934,8 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
   const records = playerRecords(career);
   const me = recordOf(circuit, PLAYER);
   const build = playerBuild(career);
+  const shown = ACHIEVEMENTS.filter((a) => !a.secret || a.id in career.achievements);
+  const { sport } = career;
   return (
     <>
       <div className="screen-head"><h2><Flag country={career.home?.country} scale={2} /> {career.name}</h2></div>
@@ -894,9 +952,10 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
       </div>
       <h3>Career</h3>
       <div className="career-tiles">
-        <div className="tile"><span className="muted">Amateur record</span><strong>{recordLine(records.amateur)}</strong></div>
+        {sport && <div className="tile"><span className="muted">{sportLabel(sport.sport)} record</span><strong>{recordLine({ ...sport, lastCard: 0 })}{sport.belt && (sport.sport === "wrestling" ? " 🥇" : " 🏆")}</strong></div>}
+        {(!sport || sport.over) && <div className="tile"><span className="muted">Amateur record</span><strong>{recordLine(records.amateur)}</strong></div>}
         {records.pro && <div className="tile"><span className="muted">Pro record</span><strong>{recordLine(records.pro)}</strong></div>}
-        <div className="tile"><span className="muted">Win streak</span><strong>{me.streak}</strong></div>
+        <div className="tile"><span className="muted">Win streak</span><strong>{activeSport(career)?.streak ?? me.streak}</strong></div>
         <div className="tile"><span className="muted">Age</span><strong>{ageOf(circuit)}</strong></div>
         <div className="tile"><span className="muted">Wins by</span><strong>{byMethod(history, "win")}</strong></div>
         <div className="tile"><span className="muted">Losses by</span><strong>{byMethod(history, "loss")}</strong></div>
@@ -940,9 +999,9 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
       <h3>Sponsors</h3>
       <SponsorList career={career} />
       {career.circuit.rival && <p className="muted screen-note">Rival: {fighter(career.circuit, career.circuit.rival)?.name}. Your next fight with them counts {RIVAL_POP}× for popularity.</p>}
-      <h3>Achievements · {Object.keys(career.achievements).length}/{ACHIEVEMENTS.length}</h3>
+      <h3>Achievements · {Object.keys(career.achievements).length}/{shown.length}</h3>
       <div className="achievements">
-        {ACHIEVEMENTS.map((a) => {
+        {shown.map((a) => {
           const got = career.achievements[a.id];
           return (
             <div key={a.id} className={`achievement ${got ? "got" : ""}`}>
@@ -965,7 +1024,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
             {history.map((h, i) => (
               <tr key={history.length - i}>
                 <td className={`result-${h.outcome}`}>{RESULT[h.outcome]}</td>
-                <td>{h.title && "🏆 "}{h.opponent}{h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}</td>
+                <td>{h.title && "🏆 "}{h.opponent}{h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}</td>
                 <td>{METHOD[h.method]}</td>
                 <td className="muted">{h.card !== undefined ? monthLabel(monthOf(career.circuit, h.card)) : ""}</td>
               </tr>
@@ -1005,6 +1064,14 @@ function DealSummary({ career }: { career: Career }) {
   const k = circuit.contract;
   const pay = money(currentPurse(career));
   if (circuit.over) return null;
+  const sport = activeSport(career);
+  if (sport)
+    return (
+      <div className="lobby-card deal">
+        <strong>{sportLabel(sport.sport)} purse</strong>
+        <span className="muted">{money(purse(sport.wins).show)} to show and the same again to win, up 10% for every win</span>
+      </div>
+    );
   if (!k || circuit.level === "amateur")
     return (
       <div className="lobby-card deal">
@@ -1038,10 +1105,12 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
+  /** Sign for your next boxing or wrestling match. */
+  onSignSport: () => void;
   /** Advance to the signed fight, or resume the unfinished one. */
   onFight: () => void;
   /** Give up the unfinished fight. */
@@ -1068,7 +1137,8 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
   const rank = rankOf(circuit, PLAYER);
   const champ = champion(circuit) === PLAYER;
   const { defenses } = divisionOf(circuit);
-  const league = leagueName(career.home, circuit.level);
+  const sport = activeSport(career);
+  const league = sport ? `${career.home ? `${career.home.region} ` : ""}${sportLabel(sport.sport)}` : leagueName(career.home, circuit.level);
   // Leagues that want to sign you: take an offer now, or any time between fights.
   const bids = circuit.over ? [] : circuit.bids.filter((l) => levelRank(l) > levelRank(circuit.level));
   const [rankingsLevel, setRankingsLevel] = useState<Level>(circuit.level);
@@ -1100,6 +1170,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
     ...(points > 0 && { gym: String(points) }),
     ...((xp > 0 || loadoutShort) && { moves: loadoutShort ? "!" : String(xp) }),
     ...(!career.inFight && circuit.offers.length > 0 && { contracts: String(circuit.offers.length) }),
+    ...(!career.inFight && sport && !circuit.over && { contracts: "1" }),
   };
   return (
     <div className="career">
@@ -1145,7 +1216,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
         <div className="career-status-text">
           <strong><Flag country={career.home?.country} /> {career.name}{champ && " 🏆"}</strong>
           <span className="muted">
-            {me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}
+            {sport ? `${sport.wins}-${sport.losses}-${sport.draws} ${sportLabel(sport.sport).toLowerCase()}${sport.streak >= 2 ? ` · won ${sport.streak} straight` : ""} · age ${ageOf(circuit)}` : <>{me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}</>}
           </span>
         </div>
         <div className="career-pop" title={`Popularity: ${popularityLabel(career.popularity.score)}`}>⭐ {career.popularity.score}</div>
@@ -1181,7 +1252,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
                 <strong>{TheLeague(career.home, level)} wants to sign you</strong>
                 <span className="muted">
                   {CONTRACTS.prospect.label} at {money(startingPurse(career, level))} a fight: {CONTRACTS.prospect.fights} fights, win {CONTRACTS.prospect.keep} to be offered another.{" "}
-                  {career.inFight ? "Sign once your signed fight's done." : `You'd leave ${theLeague(career.home, circuit.level)} for good.`}
+                  {career.inFight ? "Sign once your signed fight's done." : `You'd leave ${sport ? sportLabel(sport.sport).toLowerCase() : theLeague(career.home, circuit.level)} for good.`}
                 </span>
                 <button className="primary" disabled={!!career.inFight} onClick={() => onSignWith(level)}>Sign</button>
               </div>
@@ -1211,18 +1282,34 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
 
             {signed && (
               <div className="lobby-card fight-night">
-                <strong>{cardName(career.home, circuit.card!.number, circuit.level)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
-                <span className="muted">{bout?.rounds ?? 3} rounds{signed.title ? " for the belt" : ""} · the card before yours is in the books below</span>
+                {signed.sport && sport ? (
+                  <>
+                    <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
+                    <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "boxing" ? ` for ${signed.opponent}'s belt` : " for the gold medal") : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
+                  </>
+                ) : (
+                  <>
+                    <strong>{cardName(career.home, circuit.card!.number, circuit.level)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
+                    <span className="muted">{bout?.rounds ?? 3} rounds{signed.title ? " for the belt" : ""} · the card before yours is in the books below</span>
+                  </>
+                )}
                 {bout && <ScoutingReport career={career} id={opponentIn(bout, PLAYER)} />}
                 {loadoutShort ? (
                   <button className="primary" onClick={() => go("moves")}>Fill your loadout first</button>
                 ) : (
-                  <button className="primary" onClick={() => setTape(true)}>Advance to fight</button>
+                  <button className="primary" onClick={() => (signed.sport ? onFight() : setTape(true))}>Advance to fight</button>
                 )}
               </div>
             )}
 
-            {!career.inFight && !circuit.over && (
+            {!career.inFight && !circuit.over && sport && (
+              <>
+                <h3>Next up</h3>
+                <SportContract career={career} onSign={onSignSport} />
+              </>
+            )}
+
+            {!career.inFight && !circuit.over && !sport && (
               <div className="lobby-card fight-night">
                 <strong>No fight signed</strong>
                 <span className="muted">{circuit.offers.length} contracts on offer for {cardName(career.home, nextPlayerCard(circuit), circuit.level)}.</span>
@@ -1265,7 +1352,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onOpen={open} onHome={() => go("home")} />
+            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onOpen={open} onHome={() => go("home")} />
           ))}
         {tab === "rankings" &&
           (profiles.length > 0 ? (

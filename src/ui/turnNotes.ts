@@ -43,6 +43,8 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
   if (find("gameOver")) return null;
 
   // Knocked down: what to do about it comes first.
+  if (state.fighters[me].downed && state.config.ruleset === "boxing")
+    return `You're down. Stand Up costs ${state.config.standUpStamina} stamina: stay down this turn and the referee counts you out.`;
   if (state.fighters[me].downed)
     return "You're down. Stand Up costs 2 stamina. Stay down and their next punch takes you to the mat in mount, unless your guard's up.";
 
