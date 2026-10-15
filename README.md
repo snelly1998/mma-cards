@@ -54,7 +54,8 @@ and dirty boxing allowed, no ground; no hitting a downed fighter, and staying do
 tougher than the last, while the cards go on without you (`Circuit.away`). Purses, XP, gyms and time work as in MMA; your loadout
 fights with only its legal cards, topped up from the legal moves you know. A loss sends you to MMA: the amateurs if it was one of
 your first 3 fights, the regionals (prospect's deal) after that. 3 wins in a row earns a standing regional offer. 10 boxing wins
-and the next opponent is Money Maywezzer (5 rounds, 60 health): beat him for $1,000,000, his belt, and a move to the regionals.
+and the next opponent is Money Maywezzer; 10 wrestling wins and it's a gold medal match with Sasha Karelinov (both 5 rounds,
+60 health). Beat either for $1,000,000, the belt or the gold, a secret achievement, and a move to the regionals.
 
 ```
 ```

@@ -1,7 +1,8 @@
 // Single-sport careers: start out boxing or wrestling instead of in the MMA amateurs. You climb a ladder of opponents,
 // each one tougher than the last, under that sport's rules, until you lose: then it's MMA for you, in the amateurs if
 // it was one of your first fights, the regional promotion if not. Win a few in a row and the regionals offer to take
-// you early. And there's one fight nobody talks about: win enough boxing matches and Money Maywezzer calls.
+// you early. And there's one fight nobody talks about: win enough boxing matches and Money Maywezzer calls; win enough
+// wrestling matches and you wrestle Sasha Karelinov for Olympic gold.
 
 import { RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
@@ -27,12 +28,52 @@ export const PATHS: { id: CareerPath; label: string; blurb: string }[] = [
 export const EARLY_FIGHTS = 3;
 /** Win this many in a row and the regional promotion offers to sign you (you can say no and keep going). */
 export const SWITCH_STREAK = 3;
-/** Win this many boxing matches and Money Maywezzer wants a fight. Tell nobody. */
-export const MAYWEZZER_AFTER = 10;
-/** What beating him pays, all told. */
-export const MAYWEZZER_PURSE = 1_000_000;
-export const MAYWEZZER_ID = "maywezzer";
-export const MAYWEZZER_NAME = "Money Maywezzer";
+/** Win this many matches and the sport's legend wants a fight. Tell nobody. */
+export const BOSS_AFTER = 10;
+/** What beating them pays, all told. */
+export const BOSS_PURSE = 1_000_000;
+
+/** Each sport's hidden last fight: who, what's on the line, and what everyone says about it. */
+export interface Boss {
+  id: string;
+  name: string;
+  /** The fight's tag on the contract, e.g. "Money fight". */
+  tag: string;
+  /** What winning gets you besides the money: "belt" or "gold medal". */
+  prize: string;
+  height: number;
+  weight: number;
+  /** Who makes the call, and what they say (`name` is yours, `wins` your wins). */
+  caller: string;
+  call: (name: string, wins: number) => string;
+  /** What they say when you've beaten them. */
+  beaten: (name: string) => string;
+}
+
+export const BOSSES: Record<Sport, Boss> = {
+  boxing: {
+    id: "maywezzer",
+    name: "Money Maywezzer",
+    tag: "Money fight",
+    prize: "belt",
+    height: 68,
+    weight: 147,
+    caller: "A private number",
+    call: (name, wins) => `${name}. Money Maywezzer here. ${wins} wins and nobody's touched you? I don't believe it. One fight, five rounds, my belt on the line, and $1,000,000 if you can take it from me. You can't.`,
+    beaten: (name) => `You beat me, ${name}. Nobody beats me. Take the belt and the million, and take your business to the cage: boxing's not big enough for both of us.`,
+  },
+  wrestling: {
+    id: "karelinov",
+    name: "Sasha Karelinov",
+    tag: "Gold medal match",
+    prize: "gold medal",
+    height: 75,
+    weight: 230,
+    caller: "The Olympic committee",
+    call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: five rounds against Sasha Karelinov, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
+    beaten: (name) => `Gold, ${name}. Karelinov shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
+  },
+};
 
 export interface SportOpponent {
   id: string;
@@ -42,7 +83,7 @@ export interface SportOpponent {
   /** How often they give away their next move. */
   tell: number;
   rounds: 3 | 5;
-  /** Money Maywezzer: a five-round fight for the belt and the big purse. */
+  /** The sport's legend (see `BOSSES`): a five-round fight for the belt or the gold, and the big purse. */
   boss?: boolean;
 }
 
@@ -56,7 +97,7 @@ export interface SportCareer {
   streak: number;
   /** Who you fight next. */
   next: SportOpponent;
-  /** You beat Money Maywezzer: the belt's yours. */
+  /** You beat the sport's legend: Money Maywezzer's belt, or Olympic gold. */
   belt?: boolean;
   /** How it ended: a loss sent you to MMA, you took the regional offer, or you won the belt. Null while it's on. */
   over: "lost" | "switched" | "belt" | null;
@@ -86,7 +127,7 @@ export function opponentFor(sport: Sport, seed: number, n: number): SportOpponen
   const style = STYLES[sport === "boxing" ? "boxer" : "wrestler"];
   const between = ([lo, hi]: [number, number]) => lo + Math.floor(next() * (hi - lo + 1));
   const look = { ...randomLook(s).look, height: between(style.height), weight: between(style.weight) };
-  const step = Math.min(n, MAYWEZZER_AFTER - 1);
+  const step = Math.min(n, BOSS_AFTER - 1);
   return {
     id: `${sport}-${n}`,
     name,
@@ -97,11 +138,12 @@ export function opponentFor(sport: Sport, seed: number, n: number): SportOpponen
   };
 }
 
-export function maywezzer(seed: number): SportOpponent {
+export function bossFor(sport: Sport, seed: number): SportOpponent {
+  const b = BOSSES[sport];
   return {
-    id: MAYWEZZER_ID,
-    name: MAYWEZZER_NAME,
-    look: { ...randomLook(seed ^ 0x6d6f6e79).look, height: 68, weight: 147 },
+    id: b.id,
+    name: b.name,
+    look: { ...randomLook(seed ^ 0x6d6f6e79).look, height: b.height, weight: b.weight },
     health: 60,
     tell: 0.05,
     rounds: 5,

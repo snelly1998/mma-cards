@@ -19,7 +19,7 @@ import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, toggle
 import type { Moves } from "./moves";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
-import { EARLY_FIGHTS, MAYWEZZER_AFTER, MAYWEZZER_NAME, MAYWEZZER_PURSE, SWITCH_STREAK, maywezzer, newSport, opponentFor, sportFights, sportLabel } from "./sport";
+import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, bossFor, newSport, opponentFor, sportFights, sportLabel } from "./sport";
 import type { CareerPath, Sport, SportCareer } from "./sport";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
@@ -543,10 +543,11 @@ function recordResult(before: Career, r: FightResult): Career {
 }
 
 /**
- * A boxing or wrestling match on the record: paid at the amateur purse (Money Maywezzer pays a million), XP, popularity,
+ * A boxing or wrestling match on the record: paid at the amateur purse (the sport's legend pays a million), XP, popularity,
  * the cards in between fought, and then on up the ladder. A loss sends you to MMA: the amateurs if it was one of your
  * first fights, the regionals after that. A win streak earns a standing regional offer, and enough boxing wins earn
- * Money Maywezzer, who sends you to the regionals with his belt. No mic: that's an MMA thing.
+ * a fight with the sport's legend (Money Maywezzer's belt, or Olympic gold), which sends you to the regionals. No mic:
+ * that's an MMA thing.
  */
 function recordSportResult(before: Career, r: FightResult): Career {
   const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
@@ -555,7 +556,7 @@ function recordSportResult(before: Career, r: FightResult): Career {
   const label = sportLabel(s.sport);
   const won = r.outcome === "win";
   const paid = boss && won
-    ? payday(c.training, 0, "win", { base: MAYWEZZER_PURSE / 2 })
+    ? payday(c.training, 0, "win", { base: BOSS_PURSE / 2 })
     : payday(c.training, s.wins, r.outcome, { level: "amateur" });
   const dropped = paid.payday.droppedFrom;
   const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: boss, at: Date.now(), card: c.circuit.card?.number, level: "amateur", sport: s.sport }, ...c.history];
@@ -572,11 +573,12 @@ function recordSportResult(before: Career, r: FightResult): Career {
   };
   const news: Notice[] = [];
   const regional = leagueName(c.home, "regional");
+  const legend = BOSSES[s.sport];
   if (boss && won) {
     sport = { ...sport, belt: true, over: "belt" };
     circuit = enterMma(circuit, "regional");
-    news.push({ from: MAYWEZZER_NAME, text: `You beat me, ${c.name}. Nobody beats me. Take the belt and the million, and take your business to the cage: boxing's not big enough for both of us.` });
-    news.push({ from: regional, text: `The whole region saw you beat ${MAYWEZZER_NAME}, ${c.name}. You're on a prospect's deal with ${theLeague(c.home, "regional")}: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.` });
+    news.push({ from: s.sport === "boxing" ? legend.name : "Coach Davis", text: legend.beaten(c.name) });
+    news.push({ from: regional, text: `The whole region saw you beat ${legend.name}, ${c.name}. You're on a prospect's deal with ${theLeague(c.home, "regional")}: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.` });
   } else if (r.outcome === "loss") {
     const level = fought < EARLY_FIGHTS ? "amateur" : "regional";
     sport = { ...sport, over: "lost" };
@@ -588,10 +590,10 @@ function recordSportResult(before: Career, r: FightResult): Career {
         : `That's ${label.toLowerCase()} done for you, ${c.name}, but you went ${sport.wins}-${sport.losses}${sport.draws ? `-${sport.draws}` : ""} and people noticed. ${TheLeague(c.home, "regional")} will take you on a prospect's deal: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.`,
     });
   } else {
-    const next = s.sport === "boxing" && sport.wins >= MAYWEZZER_AFTER && !s.next.boss ? maywezzer(s.seed) : opponentFor(s.sport, s.seed, fought + 1);
+    const next = sport.wins >= BOSS_AFTER && !s.next.boss ? bossFor(s.sport, s.seed) : opponentFor(s.sport, s.seed, fought + 1);
     sport = { ...sport, next };
     if (next.boss) {
-      news.push({ from: "A private number", text: `${c.name}. ${MAYWEZZER_NAME} here. ${sport.wins} wins and nobody's touched you? I don't believe it. One fight, five rounds, my belt on the line, and ${money(MAYWEZZER_PURSE)} if you can take it from me. You can't.` });
+      news.push({ from: legend.caller, text: legend.call(c.name, sport.wins) });
     }
     if (sport.streak >= SWITCH_STREAK && !circuit.bids.includes("regional")) {
       circuit = { ...circuit, bids: ["regional", ...circuit.bids] };

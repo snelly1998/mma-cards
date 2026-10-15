@@ -16,7 +16,7 @@ import type { Career, FightRecord, Method } from "../career/store";
 import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
-import { EARLY_FIGHTS, PATHS, SWITCH_STREAK, sportBot, sportFights, sportLabel } from "../career/sport";
+import { BOSSES, EARLY_FIGHTS, PATHS, SWITCH_STREAK, sportBot, sportFights, sportLabel } from "../career/sport";
 import type { CareerPath } from "../career/sport";
 import { RULESETS } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
@@ -793,9 +793,9 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
       <div className={`menu-card contract ${next.boss ? "title" : ""}`}>
         <span className="contract-head">
           <span className="muted">{sportLabel(sport.sport)} · fight {sportFights(sport) + 1} · {next.rounds} rounds</span>
-          <span className="contract-tag">{next.boss ? "Money fight" : ""}</span>
+          <span className="contract-tag">{next.boss ? BOSSES[sport.sport].tag : ""}</span>
         </span>
-        <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `🏆 ${next.name}` : next.name}</strong>
+        <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${sport.sport === "wrestling" ? "🥇" : "🏆"} ${next.name}` : next.name}</strong>
         <span className="muted">{next.health} health · {STYLES[sport.sport === "boxing" ? "boxer" : "wrestler"].blurb}</span>
         <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
         <span className="muted">{RULESETS[sport.sport].blurb}</span>
@@ -952,7 +952,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
       </div>
       <h3>Career</h3>
       <div className="career-tiles">
-        {sport && <div className="tile"><span className="muted">{sportLabel(sport.sport)} record</span><strong>{recordLine({ ...sport, lastCard: 0 })}{sport.belt && " 🏆"}</strong></div>}
+        {sport && <div className="tile"><span className="muted">{sportLabel(sport.sport)} record</span><strong>{recordLine({ ...sport, lastCard: 0 })}{sport.belt && (sport.sport === "wrestling" ? " 🥇" : " 🏆")}</strong></div>}
         {(!sport || sport.over) && <div className="tile"><span className="muted">Amateur record</span><strong>{recordLine(records.amateur)}</strong></div>}
         {records.pro && <div className="tile"><span className="muted">Pro record</span><strong>{recordLine(records.pro)}</strong></div>}
         <div className="tile"><span className="muted">Win streak</span><strong>{activeSport(career)?.streak ?? me.streak}</strong></div>
@@ -1285,7 +1285,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
                 {signed.sport && sport ? (
                   <>
                     <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
-                    <span className="muted">{sport.next.rounds} rounds{signed.title ? ` for ${signed.opponent}'s belt` : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
+                    <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "boxing" ? ` for ${signed.opponent}'s belt` : " for the gold medal") : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
                   </>
                 ) : (
                   <>
