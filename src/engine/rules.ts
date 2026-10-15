@@ -1,4 +1,5 @@
 // Legality: what a fighter may do given the current state. Pure functions.
+import { legalIn } from "./rulesets";
 
 import { getCard } from "./cards";
 import {
@@ -47,6 +48,7 @@ export function effectiveSpeed(state: GameState, id: FighterId, card: AttackCard
  */
 export function cardUsable(state: GameState, id: FighterId, card: Card): boolean {
   if (card.phase !== state.phase) return false;
+  if (!legalIn(state.config.ruleset, card.id)) return false;
   const pos = positionOf(state, id);
   if (card.requires && pos !== card.requires) return false;
   if (state.fighters[id].downed && card.kind !== "defense") return false;
@@ -198,6 +200,8 @@ export function legalAttacks(state: GameState, id: FighterId, origin?: Hex, stam
     if (withMove !== null && !canMoveWith(card, withMove)) return;
     // A downed opponent can only be punched: kicking a grounded fighter is illegal, and they're already down.
     if (opp.downed && card.strike !== "punch") return;
+    // Boxing: no hitting a fighter who's down. They get the count instead.
+    if (opp.downed && state.config.ruleset === "boxing") return;
     // Clinch / ground: the fighters are locked together, so the only anchor is the opponent's hex.
     const anchors = isLocked(state) ? [opp.hex] : neighbours(from).filter((h) => onBoard(h, state.config.boardRadius));
     for (const anchor of anchors) {

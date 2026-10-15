@@ -4,11 +4,13 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, STYLES, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance } from "../career/circuit";
-import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, changeGym, deleteCareer, signSportFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
+import { sportBot, sportDeck, sportLabel } from "../career/sport";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
+import type { Sport } from "../career/sport";
 import { botMatch } from "../match/botMatch";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
@@ -113,6 +115,14 @@ export function App() {
   function startCareerFight() {
     if (!career?.inFight) return;
     const { opponentId, opponent, title, state: resume } = career.inFight;
+    const sport = career.inFight.sport && activeSport(career);
+    if (sport) {
+      const them = sport.next;
+      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport);
+      updateCareer(fightProgress(career, m.initial));
+      startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: sport.sport, boss: !!them.boss });
+      return;
+    }
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
     const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks);
@@ -272,7 +282,7 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onSign={signCareerFight} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
                 onLearn={(id) => updateCareer(learnMove(career, id))}
@@ -285,7 +295,7 @@ export function App() {
                 onExit={() => setScreen("home")}
               />
             ) : (
-              <CareerStart onStart={(name, look, home, age) => updateCareer(newCareer(name, look, home, age))} />
+              <CareerStart onStart={(name, look, home, age, path) => updateCareer(newCareer(name, look, home, age, path))} />
             ))}
 
           {screen !== "home" && !(screen === "career" && career) && (
@@ -310,15 +320,16 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · For the belt" : ""}` : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
         bout && career
           ? {
               playerName: career.name,
               home: career.home,
-              opponentCountry: countryFor(bout.opponent, career.home, isInternational(bout.opponentId)),
-              local: !isInternational(bout.opponentId),
+              opponentCountry: countryFor(bout.opponent, career.home, bout.boss || isInternational(bout.opponentId)),
+              local: !bout.boss && !isInternational(bout.opponentId),
+              sport: !!bout.sport,
               title: bout.title,
               defending: bout.defending,
               onProgress: (state) => updateCareer(fightProgress(career, state)),
@@ -389,6 +400,10 @@ interface CareerBout {
   title: boolean;
   card: number;
   defending: boolean;
+  /** A boxing or wrestling match (the card is just when it's held: the fight isn't on it). */
+  sport?: Sport;
+  /** Money Maywezzer. */
+  boss?: boolean;
 }
 
 /** A career fight: no rematches, and the result goes on your record. */
@@ -409,6 +424,8 @@ interface CareerFight {
   onProgress: (state: GameState) => void;
   /** Use the mic after a finish. */
   onMic: (choice: MicChoice) => void;
+  /** A boxing or wrestling match: no card results after it (it wasn't on the card). */
+  sport?: boolean;
 }
 
 function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
@@ -851,7 +868,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                 </div>
                 {(f.downed || f.counterReady || f.broken.head || f.broken.body || f.broken.legs) && (
                   <div className="conditions" data-tut={`cond-${f.id}`}>
-                    {f.downed && <span className="cond down" title="On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it">DOWN</span>}
+                    {f.downed && <span className="cond down" title={view.config.ruleset === "boxing" ? "On the canvas: stand up this turn or be counted out" : "On the canvas: get up before they pounce — a punch while you're down puts them on top, in mount unless you guard it"}>DOWN</span>}
                     {f.counterReady && <span className="cond counter" title="Just slipped a strike: this turn, every clean hit they land is a crit">COUNTER</span>}
                     {f.broken.head && <span className="cond" title={AREA_DEBUFF.head}>ROCKED</span>}
                     {f.broken.body && <span className="cond" title={AREA_DEBUFF.body}>WINDED</span>}
@@ -932,7 +949,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                   : `${match.label} wins.`}
               <HowItEnded state={state} />
               {career.after?.mic && <MicCard career={career.after} onMic={career.onMic} />}
-              {career.after && !career.after.mic && (
+              {career.after && !career.after.mic && !career.sport && (
                 <div className="result-card">
                   <CardResults career={career.after} card={career.after.circuit.last!} />
                 </div>

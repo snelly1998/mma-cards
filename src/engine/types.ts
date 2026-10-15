@@ -1,6 +1,7 @@
 import type { FaceLook } from "../sprites/face";
 import type { Hex } from "./hex";
 import type { Decision } from "./judges";
+import type { Ruleset } from "./rulesets";
 
 // ---------- Phases ----------
 
@@ -204,6 +205,8 @@ export interface GameConfig {
   /** Both fighters landing a clean Sub the same turn is a struggle: each loses this much stamina (instead of the Sub's drain) and nobody taps. */
   subStruggleStamina: number;
   handSize: Record<CardKind, number>;
+  /** Which cards are legal, and boxing's knockdown rules (see `RULESETS`). Unset is MMA. */
+  ruleset?: Ruleset;
 }
 
 export interface GameState {

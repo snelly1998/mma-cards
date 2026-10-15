@@ -182,7 +182,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const scoreMove = (p: MovePlay, sta = afterCost): number => {
     // Winded: Rest is the only stamina coming back, so it's worth more. A Rest the regen would have covered is wasted.
     if (isRest(p)) return (restGain(sta) / cfg.restStamina) * staminaNeed * (me.broken.body ? W.restWinded : W.rest) + danger * W.dangerRest;
-    if (!isCardMove(p)) return W.standUp; // stand up from a knockdown before they punch you into mount
+    // Stand up from a knockdown before they punch you into mount (in boxing, before you're counted out).
+    if (!isCardMove(p)) return cfg.ruleset === "boxing" ? 100 : W.standUp;
     const card = getCard(me.hand.movement[p.cardIndex]) as MovementCard;
     return scoreCardMove(card) + bias(card.id);
   };

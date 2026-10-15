@@ -24,6 +24,7 @@ src/engine/   Fight engine. Pure TypeScript, zero DOM/React. Copy this folder an
   rules.ts      legality: arcs, move destinations, commit validation, enumerateCommits
   resolve.ts    resolveTurn(state, [commitA, commitB]) → next state  (the whole turn)
   game.ts       createGame(), DEFAULT_CONFIG
+  rulesets.ts   MMA / Boxing / Wrestling: the legal cards in each, the sport decks, boxing's count (GameConfig.ruleset)
   index.ts      public surface
 
 src/ai/       Bots. Depend only on src/engine.
@@ -42,6 +43,20 @@ src/match/    The Match interface the fight screen plays against: a bot (botMatc
 src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format; peerMatch.ts hosts/joins.
 
 sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/countered per game)
+sim/sports.ts     boxing and wrestling bot-vs-bot: every fight ends, no illegal cards, how they end
+```
+
+## Career paths
+
+A new career picks a path (`src/career/sport.ts`). **MMA (Classic)** starts in the amateurs. **Boxing** (punches only, the clinch
+and dirty boxing allowed, no ground; no hitting a downed fighter, and staying down a turn is a count-out KO) and **Wrestling**
+(only takedowns standing, trips in the clinch, no strikes on the ground) start on a ladder of opponents outside the circuit, each
+tougher than the last, while the cards go on without you (`Circuit.away`). Purses, XP, gyms and time work as in MMA; your loadout
+fights with only its legal cards, topped up from the legal moves you know. A loss sends you to MMA: the amateurs if it was one of
+your first 3 fights, the regionals (prospect's deal) after that. 3 wins in a row earns a standing regional offer. 10 boxing wins
+and the next opponent is Money Maywezzer (5 rounds, 60 health): beat him for $1,000,000, his belt, and a move to the regionals.
+
+```
 ```
 
 ## Tutorial

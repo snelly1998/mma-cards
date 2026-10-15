@@ -515,7 +515,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   for (const me of f) me.health = Math.max(0, me.health);
   state.turn += 1;
 
-  const dead = [f[0].health <= 0, f[1].health <= 0];
+  // Boxing: down at the start of the turn and still down at the end of it, and that's the count. Counted out: a KO.
+  const countedOut = ([0, 1] as FighterId[]).map((id) => state.config.ruleset === "boxing" && input.fighters[id].downed && f[id].downed);
+  const dead = [f[0].health <= 0 || countedOut[0], f[1].health <= 0 || countedOut[1]];
   let reason = "";
   let decision: Decision | undefined;
   if (dead[0] && dead[1]) (state.winner = "draw"), (reason = "KO");
