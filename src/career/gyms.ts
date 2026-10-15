@@ -6,7 +6,7 @@ import type { Area } from "../engine";
 import type { Level, Outcome } from "./circuit";
 import { DEFENSE_BONUS } from "./contracts";
 
-export type GymId = "davis" | "iron" | "apex" | "jww";
+export type GymId = "davis" | "iron" | "aka" | "apex" | "jww";
 
 export interface Gym {
   id: GymId;
@@ -17,17 +17,22 @@ export interface Gym {
   fee: number;
   /** Training points it gives you after every fight. */
   points: number;
-  /** The hardest moves it can teach: a move's tier has to be this or lower (see `MOVE_TIERS`). The top two both teach tier 3. */
+  /** The hardest moves it can teach: a move's tier has to be this or lower (see `MOVE_TIERS`). Two gyms teach each tier past 1. */
   tier: 1 | 2 | 3;
   blurb: string;
 }
 
+/**
+ * Cheapest first. Each step up buys one thing at a time, so nobody gets strong too fast: Parachute Box opens the tier 2
+ * moves for an amateur's budget, the Academy adds a second training point, Kinda Top Team the tier 3 moves, and the
+ * Co-operative a third point, priced for the national leagues. Ids are the old gyms', so saves still find them.
+ */
 export const GYMS: Record<GymId, Gym> = {
   davis: { id: "davis", name: "Coach Davis' Yoga Studio", signUp: 0, fee: 0, points: 1, tier: 1, blurb: "Free. Mostly stretching. Coach Davis believes in you." },
-  iron: { id: "iron", name: "Iron Temple MMA", signUp: 1_000, fee: 500, points: 2, tier: 2, blurb: "Real mats, real sparring partners, a coach who yells." },
-  // Was Apex Fight Academy: the id stays "apex" so saves still find it.
-  apex: { id: "apex", name: "Kinda-Top Team", signUp: 10_000, fee: 1_500, points: 3, tier: 3, blurb: "Where the pros train. Most of them. Some of the time." },
-  jww: { id: "jww", name: "Jackson Wink Wink Academy", signUp: 50_000, fee: 5_000, points: 4, tier: 3, blurb: "Champions train here. The altitude alone is worth the fee, they say. Wink." },
+  iron: { id: "iron", name: "Parachute Box", signUp: 500, fee: 200, points: 1, tier: 2, blurb: "A boxing gym above a skydiving shop. Cheap, loud, and they know their combinations." },
+  aka: { id: "aka", name: "African Karate Academy", signUp: 2_500, fee: 750, points: 2, tier: 2, blurb: "Hard floors, harder sensei. Twice the work, and you feel every bit of it." },
+  apex: { id: "apex", name: "Kinda Top Team", signUp: 10_000, fee: 2_000, points: 2, tier: 3, blurb: "Where the pros train. Most of them. Some of the time." },
+  jww: { id: "jww", name: "Baltic Avenue Laboratory Co-operative", signUp: 40_000, fee: 5_000, points: 3, tier: 3, blurb: "Cheap rent, expensive science. Everyone owns a share, nobody owns a clipboard." },
 };
 
 /** Where every new fighter starts, and where you end up when you can't pay. */
