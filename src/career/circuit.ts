@@ -754,8 +754,8 @@ function freshName(c: Circuit, r: Rng): string {
 
 /**
  * Everyone who's 45 as of the last card held retires, except anyone in `keep` (signed on the next card), who goes once
- * they've fought. A newcomer with the same health and style takes their place, at the bottom of the rankings with a
- * clean record; a champion who retires leaves the belt vacant. You retire at 45 too, and that ends your career.
+ * they've fought. A newcomer of the same style takes their place (see `debut`), at the bottom of the rankings: with a
+ * clean record, or in a national league a record from abroad. A champion who retires leaves the belt vacant. You retire at 45 too, and that ends your career.
  */
 function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
   const r = rng(c.rng);
@@ -775,7 +775,8 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
           [level]: {
             ...d,
             rankings: [...d.rankings.filter((x) => x !== id), newcomer.id],
-            records: { ...d.records, [newcomer.id]: { ...FRESH } },
+            // Signed from abroad by a national league, they come with a record from their fights there.
+            records: { ...d.records, [newcomer.id]: NATIONAL.includes(level) ? startingRecord(DIVISIONS[level], DIVISIONS[level].size - 1, r) : { ...FRESH } },
             vacant: d.vacant || wasChamp,
             defenses: wasChamp ? 0 : d.defenses,
             rematch: d.rematch && [d.rematch.champion, d.rematch.challenger].includes(id) ? null : d.rematch,
