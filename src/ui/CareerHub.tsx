@@ -5,7 +5,7 @@ import {
 } from "../career/circuit";
 import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
-import { DEFAULT_CONFIG, GUARD_LABELS, PHASES, getCard, maxLevel, roundOf } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, buildOf, money } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
@@ -13,7 +13,7 @@ import { CROWD_POP, RIVAL_POP, currentPurse, playerBuild, playerRecords, recordL
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
-import { KINDS, MAX_COPIES, MOVE_TIERS, cantLearn, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
+import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
@@ -615,15 +615,18 @@ function MoveSummary({ open, onToggle, children }: { open: boolean; onToggle: ()
  * The Moves screen: XP to spend, your loadout pile by pile (copies of each card, and training one up a level), and the
  * moves you could learn, locked behind a better gym where yours can't teach them.
  */
-function MovesScreen({ career, midFight, onLearn, onLevel, onCopies }: {
+function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   career: Career;
   /** A fight's on: its deck was dealt when it started, so changes wait for the next one. */
   midFight: boolean;
   onLearn: (id: string) => void;
   onLevel: (id: string) => void;
   onCopies: (id: string, n: number) => void;
+  onPerk: (id: string) => void;
 }) {
   const m = career.moves;
+  const slots = perkSlots(career.wins);
+  const nextSlot = PERK_SLOTS_AT.find((n) => career.wins < n);
   const tier = GYMS[career.training.gym].tier;
   const short = shortPiles(m);
   const learnable = Object.keys(MOVE_TIERS).filter((id) => !m.known.includes(id));
@@ -650,6 +653,30 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies }: {
         </p>
       )}
 
+      <h3>Perks <span className="muted">{m.perks.length}/{slots}</span></h3>
+      <p className="muted train-hint">
+        {slots === 0
+          ? `Your first perk slot opens at ${PERK_SLOTS_AT[0]} wins. Every perk gives something and costs something.`
+          : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${nextSlot ? ` Another slot opens at ${nextSlot} wins.` : ""}`}
+      </p>
+      <div className="gyms">
+        {PERKS.map((p) => {
+          const on = m.perks.includes(p.id);
+          const full = !on && m.perks.length >= slots;
+          return (
+            <div key={p.id} className={`gym learn-row ${!on && slots === 0 ? "locked" : ""}`}>
+              <div className="move-text">
+                <span><strong>{p.name}</strong>{on && <span className="muted"> ✓ on</span>}</span>
+                <span className="muted">+ {p.gives} · − {p.costs}</span>
+              </div>
+              <button className="small" disabled={midFight || full} title={full ? (slots === 0 ? `Opens at ${PERK_SLOTS_AT[0]} wins` : "Your perk slots are full: take one off first") : undefined} onClick={() => onPerk(p.id)}>
+                {on ? "Remove" : "Pick"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
       {PHASES.map((phase) => (
         <Fragment key={phase}>
           <h3>{PHASE_LABEL[phase]}</h3>
@@ -666,7 +693,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies }: {
                 {ids.map((id) => {
                   const level = levelOf(m, id);
                   const max = maxLevel(getCard(id));
-                  const card = getCard(level > 1 ? `${id}@${level}` : id);
+                  const card = getCard(perkedId(level > 1 ? `${id}@${level}` : id, m.perks));
                   const n = m.deck[phase][kind][id] ?? 0;
                   const why = cantLevel(m, id);
                   return (
@@ -1011,7 +1038,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1026,6 +1053,8 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
   onLearn: (id: string) => void;
   onLevel: (id: string) => void;
   onCopies: (id: string, n: number) => void;
+  /** Turn a perk on or off. */
+  onPerk: (id: string) => void;
   /** Dismiss the notice at this index. */
   onDismiss: (index: number) => void;
   /** Take a league's contract offer. */
@@ -1231,7 +1260,7 @@ export function CareerHub({ career, onSign, onFight, onTowel, onRetire, onChange
           </>
         )}
         {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} />}
-        {tab === "moves" && <MovesScreen career={career} midFight={!!unfinished} onLearn={onLearn} onLevel={onLevel} onCopies={onCopies} />}
+        {tab === "moves" && <MovesScreen career={career} midFight={!!unfinished} onLearn={onLearn} onLevel={onLevel} onCopies={onCopies} onPerk={onPerk} />}
         {tab === "contracts" &&
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />

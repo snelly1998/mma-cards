@@ -4,7 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, STYLES, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance } from "../career/circuit";
-import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { changeGym, deleteCareer, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
@@ -115,7 +115,7 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
-    const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them));
+    const m = botMatch(STYLES[them.style].bot, them.name, them.health, playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks);
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
@@ -278,6 +278,7 @@ export function App() {
                 onLearn={(id) => updateCareer(learnMove(career, id))}
                 onLevel={(id) => updateCareer(levelMove(career, id))}
                 onCopies={(id, n) => updateCareer(setMoveCopies(career, id, n))}
+                onPerk={(id) => updateCareer(toggleCareerPerk(career, id))}
                 onDismiss={(i) => updateCareer(dismissNotice(career, i))}
                 onSignWith={(level) => updateCareer(signWith(career, level))}
                 onSponsor={(id, take) => updateCareer(take ? signSponsor(career, id) : declineSponsor(career, id))}

@@ -15,7 +15,7 @@ import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
 import { GYMS, PURSE_BASE, buildOf, joinGym, money, newTraining, payday, purse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
-import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies } from "./moves";
+import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
@@ -312,6 +312,11 @@ export function levelMove(c: Career, id: string): Career {
 /** Carry `n` copies of a known move in your loadout. */
 export function setMoveCopies(c: Career, id: string, n: number): Career {
   const moves = setCopies(c.moves, id, n);
+  return moves ? { ...c, moves } : c;
+}
+
+export function toggleCareerPerk(c: Career, id: string): Career {
+  const moves = togglePerk(c.moves, id, c.wins);
   return moves ? { ...c, moves } : c;
 }
 

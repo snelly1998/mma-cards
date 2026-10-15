@@ -2,6 +2,7 @@
 
 import { getCard } from "./cards";
 import { drawUpTo } from "./deck";
+import { GAS_TANK_REST, MARATHON_REGEN, NEVER_TAP_RESIST } from "./perks";
 import { judgeFight } from "./judges";
 import type { Decision } from "./judges";
 import { roundOf, startHexes, totalTurns } from "./game";
@@ -220,8 +221,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       if (!mv) continue;
       const me = f[id];
       if ("rest" in mv) {
-        me.stamina = Math.min(me.maxStamina, me.stamina + state.config.restStamina);
-        events.push({ type: "rest", fighter: id, stamina: state.config.restStamina });
+        const rest = state.config.restStamina + (me.perks?.includes("gas_tank") ? GAS_TANK_REST : 0);
+        me.stamina = Math.min(me.maxStamina, me.stamina + rest);
+        events.push({ type: "rest", fighter: id, stamina: rest });
         continue;
       }
       if ("standUp" in mv) {
@@ -407,7 +409,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     // The drain applies first; if it leaves the victim at 0 (before end-of-turn regen), they tap.
     const { by, drain } = cleanSubs[0];
     const victim = f[opponentOf(by)];
-    victim.stamina = Math.max(0, victim.stamina - drain);
+    const resist = victim.perks?.includes("never_tap") ? NEVER_TAP_RESIST : 0;
+    victim.stamina = Math.max(0, victim.stamina - Math.max(1, drain - resist));
     if (victim.stamina <= 0) submittedBy.push(by);
   }
 
@@ -533,7 +536,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   } else {
     for (const me of f) {
       // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
-      const regen = me.broken.body ? 0 : state.config.staminaRegen;
+      const regen = me.broken.body ? 0 : state.config.staminaRegen + (me.perks?.includes("marathon") ? MARATHON_REGEN : 0);
       me.stamina = Math.max(0, Math.min(me.maxStamina, me.stamina + regen));
     }
   }

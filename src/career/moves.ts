@@ -1,7 +1,7 @@
 // Moves: the cards your fighter knows, how far each is trained, and the loadout you take into a fight. Every win is
 // 1 XP, spent on learning a move (your gym has to be good enough to teach it) or on training one you know up a level.
 
-import { CARD_INDEX, DEFAULT_DECK, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel } from "../engine";
+import { CARD_INDEX, DEFAULT_DECK, PERK_INDEX, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel, perkedId } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
 
 export const XP_PER_WIN = 1;
@@ -51,10 +51,27 @@ export interface Moves {
   levels: Record<string, number>;
   /** Your loadout: copies of each known card, by the pile it goes in (plain ids; `fightDeck` adds the levels). */
   deck: DeckList;
+  /** The perks you've picked (see `PERKS`), at most one per slot your wins have opened. */
+  perks: string[];
+}
+
+/** Career wins that open each perk slot. */
+export const PERK_SLOTS_AT = [5, 10];
+
+export function perkSlots(wins: number): number {
+  return PERK_SLOTS_AT.filter((n) => wins >= n).length;
+}
+
+/** Turn a perk on or off; null if it's already on or there's no open slot for it. */
+export function togglePerk(m: Moves, id: string, wins: number): Moves | null {
+  if (!PERK_INDEX[id]) return null;
+  if (m.perks.includes(id)) return { ...m, perks: m.perks.filter((p) => p !== id) };
+  if (m.perks.length >= perkSlots(wins)) return null;
+  return { ...m, perks: [...m.perks, id] };
 }
 
 export function newMoves(xp = 0): Moves {
-  return { xp, known: STARTER_MOVES.slice(), levels: {}, deck: defaultDeck(STARTER_MOVES) };
+  return { xp, known: STARTER_MOVES.slice(), levels: {}, deck: defaultDeck(STARTER_MOVES), perks: [] };
 }
 
 export function levelOf(m: Moves, id: string): number {
@@ -121,7 +138,7 @@ export function normalizeMoves(m: Moves): Moves {
       deck[phase][kind] = fits ? pile : defaultPile(known, phase, kind);
     }
   }
-  return { ...m, known, levels, deck };
+  return { ...m, known, levels, deck, perks: (m.perks ?? []).filter((p) => PERK_INDEX[p]) };
 }
 
 /** Why you can't learn a move right now (null if you can). `gymTier` is your gym's. */
@@ -194,14 +211,14 @@ export function shortPiles(m: Moves): { phase: Phase; kind: CardKind; have: numb
   );
 }
 
-/** Your loadout as the engine takes it: every trained card under its leveled id. */
+/** Your loadout as the engine takes it: every trained card under its leveled id, with your perks on it. */
 export function fightDeck(m: Moves): DeckList {
   const deck = {} as DeckList;
   for (const phase of PHASES) {
     deck[phase] = {} as DeckList[Phase];
     for (const kind of KINDS) {
       deck[phase][kind] = Object.fromEntries(
-        Object.entries(m.deck[phase][kind]).filter(([, n]) => n > 0).map(([id, n]) => [leveledId(id, levelOf(m, id)), n]),
+        Object.entries(m.deck[phase][kind]).filter(([, n]) => n > 0).map(([id, n]) => [perkedId(leveledId(id, levelOf(m, id)), m.perks ?? []), n]),
       );
     }
   }
