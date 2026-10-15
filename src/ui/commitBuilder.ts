@@ -1,6 +1,6 @@
 // Interactive commit construction. UI-only state; the engine only sees the finished Commit.
 
-import { canMoveWith, getCard, hexEquals, isCardMove, isLocked, isRest, isStandUp, legalAttacks, legalDefenses, legalFollowUps, legalMoves, moveCost, movePlayCard, naturalSweeps, opponentOf } from "../engine";
+import { canMoveWith, getCard, hexEquals, isCardMove, isLocked, isRest, isStandUp, legalAttacks, legalDefenses, legalFollowUps, legalMoves, moveCardCost, moveCost, movePlayCard, naturalSweeps, opponentOf } from "../engine";
 import type { MovementCard } from "../engine";
 import type { AttackCard, Commit, FighterId, GameState, Hex, MovePlay, Sweep } from "../engine";
 
@@ -261,7 +261,7 @@ function pairableMoves(state: GameState, id: FighterId, card: AttackCard): boole
   if (canMoveWith(card, "rest")) return true;
   return me.hand.movement.some((mid) => {
     const mv = getCard(mid) as MovementCard;
-    return canMoveWith(card, mv) && spare >= mv.stamina;
+    return canMoveWith(card, mv) && spare >= moveCardCost(state, id, mv);
   });
 }
 

@@ -13,7 +13,7 @@ import {
 import type { Scene } from "./fightNight";
 import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
-import { attackArc, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
+import { attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 
 const SIZE = 34;
@@ -193,7 +193,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     switch (e.type) {
       case "attackLanded": {
         const dmg = e.damage ? ` -${e.damage}` : "";
-        const label = grapple === "shot" ? `SLAM${dmg}` : grapple === "trip" ? `TRIPPED${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
+        const label = grapple === "shot" ? `SLAM${dmg}` : grapple === "trip" ? `${baseId(card) === "sweep" ? "SWEPT" : "TRIPPED"}${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
         out.push({ ...base, at: e.at, label, cls: e.crit ? "crit" : "hit", hitFighter: struck, slam: grapple === "shot" || grapple === "trip" });
         break;
       }

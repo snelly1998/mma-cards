@@ -63,6 +63,14 @@ export interface AttackCard extends CardBase {
   mountOnly?: boolean;
   /** Can follow a combo opener even though it isn't a punch (a kick, knee or elbow trained to level 3). */
   comboFollow?: boolean;
+  /** A takedown that lands straight in mount (the Double Leg). */
+  toMount?: boolean;
+  /** The body area its damage wears down, when it isn't the usual one for its target (the Kimura: body). */
+  area?: Area;
+  /** Throwing it ends the clinch: back to standing at the end of the turn, landed or not (the Spinning Elbow). */
+  breaksClinch?: boolean;
+  /** A clean hit makes the victim's movement cards cost 1 more stamina next turn (the Calf Kick). */
+  hobbles?: boolean;
 }
 
 export interface DefenseCard extends CardBase {
@@ -120,6 +128,8 @@ export interface FighterState {
   downed: boolean;
   /** Slipped a strike with Head Movement last turn: this turn, their clean hits crit. */
   counterReady: boolean;
+  /** Ate a clean Calf Kick last turn: this turn, every movement card costs 1 more stamina. */
+  calfKicked?: boolean;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
   piles: Record<Phase, Record<CardKind, Pile>>;
