@@ -16,12 +16,12 @@ export const KINDS: readonly CardKind[] = ["attack", "defense", "movement"];
 export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
   // Standing
   uppercut: 1, body_hook: 1, push_kick: 1, oblique_kick: 1, single_leg: 1,
-  overhand: 2, body_kick: 2, side_kick: 2, superman_punch: 2, spinning_back_fist: 2, head_movement: 2,
+  overhand: 2, body_kick: 2, side_kick: 2, superman_punch: 2, lunging_takedown: 2, spinning_back_fist: 2, head_movement: 2,
   head_kick: 3, spinning_back_kick: 3, flying_knee: 3, standing_guillotine: 3,
   // Clinch
   trip: 1, thai_plum: 2, body_lock: 2, guillotine: 3,
   // Ground
-  ground_elbows: 1, upkick: 2, armbar: 2, rear_naked_choke: 3,
+  ground_elbows: 1, upkick: 2, triangle_choke: 2, rear_naked_choke: 3,
 };
 
 function deckIds(list: DeckList): string[] {

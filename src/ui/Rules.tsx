@@ -135,10 +135,10 @@ export function Rules({ onClose }: { onClose: () => void }) {
           </ul>
 
           <h3 id="rules-ground">The ground</h3>
-          <p>A landed <strong>Takedown</strong> (the fastest attack; Sprawl stops it) or <strong>Trip</strong> puts the fight on the ground with the attacker on <strong>top</strong>, in guard. Ground attacks always reach.</p>
+          <p>A landed <strong>Takedown</strong> (the fastest attack; Sprawl stops it; the career-only Lunging Takedown shoots from reach 2 and carries you in) or <strong>Trip</strong> puts the fight on the ground with the attacker on <strong>top</strong>, in guard. Ground attacks always reach.</p>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only. Crits from mount. Under mount a timed Block can't counter: it just <strong>blocks</strong> the strike completely — no damage either way, no whiff cost.</li>
-            <li><strong>Submission</strong> ({sub.stamina} stamina) — either fighter, except from the bottom of mount. A clean Sub drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
+            <li><strong>Armbar</strong> ({sub.stamina} stamina), the basic submission — either fighter, except from the bottom of mount. A clean one drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
             <li><strong>Pass</strong> ({card("pass").stamina} stamina) — from <strong>top</strong>: pass to <strong>mount</strong> (you can't pass further from there). From the <strong>bottom</strong> in guard: reverse and come out on top. From under <strong>mount</strong>: escape back to guard (they stay on top). Block Pass stops any of these.</li>
             <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover ({drain("block_getup")} / {drain("block_pass")} stamina).</li>
           </ul>

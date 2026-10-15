@@ -274,7 +274,7 @@ const BASIC: Lesson[] = [
     title: "Pass to mount",
     setup: (s) => hands(s, GROUND_YOU, GROUND_COACH),
     coach: coachStrike("sub"),
-    act: guardUp("pass", "Coach is going for a **Submission**. **Pass** climbs past his legs into **mount**.", "sub_block", "And hold **Sub Block** at the same time."),
+    act: guardUp("pass", "Coach is going for an **Armbar**. **Pass** climbs past his legs into **mount**.", "sub_block", "And hold **Sub Block** at the same time."),
     check: (s, c) => isGuardPlay(s, c, "pass", "sub_block"),
     outro: () => [
       tip(["token-1", "phase"], "Countered, and you're in **MOUNT**. Ground and pound crits here, and he can't submit you from underneath."),
@@ -297,7 +297,7 @@ const BASIC: Lesson[] = [
     act: guardUp("rest", "Coach wants to stand up with **Getup**. **Rest** first.", "block_getup", `**Block Getup** stops it and drains him ${def("block_getup").counterStamina}⚡.`),
     check: (s, c) => isGuardPlay(s, c, "rest", "block_getup"),
     outro: () => [
-      tip(["sta-1"], `Stuck, and drained. Down here a **Submission** (-${atk("sub").staminaDamage}⚡) that leaves someone at 0 makes them tap. ${cfg.rounds} rounds of ${cfg.turnsPerRound} turns; no finish, and it goes to the judges' scorecards. Every detail is under **Rules**, and the **Advanced** tutorial covers the tricks.`),
+      tip(["sta-1"], `Stuck, and drained. Down here a submission like the **Armbar** (-${atk("sub").staminaDamage}⚡) that leaves someone at 0 makes them tap. ${cfg.rounds} rounds of ${cfg.turnsPerRound} turns; no finish, and it goes to the judges' scorecards. Every detail is under **Rules**, and the **Advanced** tutorial covers the tricks.`),
     ],
   },
 ];
@@ -436,7 +436,7 @@ const ADVANCED: Lesson[] = [
       hands(s, { attack: ["sub", "gnp", "gnp"], defense: ["block", "sub_block", "block_getup"], movement: ["pass", "getup"] }, GROUND_COACH);
     },
     coach: coachGuard("block"),
-    act: strike("sub", `You're on top and Coach is gassed. **Submission** drains ${atk("sub").staminaDamage}⚡. Leave him at 0 and he taps.`, "Lock it in."),
+    act: strike("sub", `You're on top and Coach is gassed. The **Armbar** drains ${atk("sub").staminaDamage}⚡. Leave him at 0 and he taps.`, "Lock it in."),
     check: isStrike("sub"),
     outro: () => [
       tip(["token-1"], `**TAP!** If you both lock a sub the same turn, it's a scramble: both drain, nobody taps. Between rounds, body areas heal, you get +${cfg.roundStamina}⚡ and debuffs clear; health doesn't.`),

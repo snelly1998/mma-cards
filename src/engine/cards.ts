@@ -35,6 +35,8 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "flying_knee", name: "Flying Knee", width: 1, range: 2, target: "head", damage: 8, stamina: 8, speed: 5, whiffStamina: 8, stun: true, strike: "knee" },
   /** A cheaper, slightly slower Takedown. */
   { kind: "attack", phase: "standing", id: "single_leg", name: "Single Leg", width: 1, target: "takedown", damage: 1, stamina: 4, speed: 9, whiffStamina: 4, stun: true },
+  /** Shoots from reach 2 and closes the gap when it lands: slower than a Takedown, so a Jab can stop it. Sprawl stops it. */
+  { kind: "attack", phase: "standing", id: "lunging_takedown", name: "Lunging Takedown", width: 1, range: 2, target: "takedown", damage: 2, stamina: 7, speed: 8, whiffStamina: 7, stun: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.
   { kind: "attack", phase: "clinch", id: "clinch_punch", name: "Dirty Boxing", width: 1, target: "head", damage: 3, stamina: 2, speed: 7, whiffStamina: 0, stun: true, strike: "punch" },
   { kind: "attack", phase: "clinch", id: "elbow", name: "Elbow", width: 1, target: "head", damage: 4, stamina: 4, speed: 5, whiffStamina: 0, stun: true, strike: "elbow" },
@@ -51,17 +53,16 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "clinch", id: "guillotine", name: "Guillotine", width: 1, target: "sub", guardedBy: "high", damage: 0, staminaDamage: 5, stamina: 6, speed: 5, whiffStamina: 0, stun: true },
   // Ground
   { kind: "attack", phase: "ground", id: "gnp", name: "Ground and Pound", requires: "top", width: 1, target: "gnp", damage: 4, stamina: 4, speed: 6, whiffStamina: 0, stun: true, strike: "punch" },
-  /** Drains stamina; a clean Sub that leaves the defender at 0 stamina is a submission win. */
-  /** Not from the bottom of mount. */
-  { kind: "attack", phase: "ground", id: "sub", name: "Submission", width: 1, target: "sub", damage: 0, staminaDamage: 5, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
+  /** The basic submission (engine id `sub`): drains stamina, and a clean one that leaves the defender at 0 is a tap. Not from the bottom of mount. */
+  { kind: "attack", phase: "ground", id: "sub", name: "Armbar", width: 1, target: "sub", damage: 0, staminaDamage: 5, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
   // Ground — learned in career mode.
   { kind: "attack", phase: "ground", id: "ground_elbows", name: "Ground Elbows", requires: "top", width: 1, target: "gnp", damage: 5, stamina: 5, speed: 5, whiffStamina: 0, stun: true, strike: "elbow" },
   /** Offense from the bottom: Block stops it. Not from under mount. */
   { kind: "attack", phase: "ground", id: "upkick", name: "Upkick", requires: "bottom", width: 1, target: "gnp", damage: 4, stamina: 4, speed: 7, whiffStamina: 0, stun: true, strike: "kick" },
-  /** Slow and deadly, from guard. */
   /** The strongest finish there is, but only once you've passed to mount. */
   { kind: "attack", phase: "ground", id: "rear_naked_choke", name: "Rear Naked Choke", requires: "top", mountOnly: true, width: 1, target: "sub", damage: 0, staminaDamage: 8, stamina: 6, speed: 4, whiffStamina: 0, stun: true },
-  { kind: "attack", phase: "ground", id: "armbar", name: "Armbar", requires: "bottom", width: 1, target: "sub", damage: 0, staminaDamage: 7, stamina: 7, speed: 3, whiffStamina: 0, stun: true },
+  /** Slow and deadly, from guard. */
+  { kind: "attack", phase: "ground", id: "triangle_choke", name: "Triangle Choke", requires: "bottom", width: 1, target: "sub", damage: 0, staminaDamage: 7, stamina: 7, speed: 3, whiffStamina: 0, stun: true },
 ];
 
 /** Player-facing names for what each guard stops. The `guard` keys themselves are engine identifiers — don't rename those. */
@@ -114,7 +115,7 @@ export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
 );
 
 /** Cards that were taken out or merged into others, so fights and loadouts saved with the old ids still load. */
-export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head" };
+export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head", armbar: "triangle_choke" };
 
 /**
  * A card by id. A career fighter's trained cards sit in their deck as `<id>@<level>` (e.g. `head_kick@3`): those come
