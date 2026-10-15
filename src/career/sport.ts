@@ -2,7 +2,7 @@
 // each one tougher than the last, under that sport's rules, until you lose: then it's MMA for you, in the amateurs if
 // it was one of your first fights, the regional promotion if not. Win a few in a row and the regionals offer to take
 // you early. And there's one fight nobody talks about: win enough boxing matches and Money Maywezzer calls; win enough
-// wrestling matches and you wrestle Sasha Karelinov for Olympic gold.
+// wrestling matches and you wrestle Joniel Cormes for Olympic gold.
 
 import { RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
@@ -63,15 +63,15 @@ export const BOSSES: Record<Sport, Boss> = {
     beaten: (name) => `You beat me, ${name}. Nobody beats me. Take the belt and the million, and take your business to the cage: boxing's not big enough for both of us.`,
   },
   wrestling: {
-    id: "karelinov",
-    name: "Sasha Karelinov",
+    id: "cormes",
+    name: "Joniel Cormes",
     tag: "Gold medal match",
     prize: "gold medal",
     height: 75,
     weight: 230,
     caller: "The Olympic committee",
-    call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: five rounds against Sasha Karelinov, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
-    beaten: (name) => `Gold, ${name}. Karelinov shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
+    call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: five rounds against Joniel Cormes, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
+    beaten: (name) => `Gold, ${name}. Cormes shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
   },
 };
 

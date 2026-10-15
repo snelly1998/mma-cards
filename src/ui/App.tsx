@@ -402,7 +402,7 @@ interface CareerBout {
   defending: boolean;
   /** A boxing or wrestling match (the card is just when it's held: the fight isn't on it). */
   sport?: Sport;
-  /** The sport's legend: Money Maywezzer, or Sasha Karelinov. */
+  /** The sport's legend: Money Maywezzer, or Joniel Cormes. */
   boss?: boolean;
 }
 
