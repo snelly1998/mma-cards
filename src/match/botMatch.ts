@@ -10,7 +10,7 @@ import type { Match } from "./types";
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
  * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck). `tellChance` is how often
- * the bot gives away its next move (0 to 1).
+ * the bot gives away its next move (0 to 1). `playerPerks` are a career fighter's perks (their card effects are already in `playerDeck`).
  */
 export function botMatch(
   bot: Bot,
@@ -24,6 +24,7 @@ export function botMatch(
   resume?: GameState,
   playerDeck: DeckList = DEFAULT_DECK,
   tellChance = 0,
+  playerPerks: string[] = [],
 ): Match {
   const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
@@ -35,6 +36,7 @@ export function botMatch(
       config: { rounds },
       decks: [playerDeck, bot.deck ?? DEFAULT_DECK],
       looks: [playerLook, undefined],
+      perks: [playerPerks, undefined],
     });
     if (botLook) game.fighters[1] = { ...game.fighters[1], look: { ...game.fighters[1].look, ...botLook } };
     return game;

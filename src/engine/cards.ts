@@ -1,3 +1,4 @@
+import { PERK_INDEX, perkCard } from "./perks";
 import type { AttackCard, Card, DefenseCard, GuardKind, MovementCard, Phase } from "./types";
 
 // Starter card set. Data only — tweak freely for balance.
@@ -133,18 +134,20 @@ export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
 export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head", armbar: "triangle_choke" };
 
 /**
- * A card by id. A career fighter's trained cards sit in their deck as `<id>@<level>` (e.g. `head_kick@3`): those come
- * back with the level's bonuses applied (see `levelCard`) and keep the full id, so they round-trip through hands and events.
+ * A card by id. A career fighter's trained cards sit in their deck as `<id>@<level>` (e.g. `head_kick@3`), and a fighter
+ * with perks carries them on every card as `~<perk>+<perk>` (e.g. `head_kick@3~fast_kicks`): those come back with the
+ * level's bonuses (see `levelCard`) and the perks' changes (see `perkCard`) applied, and keep the full id, so they
+ * round-trip through hands and events.
  */
 export function getCard(id: string): Card {
-  const c = CARD_INDEX[id] ?? CARD_INDEX[RENAMED[id]] ?? leveledCard(id);
+  const c = CARD_INDEX[id] ?? CARD_INDEX[RENAMED[id]] ?? variantCard(id);
   if (!c) throw new Error(`Unknown card: ${id}`);
   return c;
 }
 
-/** The plain card's id: `head_kick@3` → `head_kick`. */
+/** The plain card's id: `head_kick@3~fast_kicks` → `head_kick`. */
 export function baseId(id: string): string {
-  const at = id.indexOf("@");
+  const at = id.search(/[@~]/);
   return at < 0 ? id : id.slice(0, at);
 }
 
@@ -153,14 +156,27 @@ export function leveledId(id: string, level: number): string {
   return level > 1 ? `${id}@${level}` : id;
 }
 
-const LEVELED: Record<string, Card> = {};
+/** The deck id for a card carried by a fighter with these perks. */
+export function perkedId(id: string, perks: readonly string[]): string {
+  return perks.length ? `${id}~${[...perks].sort().join("+")}` : id;
+}
 
-function leveledCard(id: string): Card | undefined {
-  if (LEVELED[id]) return LEVELED[id];
-  const base = CARD_INDEX[baseId(id)] ?? CARD_INDEX[RENAMED[baseId(id)]];
-  const level = Number(id.slice(id.indexOf("@") + 1));
-  if (!base || !Number.isInteger(level) || level < 2 || level > maxLevel(base)) return undefined;
-  return (LEVELED[id] = { ...levelCard(base, level), id });
+const VARIANTS: Record<string, Card> = {};
+
+function variantCard(id: string): Card | undefined {
+  if (VARIANTS[id]) return VARIANTS[id];
+  const tilde = id.indexOf("~");
+  const head = tilde < 0 ? id : id.slice(0, tilde);
+  const perks = tilde < 0 ? [] : id.slice(tilde + 1).split("+");
+  if (perks.some((p) => !PERK_INDEX[p])) return undefined;
+  const base = CARD_INDEX[baseId(head)] ?? CARD_INDEX[RENAMED[baseId(head)]];
+  if (!base) return undefined;
+  let level = 1;
+  if (head.includes("@")) {
+    level = Number(head.slice(head.indexOf("@") + 1));
+    if (!Number.isInteger(level) || level < 2 || level > maxLevel(base)) return undefined;
+  }
+  return (VARIANTS[id] = { ...perkCard(levelCard(base, level), perks), id });
 }
 
 /** How far a card can be trained: movement that's already free can't get cheaper, other movement (and Head Movement) stops at 2. */

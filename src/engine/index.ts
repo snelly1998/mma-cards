@@ -2,6 +2,7 @@
 export * from "./hex";
 export * from "./types";
 export * from "./cards";
+export * from "./perks";
 export * from "./rules";
 export * from "./resolve";
 export * from "./game";

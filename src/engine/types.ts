@@ -128,6 +128,8 @@ export interface FighterState {
   downed: boolean;
   /** Slipped a strike with Head Movement last turn: this turn, their clean hits crit. */
   counterReady: boolean;
+  /** A career fighter's perks (see `PERKS`); their card effects are already in the card ids. */
+  perks?: string[];
   /** Ate a clean Calf Kick last turn: this turn, every movement card costs 1 more stamina. */
   calfKicked?: boolean;
   hand: Record<CardKind, string[]>;

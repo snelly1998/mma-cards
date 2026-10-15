@@ -1,6 +1,7 @@
 import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
+import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA } from "./perks";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
@@ -58,6 +59,8 @@ export interface NewGameOptions {
   stamina?: [number, number];
   /** Per-fighter head / body / legs health; defaults to config.areaHealth for each. */
   areas?: [Record<Area, number> | undefined, Record<Area, number> | undefined];
+  /** Per-fighter perks (a career fighter's): their max health / stamina / head costs and bonuses are applied here. */
+  perks?: [string[] | undefined, string[] | undefined];
   /** A chosen look per fighter (e.g. a career fighter's); anyone without one gets a random look. */
   looks?: [FaceLook | undefined, FaceLook | undefined];
 }
@@ -104,6 +107,21 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       piles,
     };
   }) as [FighterState, FighterState];
+  for (const me of fighters) {
+    const perks = opts.perks?.[me.id] ?? [];
+    if (!perks.length) continue;
+    me.perks = perks.slice();
+    if (perks.includes("iron_chin")) {
+      me.areas.head += IRON_CHIN_HEAD;
+      me.maxAreas.head += IRON_CHIN_HEAD;
+      me.stamina -= IRON_CHIN_STAMINA;
+      me.maxStamina -= IRON_CHIN_STAMINA;
+    }
+    if (perks.includes("gas_tank")) {
+      me.health -= GAS_TANK_HEALTH;
+      me.maxHealth -= GAS_TANK_HEALTH;
+    }
+  }
 
   const state: GameState = { config, turn: 0, phase: "standing", top: null, mount: false, fighters, rngState: rng, winner: null, log: [] };
   for (const fs of state.fighters) {
