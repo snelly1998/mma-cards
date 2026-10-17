@@ -95,8 +95,6 @@ export const DEFENSES: DefenseCard[] = [
   { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 2 },
   /** Head strikes miss you; anything else lands as a crit. */
   { kind: "defense", phase: "standing", id: "head_movement", name: "Head Movement", guard: "slip", counter: 0, stamina: 2 },
-  /** Stops a takedown or clinch like Sprawl, but a timed one drains their stamina instead of hitting back. (Career only.) */
-  { kind: "defense", phase: "standing", id: "standing_guillotine", name: "Standing Guillotine", guard: "sprawl", counter: 0, counterStamina: 6, stamina: 3 },
   // Clinch
   { kind: "defense", phase: "clinch", id: "defend_head", name: "Defend Head", guard: "high", counter: 2, stamina: 2 },
   { kind: "defense", phase: "clinch", id: "defend_body", name: "Defend Body", guard: "body", counter: 2, stamina: 2 },
@@ -131,7 +129,7 @@ export const CARD_INDEX: Record<string, Card> = Object.fromEntries(
 );
 
 /** Cards that were taken out or merged into others, so fights and loadouts saved with the old ids still load. */
-export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head", armbar: "triangle_choke" };
+export const RENAMED: Record<string, string> = { hold: "block_getup", clinch_hold: "defend_pass", defend_neck: "defend_head", armbar: "triangle_choke", standing_guillotine: "sprawl" };
 
 /**
  * A card by id. A career fighter's trained cards sit in their deck as `<id>@<level>` (e.g. `head_kick@3`), and a fighter

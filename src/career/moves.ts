@@ -17,12 +17,15 @@ export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
   // Standing
   uppercut: 1, body_hook: 1, push_kick: 1, oblique_kick: 1, single_leg: 1, calf_kick: 1,
   overhand: 2, body_kick: 2, side_kick: 2, superman_punch: 2, lunging_takedown: 2, double_leg: 2, spinning_back_fist: 2, head_movement: 2,
-  head_kick: 3, spinning_back_kick: 3, flying_knee: 3, standing_guillotine: 3,
+  head_kick: 3, spinning_back_kick: 3, flying_knee: 3,
   // Clinch
   trip: 1, thai_plum: 2, body_lock: 2, spinning_elbow: 2, guillotine: 3,
   // Ground
   ground_elbows: 1, kimura: 1, sweep: 2, upkick: 2, triangle_choke: 2, heel_hook: 3, rear_naked_choke: 3,
 };
+
+/** Teachable moves since taken out of the game (the Standing Guillotine: the guillotine is a clinch move now). */
+const REMOVED = ["standing_guillotine"];
 
 function deckIds(list: DeckList): string[] {
   return PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(list[p][k])));
@@ -122,6 +125,11 @@ function defaultPile(known: string[], phase: Phase, kind: CardKind): Record<stri
  * sizes or copy limit changed) dealt fresh from what you know.
  */
 export function normalizeMoves(m: Moves): Moves {
+  // A move that's been taken out of the game gives back the XP spent learning and training it.
+  for (const id of REMOVED) {
+    if (!m.known.includes(id)) continue;
+    m = { ...m, xp: m.xp + (m.levels[id] ?? 1), known: m.known.filter((k) => k !== id), levels: Object.fromEntries(Object.entries(m.levels).filter(([k]) => k !== id)) };
+  }
   const fix = (id: string) => RENAMED[id] ?? id;
   const known = [...new Set(m.known.map(fix))].filter((id) => CARD_INDEX[id]);
   for (const id of STARTER_MOVES) if (!known.includes(id)) known.push(id);
