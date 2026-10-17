@@ -79,7 +79,7 @@ export interface DefenseCard extends CardBase {
   guard: GuardKind;
   /** Damage dealt back on a timed parry. */
   counter: number;
-  /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass / Defend Pass and the Standing Guillotine). */
+  /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass / Defend Pass). */
   counterStamina?: number;
 }
 

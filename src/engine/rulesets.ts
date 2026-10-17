@@ -27,11 +27,11 @@ const BOXING_CARDS = [
 const WRESTLING_CARDS = [
   // Standing: takedowns and tie-ups only.
   "takedown", "single_leg", "lunging_takedown", "double_leg", "clinch",
-  "sprawl", "standing_guillotine",
+  "sprawl",
   "step", "circle", "lunge",
-  // Clinch: trips and throws, no strikes.
-  "trip", "body_lock",
-  "defend_trip", "defend_pass",
+  // Clinch: trips, throws and the guillotine, no strikes.
+  "trip", "body_lock", "guillotine",
+  "defend_head", "defend_trip", "defend_pass",
   "clinch_pass", "break",
   // Ground: no strikes (no ground and pound, elbows or upkicks); position and submissions are fair game.
   "sub", "kimura", "heel_hook", "rear_naked_choke", "triangle_choke", "sweep",
@@ -48,7 +48,7 @@ export const RULESETS: Record<Ruleset, RulesetSpec> = {
   },
   wrestling: {
     label: "Wrestling",
-    blurb: "Only takedowns on the feet, trips in the clinch, and no strikes on the ground.",
+    blurb: "Only takedowns on the feet, trips and the guillotine in the clinch, and no strikes on the ground.",
     legal: new Set(WRESTLING_CARDS),
   },
 };
@@ -92,12 +92,12 @@ export const SPORT_DECKS: Record<Exclude<Ruleset, "mma">, DeckList> = {
   wrestling: {
     standing: {
       attack: { takedown: 3, single_leg: 3, double_leg: 2, lunging_takedown: 2, clinch: 3 },
-      defense: { sprawl: 4, standing_guillotine: 2 },
+      defense: { sprawl: 6 },
       movement: { step: 5, circle: 4, lunge: 2 },
     },
     clinch: {
-      attack: { trip: 3, body_lock: 2 },
-      defense: { defend_trip: 3, defend_pass: 2 },
+      attack: { trip: 3, body_lock: 2, guillotine: 1 },
+      defense: { defend_trip: 3, defend_head: 1, defend_pass: 2 },
       movement: { clinch_pass: 3, break: 2 },
     },
     ground: {
