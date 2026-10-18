@@ -12,7 +12,8 @@
     "sim:sports": "tsx sim/sports.ts",
     "sim:leagues": "tsx sim/leagues.ts",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && git add -A && git commit -m \"Deploy build\" && git push"
+    "deploy": "npm run build && git add -A && git commit -m \"Deploy build\" && git push",
+    "sim:styles": "tsx sim/styles.ts"
   },
   "dependencies": {
     "peerjs": "^1.5.5",

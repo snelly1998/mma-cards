@@ -6,6 +6,7 @@ Simultaneous-commit hex-grid MMA strategy game. Play against a bot in the browse
 npm install
 npm run dev        # browser game at http://localhost:5173 (add ?vs=0 to skip the opponent picker)
 npm run sim 500 1  # bot-vs-bot: [games] [seed]
+npm run sim:styles 300 1  # the four fighting styles round robin
 npm run typecheck
 node scripts/screenshot.mjs 390 800 out.png   # layout check (needs `vite preview --port 5198` running)
 ```
@@ -30,7 +31,7 @@ src/engine/   Fight engine. Pure TypeScript, zero DOM/React. Copy this folder an
 src/ai/       Bots. Depend only on src/engine.
   randomBot.ts    uniform over legal commits
   heuristicBot.ts scores commits vs. a guess of the opponent's final hex
-  styleBots.ts    Karate / Boxer / Muay Thai / Wrestler: heuristic bot + per-card style + trimmed deck
+  styleBots.ts    Karate / Boxer / Muay Thai / Wrestler: heuristic bot + per-card style + trimmed deck + signature moves
 
 src/ui/       React renderer. Knows nothing about rules beyond calling the engine.
   commitBuilder.ts  turns clicks into a Commit (pure, testable)
@@ -43,6 +44,7 @@ src/match/    The Match interface the fight screen plays against: a bot (botMatc
 src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format; peerMatch.ts hosts/joins.
 
 sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/countered per game)
+sim/styles.ts     the four styles round robin, both corners: win rates and how fights end
 sim/sports.ts     boxing and wrestling bot-vs-bot: every fight ends, no illegal cards, how they end
 ```
 
