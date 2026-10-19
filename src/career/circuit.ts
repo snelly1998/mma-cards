@@ -216,6 +216,9 @@ export interface LoggedBout {
   title: boolean;
   winner: string | "draw";
   method: Method;
+  /** When it ended, as on `BoutResult` (unset on bouts logged before times were kept). */
+  round?: number;
+  seconds?: number;
 }
 
 /** One level's league: its rankings, everyone's record in it, and its belt. */
@@ -514,7 +517,7 @@ export function boutsOf(c: Circuit, id: string): LoggedBout[] {
 
 /** The circuit's books from a finished card. */
 export function logCard(card: FightCard): LoggedBout[] {
-  return card.bouts.filter((b) => b.result).map((b) => ({ card: card.number, level: b.level, red: b.red, blue: b.blue, title: b.title, winner: b.result!.winner, method: b.result!.method }));
+  return card.bouts.filter((b) => b.result).map((b) => ({ card: card.number, level: b.level, red: b.red, blue: b.blue, title: b.title, winner: b.result!.winner, method: b.result!.method, round: b.result!.round, seconds: b.result!.seconds }));
 }
 
 // ---------- The calendar ----------

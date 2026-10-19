@@ -30,6 +30,7 @@ import { formatClock } from "./stats";
 import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
 import { scout } from "../ai";
+import { recordBook, titleHistory } from "../career/records";
 
 /** No career yet: pick a fight name, the country you represent and your region's league, a career path, and build your fighter. */
 export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook, home: Home, age: number, path: CareerPath) => void }) {
@@ -889,8 +890,75 @@ function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { care
   );
 }
 
-/** The Rankings screen: everyone, best first. Tap someone for their profile (yourself: your own Profile screen). */
-function RankingsScreen({ career, level, onLevel, onOpen }: { career: Career; level: Level; onLevel: (l: Level) => void; onOpen: (id: string) => void }) {
+/** "KO/TKO over Name", or just how, for a vacant belt. */
+function howWon(career: Career, method: Method, from: string | null): string {
+  return from ? `${METHOD_LONG[method]} over ${nameOf(career, from)}` : `${METHOD_LONG[method]} · vacant belt`;
+}
+
+/** A league's record book: who holds each record, then every champion, the latest first. */
+function RecordsView({ career, level, onOpen }: { career: Career; level: Level; onOpen: (id: string) => void }) {
+  const { circuit } = career;
+  const book = recordBook(circuit, level);
+  const reigns = titleHistory(circuit, level);
+  const when = (card: number) => monthLabel(monthOf(circuit, card));
+  const who = (id: string) => (
+    <button className="link" onClick={() => onOpen(id)}><Flag country={countryOf(career, id)} /> {nameOf(career, id)}</button>
+  );
+  return (
+    <>
+      <h3>Record holders</h3>
+      <table className="stats-table records">
+        <tbody>
+          {book.map((r) => (
+            <tr key={r.label} className={r.holder === PLAYER ? "me" : ""}>
+              <td>{r.label}</td>
+              <td>{r.holder ? who(r.holder) : <span className="muted">Nobody yet</span>}</td>
+              <td>{r.value}{r.detail && <div className="muted record-detail">{r.detail}</div>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Title history</h3>
+      {reigns.length === 0 && <p className="muted screen-note">No champion yet.</p>}
+      <table className="stats-table records title-history">
+        <tbody>
+          {reigns.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => (
+            <tr key={`${r.champion}-${r.card ?? 0}`} className={r.champion === PLAYER ? "me" : ""}>
+              <td>{n}</td>
+              <td>
+                {who(r.champion)}
+                <div className="muted record-detail">{r.card === undefined || !r.won ? "Champion when the books began" : `${when(r.card)} · ${howWon(career, r.won.method, r.won.from)}`}</div>
+              </td>
+              <td>
+                {plural(r.defenses, "defense")}
+                <div className="muted record-detail">
+                  {r.end.kind === "current" ? "🏆 Champion"
+                    : r.end.kind === "lost" ? `Lost to ${nameOf(career, r.end.to)}, ${when(r.end.card)}`
+                    : `Vacated · ${r.end.reason}${r.end.card !== undefined ? `, ${when(r.end.card)}` : ""}`}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/**
+ * The Rankings screen: everyone, best first (tap someone for their profile; yourself: your own Profile screen), or the
+ * league's record book and title history.
+ */
+function RankingsScreen({ career, level, onLevel, onOpen, view, onView }: {
+  career: Career;
+  level: Level;
+  onLevel: (l: Level) => void;
+  onOpen: (id: string) => void;
+  view: "rankings" | "records";
+  onView: (v: "rankings" | "records") => void;
+}) {
   const { circuit } = career;
   const d = circuit.divisions[level];
   const at = levelRank(level);
@@ -905,6 +973,11 @@ function RankingsScreen({ career, level, onLevel, onOpen }: { career: Career; le
         {level === circuit.level ? "Your league" : levelRank(level) > levelRank(circuit.level) ? "Above you" : "Below you"} · {at + 1} of {LEVELS.length}
         {d.vacant && " · the belt's vacant"}
       </p>
+      <div className="card-tabs">
+        <button className={`card-tab ${view === "rankings" ? "active" : ""}`} onClick={() => onView("rankings")}>Rankings</button>
+        <button className={`card-tab ${view === "records" ? "active" : ""}`} onClick={() => onView("records")}>Records</button>
+      </div>
+      {view === "records" ? <RecordsView career={career} level={level} onOpen={onOpen} /> : (
       <table className="stats-table rankings">
         <tbody>
           {d.rankings.map((id, i) => {
@@ -924,6 +997,7 @@ function RankingsScreen({ career, level, onLevel, onOpen }: { career: Career; le
           })}
         </tbody>
       </table>
+      )}
     </>
   );
 }
@@ -1142,6 +1216,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
   // Leagues that want to sign you: take an offer now, or any time between fights.
   const bids = circuit.over ? [] : circuit.bids.filter((l) => levelRank(l) > levelRank(circuit.level));
   const [rankingsLevel, setRankingsLevel] = useState<Level>(circuit.level);
+  const [rankingsView, setRankingsView] = useState<"rankings" | "records">("rankings");
   // The tale of the tape, up between "Advance to fight" and the walkout.
   const [tape, setTape] = useState(false);
   const unfinished = career.inFight?.state ? career.inFight : null;
@@ -1358,7 +1433,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <RankingsScreen career={career} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} />
+            <RankingsScreen career={career} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} />
           ))}
         {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onRetire={onRetire} />}
       </div>
