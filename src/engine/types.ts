@@ -72,6 +72,8 @@ export interface AttackCard extends CardBase {
   breaksClinch?: boolean;
   /** A clean hit makes the victim's movement cards cost 1 more stamina next turn (the Calf Kick). */
   hobbles?: boolean;
+  /** Thrown, it carries you a hex forward along its aim, landed or not, unless they're in that hex (the Flying Knee). */
+  leaps?: boolean;
 }
 
 export interface DefenseCard extends CardBase {
@@ -255,6 +257,8 @@ export type GameEvent =
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[] }
   /** Shoved back by a push kick. `to` is null when the cage stopped them and they didn't move. */
   | { type: "knockback"; fighter: FighterId; from: Hex; to: Hex | null }
+  /** Carried forward by a leaping strike (Flying Knee, Superman Punch). */
+  | { type: "leap"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
   /** reason: takedown / trip / clinch / pass (reversal) / mount / escape (out of mount) / knockdown (clean punch on a downed fighter, into mount) / knockdownGuarded (guarded punch on a downed fighter, top without mount) */

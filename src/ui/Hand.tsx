@@ -74,6 +74,7 @@ export function cardDetails(c: Card): string[] {
       if (c.target === "takedown" && c.range && c.range > 1) lines.push("Shot from 2 hexes away, it carries you in. A strike at the hex in between catches it: the faster card wins");
       if (c.area) lines.push(`Also wears down their ${c.area}`);
       if (c.breaksClinch) lines.push("Spins you out: the clinch ends after you throw it, landed or not");
+      if (c.leaps) lines.push("Leaping: carries you a hex forward along its aim, landed or not (not into their hex)");
       if (c.hobbles) lines.push("Clean hit: their movement cards cost 1 more stamina next turn");
       if (c.target === "clinch") lines.push("Lands → clinch: you're dominant and drive them back to the cage");
       if (c.target === "gnp") lines.push(c.requires === "bottom" ? "Not from under mount" : "Crits from mount");

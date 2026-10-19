@@ -129,6 +129,8 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       }
       return `${s.who(f)} ${s.v(f, "lands", "land")} ${a(c.name)}${passing} (${e.damage}).`;
     }
+    case "leap":
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "flies", "fly")} in behind the ${card(e.card)}.`;
     case "knockback":
       return e.to ? `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} pushed back.` : `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} driven into the cage.`;
     case "attackCancelled":

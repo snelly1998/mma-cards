@@ -318,6 +318,17 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     const meetsShot = !!shooting && atk.arc.some((h) => hexEquals(h, shooting.arc[0]));
     const reaches = atk.arc.some((h) => hexEquals(h, opp.hex)) || mvs.caughtPassing || meetsShot;
     atk.resolved = true;
+    // A leaping strike (Flying Knee, Superman Punch) carries the attacker a hex along its aim, landed or not. It's
+    // not footwork, so it doesn't count as walking into anything; it does put them where a slower strike can land.
+    if (atk.card.leaps && !isLocked(state)) {
+      const from = me.hex;
+      const to = neighbour(from, atk.dir);
+      if (onBoard(to, radius) && !hexEquals(to, opp.hex)) {
+        me.hex = to;
+        events.push({ type: "leap", fighter: atk.fighter, card: atk.card.id, from, to });
+        reaim(atk.fighter);
+      }
+    }
     if (!reaches) {
       me.stamina -= atk.card.whiffStamina;
       events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc });

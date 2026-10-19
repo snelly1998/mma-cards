@@ -28,12 +28,12 @@ export const ATTACKS: AttackCard[] = [
   /** A heavier Push Kick: slower, harder, same shove. */
   { kind: "attack", phase: "standing", id: "side_kick", name: "Side Kick", width: 1, range: 2, target: "body", damage: 5, stamina: 5, speed: 6, whiffStamina: 4, stun: true, knockback: 1, strike: "kick" },
   /** The only punch with reach 2: closes like a Jab, lands like a Cross. */
-  { kind: "attack", phase: "standing", id: "superman_punch", name: "Superman Punch", width: 1, range: 2, target: "head", damage: 5, stamina: 5, speed: 6, whiffStamina: 5, stun: true, strike: "punch" },
+  { kind: "attack", phase: "standing", id: "superman_punch", name: "Superman Punch", width: 1, range: 2, target: "head", damage: 5, stamina: 5, speed: 6, whiffStamina: 5, stun: true, strike: "punch", leaps: true },
   /** A punch that sweeps like a kick: catches them circling away. Costly to miss. */
   { kind: "attack", phase: "standing", id: "spinning_back_fist", name: "Spinning Back Fist", width: 3, target: "head", damage: 5, stamina: 5, speed: 6, whiffStamina: 6, stun: true, strike: "punch" },
   { kind: "attack", phase: "standing", id: "spinning_back_kick", name: "Spinning Back Kick", width: 1, range: 2, target: "body", damage: 7, stamina: 7, speed: 4, whiffStamina: 7, stun: true, knockback: 1, strike: "kick" },
   /** Head Kick damage from reach 2, and a knee can still hit a downed fighter. */
-  { kind: "attack", phase: "standing", id: "flying_knee", name: "Flying Knee", width: 1, range: 2, target: "head", damage: 8, stamina: 8, speed: 5, whiffStamina: 8, stun: true, strike: "knee" },
+  { kind: "attack", phase: "standing", id: "flying_knee", name: "Flying Knee", width: 1, range: 2, target: "head", damage: 8, stamina: 8, speed: 5, whiffStamina: 8, stun: true, strike: "knee", leaps: true },
   /** A cheaper, slightly slower Takedown. */
   { kind: "attack", phase: "standing", id: "single_leg", name: "Single Leg", width: 1, target: "takedown", damage: 1, stamina: 4, speed: 9, whiffStamina: 4, stun: true },
   /**

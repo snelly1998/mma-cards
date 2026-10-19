@@ -10,6 +10,7 @@ const standing = ATTACKS.filter((a) => a.phase === "standing");
 const straights = list(standing.filter((a) => a.width === 1).map((a) => a.name));
 const reachy = list(standing.filter((a) => (a.range ?? 1) > 1).map((a) => `${a.name} reaches ${a.range}`));
 const pushers = standing.filter((a) => a.knockback);
+const leapers = standing.filter((a) => a.leaps);
 const punches = list(standing.filter((a) => a.strike === "punch").map((a) => a.name));
 const kicks = list(standing.filter((a) => a.strike === "kick").map((a) => a.name));
 const clinchCard = ATTACKS.find((a) => a.id === "clinch")!;
@@ -71,6 +72,13 @@ export function Rules({ onClose }: { onClose: () => void }) {
               <strong>Knockback</strong> — a clean {list(pushers.map((a) => a.name))} shoves them straight back a hex, but <em>only</em> when you're
               already touching. Thrown at reach it just hits. The cage stops the shove, and a fighter shoved before their own slower strike
               resolves ends up throwing it from further away.
+            </p>
+          )}
+          {leapers.length > 0 && (
+            <p>
+              <strong>Leaping strikes</strong> ({list(leapers.map((a) => a.name))}) carry you a hex forward along their aim when thrown,
+              landed or not, so from reach you end up touching. It never jumps into their hex, and landing closer can put you in range of
+              their slower strike.
             </p>
           )}
           <p>If the opponent isn't in the arc after all movement resolves (and wasn't caught passing through it), you <strong>whiff</strong> and lose the card's whiff stamina. In the clinch and on the ground you're locked together, so attacks always reach.</p>
