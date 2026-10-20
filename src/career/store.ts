@@ -13,7 +13,7 @@ import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, s
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
-import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, joinGym, money, newTraining, payday, purse, train } from "./gyms";
+import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
@@ -373,20 +373,23 @@ export function signSportFight(c: Career): Career {
   };
 }
 
-/** What you make a fight now: the purse your league pays for your wins there. */
+/** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */
 export function currentPurse(c: Career): number {
   const { circuit } = c;
-  return purse(recordOf(circuit, PLAYER).wins, circuit.level, circuit.purseBase).show;
+  return purse(recordOf(circuit, PLAYER).wins, circuit.level, circuit.purseBase, c.popularity.score).show;
 }
 
-/** What a league would start you on: its usual purse, or what you make now if that's more. */
+/** What a league would start you on: its usual purse, what your popularity earns there, or what you make now if that's more. */
 export function startingPurse(c: Career, level: Level): number {
-  return Math.max(PURSE_BASE[level], c.circuit.level === "amateur" ? 0 : currentPurse(c));
+  return Math.max(PURSE_BASE[level], starPurse(level, c.popularity.score), c.circuit.level === "amateur" ? 0 : currentPurse(c));
 }
 
 /** Take a league's offer: you leave the league you're in for good, and offers from leagues no higher than the new one lapse. */
 export function signWith(c: Career, level: Level): Career {
-  const base = startingPurse(c, level);
+  // The new league's base matches what your wins already earn you; your popularity's paid on top of that fight by fight,
+  // so its ceiling holds.
+  const { circuit: now } = c;
+  const base = Math.max(PURSE_BASE[level], now.level === "amateur" ? 0 : purse(recordOf(now, PLAYER).wins, now.level, now.purseBase).show);
   const circuit = promote(c.circuit, level, base > PURSE_BASE[level] ? base : undefined);
   if (circuit === c.circuit) return c;
   const promotion = leagueName(c.home, level);
@@ -544,7 +547,7 @@ function recordResult(before: Career, r: FightResult): Career {
   const { level } = c.circuit;
   const rivalry = !!c.circuit.rival && c.inFight?.opponentId === c.circuit.rival;
   const defended = level !== "amateur" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
-  const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase });
+  const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase, popularity: c.popularity.score });
   const dropped = paid.payday.droppedFrom;
   const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), card: c.circuit.card?.number, level }, ...c.history];
   const streak = winStreak({ ...c, history });
