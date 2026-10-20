@@ -11,7 +11,7 @@ import type { Match } from "./types";
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
  * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck). `tellChance` is how often
  * the bot gives away its next move (0 to 1). `playerPerks` are a career fighter's perks (their card effects are already in `playerDeck`). `ruleset`
- * is MMA unless it's a boxing or wrestling match.
+ * is MMA unless it's a boxing or wrestling match. `playerPower` is added to the damage of every attack the player lands.
  */
 export function botMatch(
   bot: Bot,
@@ -27,6 +27,7 @@ export function botMatch(
   tellChance = 0,
   playerPerks: string[] = [],
   ruleset: Ruleset = "mma",
+  playerPower = 0,
 ): Match {
   const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
   const newGame = () => {
@@ -39,6 +40,7 @@ export function botMatch(
       decks: [playerDeck, bot.deck ?? DEFAULT_DECK],
       looks: [playerLook, undefined],
       perks: [playerPerks, undefined],
+      power: [playerPower, 0],
     });
     if (botLook) game.fighters[1] = { ...game.fighters[1], look: { ...game.fighters[1].look, ...botLook } };
     return game;

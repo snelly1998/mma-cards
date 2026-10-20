@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedI
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
-import { CROWD_POP, RIVAL_POP, activeSport, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse } from "../career/store";
+import { BULK_POWER, CROWD_POP, CUT_HEALTH, RIVAL_POP, activeSport, cantChangeWeight, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
@@ -22,7 +22,7 @@ import { RULESETS } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
 import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, theLeague } from "../career/places";
 import type { Home } from "../career/places";
-import { AVERAGE, division, formatHeight, formatWeight } from "../sprites/build";
+import { AVERAGE, WEIGHT_CLASSES, division, formatHeight, formatWeight } from "../sprites/build";
 import type { FaceLook } from "../sprites/face";
 import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
 import { PixelFace, faceDataUrl } from "./PixelFace";
@@ -293,7 +293,8 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
       finishes: wins.filter((b) => b.method === "KO" || b.method === "submission").length,
       age: ageOf(circuit, id),
       height: look.height ?? AVERAGE.height,
-      weight: look.weight ?? AVERAGE.weight,
+      // You weigh in at your class's limit when you've cut down to it.
+      weight: id === PLAYER ? Math.min(look.weight ?? AVERAGE.weight, WEIGHT_CLASSES[weightOf(career).current].limit) : look.weight ?? AVERAGE.weight,
       style: id === PLAYER ? "Your own" : STYLES[them.style].label,
       health: id === PLAYER ? build.health : them.health,
       stamina: id === PLAYER ? build.stamina : DEFAULT_CONFIG.maxStamina,
@@ -807,7 +808,55 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
 }
 
 /** The Contracts screen: who you can sign to fight on your next card, or who you've signed to fight. */
-function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { career: Career; onSign: (opponentId: string) => void; onSignSport: () => void; onOpen: (id: string) => void; onHome: () => void }) {
+/** What fighting out of your natural weight class costs you, in a few words ("" at your natural weight). */
+function penaltyLine(career: Career): string {
+  const { health, power } = weightPenalty(career);
+  return health ? `−${health} health from the cut` : power ? `−${power} power on every strike` : "";
+}
+
+/** Moving up or down a weight class: one each way, with what it'd cost (or give back), and a title shot for a champion. */
+function WeightClasses({ career, onChange }: { career: Career; onChange: (to: number) => void }) {
+  const w = weightOf(career);
+  const champ = champion(career.circuit) === PLAYER;
+  const option = (to: number) => {
+    if (to < 0 || to >= WEIGHT_CLASSES.length) return null;
+    const why = cantChangeWeight(career, to);
+    const label = WEIGHT_CLASSES[to].label;
+    // Toward your natural weight gives a step back; away from it costs one more.
+    const toward = Math.abs(to - w.natural) < Math.abs(w.current - w.natural);
+    const effect = toward ? (to < w.current ? `get ${BULK_POWER} power back` : `get ${CUT_HEALTH} health back`) : to < w.current ? `−${CUT_HEALTH} health` : `−${BULK_POWER} power`;
+    const fought = !!w.away[to];
+    return (
+      <button
+        key={to}
+        className="small"
+        disabled={!!why}
+        title={why ?? undefined}
+        onClick={() => {
+          if (window.confirm(`Move ${to < w.current ? "down" : "up"} to ${label.toLowerCase()}? ${champ ? `Your belt goes vacant, and you get a title shot there. ` : ""}${fought ? "You'll be back in its rankings at the bottom." : "You'll face a whole new set of opponents."} ${effect[0].toUpperCase()}${effect.slice(1)}.`)) onChange(to);
+        }}
+      >
+        {to < w.current ? "▼" : "▲"} {label} · {effect}
+      </button>
+    );
+  };
+  // The one thing that can stop you here: a cut too far.
+  const reason = w.current > 0 ? cantChangeWeight(career, w.current - 1) : null;
+  const penalty = penaltyLine(career);
+  return (
+    <div className="contract-sponsors">
+      <h3>Weight class · {WEIGHT_CLASSES[w.current].label}</h3>
+      <p className="muted screen-note">
+        {w.current === w.natural ? "Your natural weight: no penalties." : `Natural weight ${WEIGHT_CLASSES[w.natural].label.toLowerCase()} · ${penalty}.`}{" "}
+        Each class down costs {CUT_HEALTH} health, each class up {BULK_POWER} power; moving back gives it back.{champ ? " As champion, you'd get a title shot straight away." : ""}
+      </p>
+      <div className="row">{[option(w.current - 1), option(w.current + 1)]}</div>
+      {reason && <p className="muted screen-note">{reason}</p>}
+    </div>
+  );
+}
+
+function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome, onChangeWeight }: { career: Career; onSign: (opponentId: string) => void; onSignSport: () => void; onOpen: (id: string) => void; onHome: () => void; onChangeWeight: (to: number) => void }) {
   const { circuit } = career;
   const champ = champion(circuit) === PLAYER;
   const pair = vacantPair(circuit, circuit.level);
@@ -886,6 +935,7 @@ function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { care
           );
         })}
       </div>
+      <WeightClasses career={career} onChange={onChangeWeight} />
     </>
   );
 }
@@ -951,26 +1001,38 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
  * The Rankings screen: everyone, best first (tap someone for their profile; yourself: your own Profile screen), or the
  * league's record book and title history.
  */
-function RankingsScreen({ career, level, onLevel, onOpen, view, onView }: {
+function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, onWeight }: {
   career: Career;
   level: Level;
   onLevel: (l: Level) => void;
   onOpen: (id: string) => void;
   view: "rankings" | "records";
   onView: (v: "rankings" | "records") => void;
+  /** The weight class shown (its circuit is `career.circuit`), and switching to another you've fought in. */
+  weight: number;
+  onWeight: (w: number) => void;
 }) {
   const { circuit } = career;
   const d = circuit.divisions[level];
   const at = levelRank(level);
+  const w = weightOf(career);
+  const classes = [w.current, ...Object.keys(w.away).map(Number)].sort((a, b) => a - b);
   return (
     <>
+      {classes.length > 1 && (
+        <div className="card-tabs">
+          {classes.map((k) => (
+            <button key={k} className={`card-tab ${k === weight ? "active" : ""}`} onClick={() => onWeight(k)}>{WEIGHT_CLASSES[k].label}{k === w.current ? " (you)" : ""}</button>
+          ))}
+        </div>
+      )}
       <div className="screen-head league-switch">
         <button className="small" aria-label="League below" disabled={at === 0} onClick={() => onLevel(LEVELS[at - 1])}>◀</button>
         <h2>{leagueName(career.home, level)}</h2>
         <button className="small" aria-label="League above" disabled={at === LEVELS.length - 1} onClick={() => onLevel(LEVELS[at + 1])}>▶</button>
       </div>
       <p className="muted screen-note">
-        {level === circuit.level ? "Your league" : levelRank(level) > levelRank(circuit.level) ? "Above you" : "Below you"} · {at + 1} of {LEVELS.length}
+        {WEIGHT_CLASSES[weight].label} · {circuit.away && weight !== w.current ? "a weight class you've left" : level === circuit.level ? "Your league" : levelRank(level) > levelRank(circuit.level) ? "Above you" : "Below you"} · {at + 1} of {LEVELS.length}
         {d.vacant && " · the belt's vacant"}
       </p>
       <div className="card-tabs">
@@ -1031,6 +1093,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
         {records.pro && <div className="tile"><span className="muted">Pro record</span><strong>{recordLine(records.pro)}</strong></div>}
         <div className="tile"><span className="muted">Win streak</span><strong>{activeSport(career)?.streak ?? me.streak}</strong></div>
         <div className="tile"><span className="muted">Age</span><strong>{ageOf(circuit)}</strong></div>
+        <div className="tile" title={penaltyLine(career) || undefined}><span className="muted">Weight class</span><strong>{WEIGHT_CLASSES[weightOf(career).current].label}{penaltyLine(career) && " ⚠"}</strong></div>
         <div className="tile"><span className="muted">Wins by</span><strong>{byMethod(history, "win")}</strong></div>
         <div className="tile"><span className="muted">Losses by</span><strong>{byMethod(history, "loss")}</strong></div>
       </div>
@@ -1098,9 +1161,12 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
             {history.map((h, i) => (
               <tr key={history.length - i}>
                 <td className={`result-${h.outcome}`}>{RESULT[h.outcome]}</td>
-                <td>{h.title && "🏆 "}{h.opponent}{h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}</td>
+                <td>
+                  {h.title && "🏆 "}{h.opponent}{h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}
+                  {h.weightClass !== undefined && h.weightClass !== weightOf(career).natural && <span className="league-tag">{WEIGHT_CLASSES[h.weightClass].label.toUpperCase()}</span>}
+                </td>
                 <td>{METHOD[h.method]}</td>
-                <td className="muted">{h.card !== undefined ? monthLabel(monthOf(career.circuit, h.card)) : ""}</td>
+                <td className="muted">{h.month !== undefined ? monthLabel(h.month) : h.card !== undefined ? monthLabel(monthOf(career.circuit, h.card)) : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -1179,7 +1245,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRetire, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1191,6 +1257,8 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
   onTowel: () => void;
   onRetire: () => void;
   onChangeLook: (look: FaceLook) => void;
+  /** Move to another weight class (an index into `WEIGHT_CLASSES`). */
+  onChangeWeight: (to: number) => void;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
   onLearn: (id: string) => void;
@@ -1216,6 +1284,11 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
   // Leagues that want to sign you: take an offer now, or any time between fights.
   const bids = circuit.over ? [] : circuit.bids.filter((l) => levelRank(l) > levelRank(circuit.level));
   const [rankingsLevel, setRankingsLevel] = useState<Level>(circuit.level);
+  // The weight class on the Rankings screen: yours, or one you've left (its cards go on without you).
+  const weight = weightOf(career);
+  const [rankingsWeight, setRankingsWeight] = useState(weight.current);
+  const away = rankingsWeight !== weight.current ? weight.away[rankingsWeight] : undefined;
+  const ranked = away ? { ...career, circuit: away } : career;
   const [rankingsView, setRankingsView] = useState<"rankings" | "records">("rankings");
   // The tale of the tape, up between "Advance to fight" and the walkout.
   const [tape, setTape] = useState(false);
@@ -1232,7 +1305,10 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
   const loadoutShort = shortPiles(career.moves).length > 0;
   const go = (t: Tab) => {
     setTab(t);
-    if (t === "rankings") setRankingsLevel(circuit.level);
+    if (t === "rankings") {
+      setRankingsLevel(circuit.level);
+      setRankingsWeight(weight.current);
+    }
     setProfiles([]);
     window.scrollTo(0, 0);
   };
@@ -1313,7 +1389,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
         {tab === "home" && (
           <>
             <div className="screen-head"><h2>{league}</h2></div>
-            <p className="muted screen-note">{monthLabel(monthOf(circuit, circuit.held))}</p>
+            <p className="muted screen-note">{monthLabel(monthOf(circuit, circuit.held))}{!sport && ` · ${WEIGHT_CLASSES[weight.current].label}`}{!sport && penaltyLine(career) && ` · ${penaltyLine(career)}`}</p>
 
             {circuit.over && (
               <div className="lobby-card fight-night">
@@ -1427,13 +1503,13 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onOpen={open} onHome={() => go("home")} />
+            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onOpen={open} onHome={() => go("home")} onChangeWeight={(to) => { onChangeWeight(to); go("home"); }} />
           ))}
         {tab === "rankings" &&
           (profiles.length > 0 ? (
-            <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
+            <FighterDetail career={ranked} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <RankingsScreen career={career} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} />
+            <RankingsScreen career={ranked} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} weight={rankingsWeight} onWeight={setRankingsWeight} />
           ))}
         {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onRetire={onRetire} />}
       </div>

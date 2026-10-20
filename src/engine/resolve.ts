@@ -48,6 +48,11 @@ const AREA_FOR_TARGET: Record<Target, Area | null> = {
   head: "head", body: "body", legs: "legs", gnp: "head", takedown: null, clinch: null, trip: null, sub: null,
 };
 
+/** An attack as a fighter throws it, with their `power` added to its damage: never below 1 when it had any. */
+function powered(card: AttackCard, power = 0): AttackCard {
+  return power && card.damage > 0 ? { ...card, damage: Math.max(1, card.damage + power) } : card;
+}
+
 /** Attacks that change position when they land clean. */
 const GRAPPLES: Partial<Record<Target, true>> = { takedown: true, clinch: true, trip: true };
 
@@ -173,7 +178,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
     switch (commit.type) {
       case "attack": {
-        const card = getCard(me.hand.attack[commit.cardIndex]) as AttackCard;
+        const card = powered(getCard(me.hand.attack[commit.cardIndex]) as AttackCard, me.power);
         me.stamina -= card.stamina;
         dropGuard(id, "attacked");
         const origin = attackOrigin(state, id, commit.move);
@@ -182,7 +187,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         // A combo: the second strike is its own attack, at its own speed, aimed from the same spot.
         const f = commit.followUp;
         if (f) {
-          const second = getCard(me.hand.attack[f.cardIndex]) as AttackCard;
+          const second = powered(getCard(me.hand.attack[f.cardIndex]) as AttackCard, me.power);
           me.stamina -= second.stamina;
           attacks.push({ fighter: id, card: second, speed: effectiveSpeed(state, id, second), dir: directionTo(origin, f.anchor), sweep: f.sweep, arc: [], cancelled: null, resolved: false, followUp: true });
         }
