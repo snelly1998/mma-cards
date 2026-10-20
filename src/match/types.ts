@@ -17,6 +17,8 @@ export interface Match {
   sendChat?(text: string): void;
   /** A bot only: what the opponent is giving away this turn, when they give anything away (see `tellShows`). */
   tell?(state: GameState): string | null;
+  /** Watching, not fighting: the commit a bot makes for the local fighter this turn (the fight screen plays it itself). */
+  auto?(state: GameState): Commit;
   /** Tutorial only: stop following the lesson script, so the opponent fights for real. */
   endScript?(): void;
 }

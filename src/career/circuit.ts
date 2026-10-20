@@ -767,11 +767,24 @@ function bout(c: Circuit, level: Level, red: string, blue: string): Bout {
   return { level, red, blue, title, rounds: title ? 5 : 3 };
 }
 
-/** Pair fighters off for a card, each with the nearest-ranked left, but not the one they just fought if there's anyone else. */
-function pairUp(c: Circuit, level: Level, ids: string[]): Bout[] {
+/**
+ * Pair fighters off for a card, each with the nearest-ranked left, but not the one they just fought if there's anyone
+ * else, nor a gym-mate (two of `team`).
+ */
+function pairUp(c: Circuit, level: Level, ids: string[], team: Set<string> = new Set()): Bout[] {
   const d = c.divisions[level];
-  const waiting = ids.slice().sort((a, b) => d.rankings.indexOf(a) - d.rankings.indexOf(b));
+  const at = (id: string) => d.rankings.indexOf(id);
+  const waiting = ids.slice().sort((a, b) => at(a) - at(b));
   const bouts: Bout[] = [];
+  // A gym's fighters are matched first, each with the nearest-ranked fighter who isn't a gym-mate.
+  for (const a of waiting.filter((id) => team.has(id))) {
+    const others = waiting.filter((b) => !team.has(b) && b !== a).sort((x, y) => Math.abs(at(x) - at(a)) - Math.abs(at(y) - at(a)));
+    const b = others.find((x) => d.records[a].lastOpponent !== x) ?? others[0];
+    if (!b || !waiting.includes(a)) continue;
+    waiting.splice(waiting.indexOf(a), 1);
+    waiting.splice(waiting.indexOf(b), 1);
+    bouts.push(bout(c, level, a, b));
+  }
   while (waiting.length >= 2) {
     const a = waiting.shift()!;
     const i = waiting.findIndex((b) => d.records[a].lastOpponent !== b);
@@ -779,7 +792,8 @@ function pairUp(c: Circuit, level: Level, ids: string[]): Bout[] {
     bouts.push(bout(c, level, a, b));
   }
   // Lowest ranked on first, building up to the main event.
-  return bouts.reverse();
+  const best = (b: Bout) => Math.min(at(b.red), at(b.blue));
+  return bouts.sort((x, y) => best(y) - best(x));
 }
 
 /** The number your next card will have: the card in between comes first. */
@@ -790,9 +804,9 @@ export function nextPlayerCard(c: Circuit): number {
 /**
  * One division's share of the next two cards: half of it on your card (your fight if you're at this level, its title
  * fight if one's due, and an undercard), the rest on the card in between. The champion only fights for the belt, and
- * with an odd number left someone sits a card out.
+ * with an odd number left someone sits a card out. In gym mode your fighters (`managed`) all go on your card.
  */
-function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null, out = false): { mine: Bout[]; between: Bout[] } {
+function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null, out = false, managed: Set<string> = new Set()): { mine: Bout[]; between: Bout[] } {
   const d = c.divisions[level];
   const champ = champion(c, level);
   const yours = opponent ? bout(c, level, PLAYER, opponent) : null;
@@ -810,10 +824,14 @@ function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null
   }
 
   // Everyone else, shared out at random between the two cards.
-  const rest = r.shuffle(d.rankings.filter((id) => !taken.has(id) && id !== champ && !pair?.includes(id)));
-  const onMine = Math.max(0, Math.ceil(d.rankings.length / 2) - taken.size);
-  const undercard = pairUp(c, level, rest.slice(0, onMine));
-  const between = pairUp(c, level, rest.slice(onMine));
+  const shuffled = r.shuffle(d.rankings.filter((id) => !taken.has(id) && id !== champ && !pair?.includes(id)));
+  // Your gym's fighters first, and an even number on your card so none of them is left without a fight.
+  const rest = [...shuffled.filter((id) => managed.has(id)), ...shuffled.filter((id) => !managed.has(id))];
+  const yoursLeft = rest.filter((id) => managed.has(id)).length;
+  const half = Math.max(0, Math.ceil(d.rankings.length / 2) - taken.size);
+  const onMine = yoursLeft ? Math.min(rest.length, Math.ceil(Math.max(half, yoursLeft * 2) / 2) * 2) : half;
+  const undercard = pairUp(c, level, rest.slice(0, onMine), managed);
+  const between = pairUp(c, level, rest.slice(onMine), managed);
   // The title fight is the main event, whoever's in it.
   const mine = !yours ? [...undercard, ...titleFight] : yours.title ? [...undercard, ...titleFight, yours] : [...undercard, yours, ...titleFight];
   return { mine, between };
@@ -827,9 +845,9 @@ function rankingsNow(c: Circuit): Record<Level, string[]> {
  * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
-export function signBout(c: Circuit, opponent: string | null, out = false, quick = false): Circuit {
+export function signBout(c: Circuit, opponent: string | null, out = false, quick = false, managed: Set<string> = new Set()): Circuit {
   const r = rng(c.rng);
-  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out));
+  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out, managed));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
   const played = playOut({ ...c, rng: r.state }, between, undefined, quick);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
@@ -909,10 +927,11 @@ const ROUND_SECONDS = 300;
 
 /**
  * Fight a card bout by bout, amateurs up to the regional main event, putting every result on the records, the rankings
- * and the books. Your bout, if it's on it, goes the way `mine` says; the rest are simulated: fought out by the bots, or
- * decided at a glance if it's `quick` (see `quickResult`).
+ * and the books. Your bout, if it's on it, goes the way `mine` says, and in gym mode your fighters' bouts the way
+ * `managed` says (by either corner's id); the rest are simulated: fought out by the bots, or decided at a glance if
+ * it's `quick` (see `quickResult`).
  */
-function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }, quick = false): { circuit: Circuit; card: FightCard } {
+function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }, quick = false, managed: Record<string, BoutResult> = {}): { circuit: Circuit; card: FightCard } {
   const r = rng(c.rng);
   let next: Circuit = { ...c };
   const bouts = card.bouts.map((b): Bout => {
@@ -920,6 +939,8 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
     if (mine && (b.red === PLAYER || b.blue === PLAYER)) {
       const opponent = opponentIn(b, PLAYER);
       result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds };
+    } else if (managed[b.red] ?? managed[b.blue]) {
+      result = managed[b.red] ?? managed[b.blue];
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
       const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
@@ -1282,6 +1303,18 @@ export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Metho
   // A rival who's left your league (moved up, retired, or you have) is gone for good.
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
   return withOffers(next);
+}
+
+/**
+ * Gym mode: the card with your fighters on it is over, their bouts gone the way `results` says (by fighter id). The rest
+ * of it is fought, and then retirements and the January window as for any card. You're not on the circuit, so nothing
+ * of yours ends: you don't retire.
+ */
+export function completeManagedCard(c: Circuit, results: Record<string, BoutResult>): Circuit {
+  if (!c.card) return c;
+  const { circuit: played, card } = playOut(c, c.card, undefined, false, results);
+  const next = retirements({ ...played, card: null, last: card, held: card.number });
+  return { ...next, over: null, offers: [] };
 }
 
 /**
