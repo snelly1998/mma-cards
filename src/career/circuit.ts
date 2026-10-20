@@ -147,6 +147,13 @@ export const ARRIVAL = { champion: 4, contender: 9 };
 export const CARRIED_STREAK = TITLE_STREAK - 1;
 /** A champion who loses after this many successful defenses gets the rematch straight away. */
 export const REMATCH_DEFENSES = 3;
+/**
+ * A champion has to fight at least once in every this many turns (each one a fight or a sit-out): sit out this many in
+ * a row and you're stripped of the belt.
+ */
+export const STRIP_AFTER = 5;
+/** Where a stripped champion lands in the rankings: #5, behind the contenders who'll fight for the belt. */
+export const STRIPPED_TO = CONTENDERS - 1;
 /** How many opponents you get to choose from for each card. */
 export const OFFERS = 3;
 /** Go this many wins without a loss or draw in the amateurs and the regional promotion calls. */
@@ -275,6 +282,8 @@ export interface Circuit {
   held: number;
   /** The leagues above yours that want to sign you: each offer stays open until you sign with someone. */
   bids: Level[];
+  /** Turns you've sat out in a row since your last fight (unset on saves from before: none). */
+  idle?: number;
   /** Your contract with the league you're in, once you've turned pro. */
   contract: Contract | null;
   /** The fighter you called out: always on offer until you fight them (or they leave your league). */
@@ -624,11 +633,12 @@ export function nextPlayerCard(c: Circuit): number {
  * fight if one's due, and an undercard), the rest on the card in between. The champion only fights for the belt, and
  * with an odd number left someone sits a card out.
  */
-function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null): { mine: Bout[]; between: Bout[] } {
+function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null, out = false): { mine: Bout[]; between: Bout[] } {
   const d = c.divisions[level];
   const champ = champion(c, level);
   const yours = opponent ? bout(c, level, PLAYER, opponent) : null;
-  const taken = new Set(opponent ? [PLAYER, opponent] : []);
+  // Sitting out, you're on neither card: no title fight of yours, and nobody's matched with you.
+  const taken = new Set(opponent ? [PLAYER, opponent] : out ? [PLAYER] : []);
 
   // The title fight: for the vacant belt, or the champion defending if you're not already fighting for it.
   const titleFight: Bout[] = [];
@@ -657,9 +667,9 @@ function rankingsNow(c: Circuit): Record<Level, string[]> {
  * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
-export function signBout(c: Circuit, opponent: string | null): Circuit {
+export function signBout(c: Circuit, opponent: string | null, out = false): Circuit {
   const r = rng(c.rng);
-  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null));
+  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
   const played = playOut({ ...c, rng: r.state }, between);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
@@ -1069,7 +1079,7 @@ function demote(c: Circuit): Circuit {
 export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine);
-  let next: Circuit = { ...played, card: null, last: card, held: card.number };
+  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0 };
   // A rivalry's settled once it's fought.
   const mineBout = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
   if (next.rival && mineBout && opponentIn(mineBout, PLAYER) === next.rival) next = { ...next, rival: null };
@@ -1082,6 +1092,36 @@ export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Metho
   // A rival who's left your league (moved up, retired, or you have) is gone for good.
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
   return withOffers(next);
+}
+
+/**
+ * Sit a turn out: both cards a fight would take are held without you, and nothing goes on your record or your contract.
+ * A champion who sits out `STRIP_AFTER` turns in a row is stripped: the belt's vacant and you drop to `STRIPPED_TO`.
+ */
+export function sitOut(c: Circuit, popularity = 0): Circuit {
+  if (c.card || c.over) return c;
+  const signed = signBout(c, null, true);
+  const { circuit: played, card } = playOut(signed, signed.card!);
+  const idle = (c.idle ?? 0) + 1;
+  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle };
+  if (!next.away && idle >= STRIP_AFTER && champion(next) === PLAYER) next = strip(next);
+  next = retirements(withBids(next, popularity));
+  if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
+  return withOffers(next);
+}
+
+/** Whether sitting out the next turn would cost you the belt. */
+export function stripsNext(c: Circuit): boolean {
+  return !c.away && champion(c) === PLAYER && (c.idle ?? 0) + 1 >= STRIP_AFTER;
+}
+
+/** You stripped of your belt: it's vacant, you're down to `STRIPPED_TO`, and any rematch owed you is off. */
+function strip(c: Circuit): Circuit {
+  const d = c.divisions[c.level];
+  const rankings = d.rankings.filter((id) => id !== PLAYER);
+  rankings.splice(Math.min(STRIPPED_TO, rankings.length), 0, PLAYER);
+  const rematch = d.rematch && [d.rematch.champion, d.rematch.challenger].includes(PLAYER) ? null : d.rematch;
+  return { ...c, divisions: { ...c.divisions, [c.level]: { ...d, rankings, vacant: true, defenses: 0, rematch } } };
 }
 
 /** How far up or down the rankings you can call someone out. */
