@@ -439,10 +439,15 @@ export interface Circuit {
   /** Your career's over: you turned 45, or the regional promotion cut you. */
   over: "retired" | "cut" | null;
   /**
-   * You're boxing or wrestling instead (see `SportCareer`): in no division, with no fights on offer and no league
-   * bidding for you (bar the regional offer a win streak there earns), while the cards go on without you.
+   * You're boxing or wrestling instead (see `SportCareer`), or fighting in another weight class: in no division, with no
+   * fights on offer and no league bidding for you (bar the regional offer a boxing or wrestling streak earns), while the
+   * cards go on without you.
    */
   away?: boolean;
+  /** The weights its fighters come in (pounds), newcomers included: unset, each style's usual build (see `STYLES`). */
+  weights?: [number, number];
+  /** You came in as a champion from another weight class: your next fight is with this one's champion, for the belt. */
+  titleShot?: boolean;
 }
 
 // ---------- Randomness ----------
@@ -526,8 +531,9 @@ function rollPotential(r: Rng, health: number, age: number): number {
 }
 
 /** A fighter of a style, with a build that fits it, `age` (and some months) as of `month`, and a potential to match. */
-function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health: number; level: Level; month: number; age: number }): CircuitFighter {
-  const { height, weight } = STYLES[o.style];
+function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health: number; level: Level; month: number; age: number; weights?: [number, number] }): CircuitFighter {
+  const { height } = STYLES[o.style];
+  const weight = o.weights ?? STYLES[o.style].weight;
   return {
     id: o.id,
     name: o.name,
@@ -541,14 +547,14 @@ function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health
 }
 
 /** A division's fighters, named from `names`: the four styles shared out between them, best first, with health to match. */
-function newDivision(level: Level, r: Rng, names: string[], month: number): { fighters: CircuitFighter[]; division: Division } {
+function newDivision(level: Level, r: Rng, names: string[], month: number, weights?: [number, number]): { fighters: CircuitFighter[]; division: Division } {
   const spec = DIVISIONS[level];
   // Round-robin through the styles (in a random order, so a different style comes up short each time).
   const order = r.shuffle(Object.keys(STYLES) as Style[]);
   const styles = r.shuffle(Array.from({ length: spec.size }, (_, i) => order[i % order.length]));
   const fighters = styles.map((style, i) => {
     const age = r.next() < spec.veterans.chance ? r.int(...spec.veterans.age) : r.int(...spec.age);
-    return makeFighter(r, { id: `${spec.prefix}${i + 1}`, name: names[i], style, health: spec.health(i), level, month, age });
+    return makeFighter(r, { id: `${spec.prefix}${i + 1}`, name: names[i], style, health: spec.health(i), level, month, age, weights });
   });
   const records: Record<string, FighterRecord> = {};
   fighters.forEach((f, i) => (records[f.id] = startingRecord(spec, i, r)));
@@ -556,11 +562,11 @@ function newDivision(level: Level, r: Rng, names: string[], month: number): { fi
 }
 
 /** Divisions for `levels`, with names nobody in `fighters` has. */
-function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitFighter[] = []) {
+function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitFighter[] = [], weights?: [number, number]) {
   const names = shuffledNames(r, levels.reduce((n, l) => n + DIVISIONS[l].size, 0), new Set(fighters.map((f) => f.name)));
   let at = 0;
   return levels.map((level) => {
-    const made = newDivision(level, r, names.slice(at), month);
+    const made = newDivision(level, r, names.slice(at), month, weights);
     at += DIVISIONS[level].size;
     return { level, ...made };
   });
@@ -568,12 +574,13 @@ function newDivisions(r: Rng, levels: Level[], month: number, fighters: CircuitF
 
 /**
  * A fresh circuit: 15 amateurs, and 20 in the regional promotion and in each national league. You start unranked in the
- * amateurs, `age` years old, with the first card held `CARD_GAP` months after `start`.
+ * amateurs, `age` years old, with the first card held `CARD_GAP` months after `start`. `weights` keeps everyone in a
+ * weight class (see `Circuit.weights`).
  */
-export function newCircuit(seed: number, opts: { start?: number; age?: number; away?: boolean } = {}): Circuit {
+export function newCircuit(seed: number, opts: { start?: number; age?: number; away?: boolean; weights?: [number, number] } = {}): Circuit {
   const r = rng(seed);
   const start = opts.start ?? DEFAULT_START;
-  const made = newDivisions(r, LEVELS, start);
+  const made = newDivisions(r, LEVELS, start, [], opts.weights);
   const divisions = Object.fromEntries(made.map((m) => [m.level, m.division])) as Record<Level, Division>;
   if (!opts.away) {
     divisions.amateur.rankings.push(PLAYER);
@@ -597,6 +604,7 @@ export function newCircuit(seed: number, opts: { start?: number; age?: number; a
     contract: null,
     over: null,
     ...(opts.away && { away: true }),
+    ...(opts.weights && { weights: opts.weights }),
   };
   return withOffers(c);
 }
@@ -721,6 +729,8 @@ function offersFor(c: Circuit, r: Rng): string[] {
   if (pair?.includes(PLAYER)) return [opponentIn({ red: pair[0], blue: pair[1] }, PLAYER)];
   if (d.rematch?.champion === PLAYER) return [d.rematch.challenger];
   if (d.rematch?.challenger === PLAYER) return [d.rematch.champion];
+  // A champion from another weight class goes straight to a shot at this one's belt.
+  if (c.titleShot && champ && champ !== PLAYER) return [champ];
   const reserved = new Set([PLAYER, ...(champ ? [champ] : []), ...(pair ?? []), ...(d.rematch ? [d.rematch.challenger] : [])]);
   const pool = d.rankings.filter((id) => !reserved.has(id));
   // The champion only fights for the belt: defend against the best contenders, those who've earned it first.
@@ -789,7 +799,8 @@ function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null
   // The title fight: for the vacant belt, or the champion defending if you're not already fighting for it.
   const titleFight: Bout[] = [];
   const pair = vacantPair(c, level);
-  const [a, b] = pair ?? (champ ? [champ, d.rematch?.challenger ?? d.rankings.find((id) => !taken.has(id) && titleEligible(c, id))] : []);
+  // A belt you hold in a weight class you've left waits for you to come back and defend it.
+  const [a, b] = pair ?? (champ && champ !== PLAYER ? [champ, d.rematch?.challenger ?? d.rankings.find((id) => !taken.has(id) && titleEligible(c, id))] : []);
   if (a && b && !taken.has(a) && !taken.has(b)) {
     titleFight.push(bout(c, level, a, b));
     taken.add(a).add(b);
@@ -813,11 +824,11 @@ function rankingsNow(c: Circuit): Record<Level, string[]> {
  * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
-export function signBout(c: Circuit, opponent: string | null, out = false): Circuit {
+export function signBout(c: Circuit, opponent: string | null, out = false, quick = false): Circuit {
   const r = rng(c.rng);
   const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
-  const played = playOut({ ...c, rng: r.state }, between);
+  const played = playOut({ ...c, rng: r.state }, between, undefined, quick);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
   const card: FightCard = { number: c.held + 2, bouts: matched.flatMap((m) => m.mine), before: rankingsNow(c) };
   // Anyone signed on your card fights on it before they retire.
@@ -876,10 +887,29 @@ function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: n
 }
 
 /**
- * Fight a card bout by bout, amateurs up to the regional main event, putting every result on the records, the rankings
- * and the books. Your bout, if it's on it, goes the way `mine` says; the rest are simulated.
+ * A bout decided without fighting it out, for the weight classes you're not in (fighting every bout out takes too long
+ * to do for them all): the healthier fighter's more likely to win, the more so the bigger the gap, and it ends about as
+ * often by KO, submission or on the cards as a fought-out one does.
  */
-function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }): { circuit: Circuit; card: FightCard } {
+function quickResult(r: Rng, red: CircuitFighter, blue: CircuitFighter, rounds: number): { winner: 0 | 1 | "draw"; method: Method; round: number; seconds: number } {
+  const [a, b] = [red.health ** 3, blue.health ** 3];
+  const roll = r.next();
+  const method: Method = roll < 0.35 ? "KO" : roll < 0.55 ? "submission" : "decision";
+  if (method === "decision") {
+    if (r.next() < 0.03) return { winner: "draw", method, round: rounds, seconds: ROUND_SECONDS };
+    return { winner: r.next() < a / (a + b) ? 0 : 1, method, round: rounds, seconds: ROUND_SECONDS };
+  }
+  return { winner: r.next() < a / (a + b) ? 0 : 1, method, round: r.int(1, rounds), seconds: r.int(10, ROUND_SECONDS - 1) };
+}
+/** A round's length on the clock, for `quickResult`'s times. */
+const ROUND_SECONDS = 300;
+
+/**
+ * Fight a card bout by bout, amateurs up to the regional main event, putting every result on the records, the rankings
+ * and the books. Your bout, if it's on it, goes the way `mine` says; the rest are simulated: fought out by the bots, or
+ * decided at a glance if it's `quick` (see `quickResult`).
+ */
+function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }, quick = false): { circuit: Circuit; card: FightCard } {
   const r = rng(c.rng);
   let next: Circuit = { ...c };
   const bouts = card.bouts.map((b): Bout => {
@@ -889,7 +919,7 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
       result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds };
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
-      const auto = autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
+      const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
@@ -992,7 +1022,7 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
 function debut(c: Circuit, r: Rng, level: Level, style: Style): CircuitFighter {
   const [lo, hi] = healthRange(level);
   const health = level === "amateur" ? lo : lo + r.int(0, Math.floor((hi - lo) / 2));
-  return makeFighter(r, { id: freshId(c, level), name: freshName(c, r), style, health, level, month: monthOf(c, c.held), age: r.int(...DIVISIONS[level].debut) });
+  return makeFighter(r, { id: freshId(c, level), name: freshName(c, r), style, health, level, month: monthOf(c, c.held), age: r.int(...DIVISIONS[level].debut), weights: c.weights });
 }
 
 /** Losses in a row at a level, up to now. */
@@ -1233,10 +1263,10 @@ function demote(c: Circuit): Circuit {
  * can fight next. Cut from a national league, you drop a level; cut from the regionals, your career's over. `popularity`
  * is yours after the fight, for the offers it earns.
  */
-export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0): Circuit {
+export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0, quick = false): Circuit {
   if (!c.card) return c;
-  const { circuit: played, card } = playOut(c, c.card, mine);
-  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0 };
+  const { circuit: played, card } = playOut(c, c.card, mine, quick);
+  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0, titleShot: undefined };
   // A rivalry's settled once it's fought.
   const mineBout = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
   if (next.rival && mineBout && opponentIn(mineBout, PLAYER) === next.rival) next = { ...next, rival: null };
@@ -1279,6 +1309,89 @@ function strip(c: Circuit): Circuit {
   rankings.splice(Math.min(STRIPPED_TO, rankings.length), 0, PLAYER);
   const rematch = d.rematch && [d.rematch.champion, d.rematch.challenger].includes(PLAYER) ? null : d.rematch;
   return { ...c, divisions: { ...c.divisions, [c.level]: { ...d, rankings, vacant: true, defenses: 0, rematch } } };
+}
+
+// ---------- Changing weight class ----------
+
+/**
+ * Two cards of a weight class you're not in, the way they'd go if you were signing your fights there: they go on
+ * without you, quickly (see `quickResult`). A belt you kept there counts it as a turn without defending it, and goes
+ * vacant after `STRIP_AFTER` of them in a row, as if you'd sat them out.
+ */
+function simulateCards(c: Circuit): Circuit {
+  const next = completeCard(signBout(c, null, false, true), { outcome: "draw", method: "decision" }, 0, true);
+  if (champion(c) !== PLAYER) return next;
+  const idle = (c.idle ?? 0) + 1;
+  return { ...(idle >= STRIP_AFTER ? giveUpBelt(next) : next), idle };
+}
+
+/** Whether a belt you kept in a weight class you've left goes vacant if you don't come back for the next turn. */
+export function keptBeltLapsesNext(c: Circuit): boolean {
+  return !!c.away && champion(c) === PLAYER && (c.idle ?? 0) + 1 >= STRIP_AFTER;
+}
+
+/** A weight class you're not in, its cards held up to `month` (the month of the last card held where you are). */
+export function catchUp(c: Circuit, month: number): Circuit {
+  let next = c;
+  while (monthOf(next, next.held + 2) <= month) next = simulateCards(next);
+  return next;
+}
+
+/**
+ * You out of this weight class, to fight in another: out of your division, with your records here kept for if you come
+ * back. A belt you hold goes vacant, unless you `keepBelt`: then it's yours until you come back to defend it. Your
+ * contract, offers and rival go with you (see `arriveAt`).
+ */
+export function leaveWeight(c: Circuit, keepBelt = false): Circuit {
+  return {
+    ...c,
+    away: true,
+    divisions: keepBelt && champion(c) === PLAYER ? c.divisions : { ...c.divisions, [c.level]: leave(c, c.level) },
+    offers: [],
+    bids: [],
+    contract: null,
+    purseBase: undefined,
+    rival: null,
+    titleShot: undefined,
+  };
+}
+
+/**
+ * You into this weight class from `from`, at the same level, on the same contract, with the same offers from the
+ * leagues above, and your win streak (up to `CARRIED_STREAK`). A champion there goes straight to a title shot: behind
+ * this belt's champion, or at the top for a vacant one (so they fight for it). Anyone else starts at the bottom.
+ */
+export function arriveAt(c: Circuit, from: Circuit): Circuit {
+  const level = from.level;
+  // Back where you kept your belt: you're still its champion, at the top of the rankings, and it's yours to defend (with
+  // the turns you've been gone counting toward `STRIP_AFTER`).
+  if (champion(c, level) === PLAYER && c.level === level) {
+    return withOffers({ ...c, away: false, born: from.born, contract: from.contract, purseBase: from.purseBase, bids: from.bids, over: from.over, titleShot: undefined });
+  }
+  // A belt you kept in another league than the one you're in now can't be defended: it goes vacant.
+  if (c.divisions[c.level].rankings.includes(PLAYER)) c = giveUpBelt(c);
+  const champ = champion(from) === PLAYER;
+  const streak = Math.min(recordOf(from, PLAYER).streak, CARRIED_STREAK);
+  const vacant = c.divisions[level].vacant || c.divisions[level].rankings.length === 0;
+  const at = !champ ? undefined : vacant ? 0 : 1;
+  return withOffers({
+    ...c,
+    away: false,
+    level,
+    born: from.born,
+    contract: from.contract,
+    purseBase: from.purseBase,
+    bids: from.bids,
+    over: from.over,
+    titleShot: champ && !vacant ? true : undefined,
+    idle: 0,
+    divisions: { ...c.divisions, [level]: join(c, level, at, champ && vacant ? Math.max(1, streak) : streak) },
+  });
+}
+
+/** You out of the division you were last in here (a weight class you've left), and its belt vacant if you kept it. */
+export function giveUpBelt(c: Circuit): Circuit {
+  return { ...c, divisions: { ...c.divisions, [c.level]: leave(c, c.level) } };
 }
 
 /** How far up or down the rankings you can call someone out. */

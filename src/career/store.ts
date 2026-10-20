@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
   STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
@@ -22,6 +22,7 @@ import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
 import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, bossFor, newSport, opponentFor, sportFights, sportLabel } from "./sport";
 import type { CareerPath, Sport, SportCareer } from "./sport";
+import { AVERAGE, WEIGHT_CLASSES, weightClassOf, weightRange } from "../sprites/build";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
@@ -70,6 +71,39 @@ export interface Career {
   path?: CareerPath;
   /** A boxing or wrestling career, while it's on and once it's over (null for MMA from the start). */
   sport?: SportCareer | null;
+  /** Your weight class and the ones you've left (unset on careers from before weight classes: see `weightOf`). */
+  weight?: Weight;
+}
+
+/**
+ * Weight classes, as indexes into `WEIGHT_CLASSES`: the one you made when you started (your natural class), the one you
+ * fight in now (`circuit` is its circuit), and the circuits of the ones you've left, going on without you.
+ */
+export interface Weight {
+  natural: number;
+  current: number;
+  away: Record<number, Circuit>;
+}
+
+/** Your weight classes: a career from before them is in the class its fighter's weight makes, and has never moved. */
+export function weightOf(c: Career): Weight {
+  if (c.weight) return c.weight;
+  const natural = weightClassOf(c.look.weight ?? AVERAGE.weight);
+  return { natural, current: natural, away: {} };
+}
+
+/** Moving down a weight class costs this much health for every class below your natural one... */
+export const CUT_HEALTH = 10;
+/** ...and moving up this much power (damage on every attack) for every class above it. */
+export const BULK_POWER = 1;
+/** The least health a cut can leave you with: no moving down past it. */
+export const MIN_CUT_HEALTH = 10;
+
+/** What fighting out of your natural class costs you: health below it, power above it. Back home, nothing. */
+export function weightPenalty(c: Career): { health: number; power: number } {
+  const { natural, current } = weightOf(c);
+  const steps = current - natural;
+  return { health: steps < 0 ? -steps * CUT_HEALTH : 0, power: steps > 0 ? steps * BULK_POWER : 0 };
 }
 
 /** The boxing or wrestling career you're in now, if you are. */
@@ -120,6 +154,9 @@ export interface FightRecord {
   level?: Level;
   /** A boxing or wrestling match, not MMA (its `level` is the amateurs', for its purse and popularity). */
   sport?: Sport;
+  /** When it was (months counted from year 0), and the weight class (unset on fights from before weight classes). */
+  month?: number;
+  weightClass?: number;
 }
 
 const DB = "king-of-the-hexagon";
@@ -189,6 +226,7 @@ export async function loadCareer(): Promise<Career | null> {
     career.achievements = inGameAchievements(career);
     career.sponsorships = c.sponsorships ?? newSponsorships();
     career.mic = c.mic ?? null;
+    career.weight = weightOf(career);
     // Saves from before achievements get the ones they've already earned (and their XP).
     if (!c.achievements) return awardAchievements({ ...career, achievements: {} });
     // A fight saved from before fighters had their own stamina and body-area maxes.
@@ -249,10 +287,114 @@ export function isGsp(name: string): boolean {
   return name.trim().toUpperCase() === "GSP";
 }
 
-/** Your fighter as they fight: as trained, unless they're GSP. */
+/** Your fighter as they fight: as trained (unless they're GSP), less any health a weight cut costs (see `weightPenalty`). */
 export function playerBuild(c: Career): FighterBuild {
   const build = buildOf(c.training);
-  return isGsp(c.name) ? { ...build, ...GSP } : build;
+  const built = isGsp(c.name) ? { ...build, ...GSP } : build;
+  const { health } = weightPenalty(c);
+  return health ? { ...built, health: built.health - health } : built;
+}
+
+/** The most belts you can hold at once, in different weight classes. */
+export const MAX_BELTS = 2;
+
+/**
+ * The weight classes whose belt you hold: where you are, and any you've left as champion in the league you're in now
+ * (a belt kept in another league can't be defended, and goes when you go back).
+ */
+export function heldBelts(c: Career): number[] {
+  const w = weightOf(c);
+  const away = Object.entries(w.away).filter(([, k]) => k.level === c.circuit.level && champion(k) === PLAYER).map(([i]) => Number(i));
+  return [...(champion(c.circuit) === PLAYER && !c.circuit.away ? [w.current] : []), ...away].sort((a, b) => a - b);
+}
+
+/** Every weight class you've won a belt in, ever (fights from before weight classes were in your natural one). */
+export function beltClasses(c: Career): number[] {
+  const w = weightOf(c);
+  const won = c.history.filter((h) => h.title && h.outcome === "win" && !h.sport).map((h) => h.weightClass ?? w.natural);
+  return [...new Set([...won, ...heldBelts(c)])].sort((a, b) => a - b);
+}
+
+/** Why you can't move to a weight class now, or null if you can. One class at a time, and only between MMA fights. */
+export function cantChangeWeight(c: Career, to: number): string | null {
+  const { current } = weightOf(c);
+  if (to < 0 || to >= WEIGHT_CLASSES.length) return "There's no weight class there.";
+  if (Math.abs(to - current) !== 1) return "One weight class at a time.";
+  if (c.circuit.over) return "Your career's over.";
+  if (activeSport(c) || c.circuit.away) return "Only MMA has weight classes.";
+  if (c.inFight) return "Not with a fight signed.";
+  if (to < current && playerBuild(c).health - CUT_HEALTH < MIN_CUT_HEALTH) return `You can't cut any more weight: it'd leave you under ${MIN_CUT_HEALTH} health.`;
+  return null;
+}
+
+/**
+ * The cards held in every weight class you've left, up to now where you are: they go on without you. A belt you kept in
+ * one goes vacant after `STRIP_AFTER` turns away (see `catchUp`), with a warning the turn before.
+ */
+function caughtUp(c: Career): Career {
+  const w = weightOf(c);
+  const keys = Object.keys(w.away).map(Number);
+  if (keys.length === 0) return c;
+  const month = monthOf(c.circuit, c.circuit.held);
+  const away = Object.fromEntries(keys.map((k) => [k, catchUp(w.away[k], month)]));
+  const news = keys.flatMap((k): Notice[] => {
+    const [was, now] = [w.away[k], away[k]];
+    const label = WEIGHT_CLASSES[k].label.toLowerCase();
+    if (champion(was) === PLAYER && champion(now) !== PLAYER) {
+      return [{ from: leagueName(c.home, was.level), text: `${STRIP_AFTER} turns without defending your ${label} belt, ${c.name}. A champion has to fight: the belt's vacant, and the two best ranked who won their last fight will fight for it.` }];
+    }
+    if (keptBeltLapsesNext(now) && !keptBeltLapsesNext(was)) {
+      return [{ from: leagueName(c.home, now.level), text: `You haven't defended your ${label} belt in ${now.idle} turns, ${c.name}. Come back and defend it next time or it goes vacant.` }];
+    }
+    return [];
+  });
+  return { ...c, weight: { ...w, away }, notices: [...c.notices, ...news] };
+}
+
+/**
+ * Move up or down a weight class: out of your division in this one (a belt you hold goes vacant), and into the same
+ * league in the next, at the bottom of its rankings (or straight to a title shot, if you were champion). A class you've
+ * fought in before has gone on without you and has your record there waiting; a new one is generated with fighters
+ * who make its weight. Your contract, purse and offers come with you. Each class below your natural one costs
+ * `CUT_HEALTH`, each above it `BULK_POWER`, and moving back gives it back.
+ */
+export function changeWeightClass(c: Career, to: number): Career {
+  if (cantChangeWeight(c, to)) return c;
+  const w = weightOf(c);
+  const month = monthOf(c.circuit, c.circuit.held);
+  const waiting = w.away[to];
+  const target = waiting
+    ? catchUp(waiting, month)
+    : { ...newCircuit((c.circuit.rng ^ (0x9e3779b9 * (to + 1))) >>> 0, { start: month, away: true, weights: weightRange(to) }), born: c.circuit.born };
+  const wasChamp = champion(c.circuit) === PLAYER;
+  const home = !!waiting && champion(waiting, c.circuit.level) === PLAYER && waiting.level === c.circuit.level;
+  // You keep the belt you're leaving if that still leaves you with no more than `MAX_BELTS`, counting the one you're
+  // heading for a shot at.
+  const others = heldBelts(c).filter((k) => k !== w.current && k !== to).length;
+  const keep = wasChamp && others + 2 <= MAX_BELTS;
+  const circuit = arriveAt(target, c.circuit);
+  const { [to]: _, ...rest } = w.away;
+  const moved: Career = {
+    ...c,
+    circuit,
+    weight: { ...w, current: to, away: { ...rest, [w.current]: leaveWeight(c.circuit, keep) } },
+  };
+  const label = WEIGHT_CLASSES[to].label.toLowerCase();
+  const penalty = weightPenalty(moved);
+  const cost = penalty.health ? `The cut costs you ${penalty.health} health` : penalty.power ? `Fighting bigger men costs you ${penalty.power} power on every strike` : "Back at your natural weight, you're at full strength again";
+  const where = home
+    ? "Welcome back, champ: the belt's still yours, and the contenders are lining up"
+    : wasChamp
+    ? champion(circuit) === null ? "As a champion, you'll fight for our vacant belt straight away" : `As a champion, you get a title shot straight away: ${fighter(circuit, champion(circuit)!)!.name}, for the belt`
+    : waiting ? "Your record here's where you left it, but you start at the bottom of the rankings" : "You start at the bottom of the rankings";
+  return {
+    ...moved,
+    notices: [
+      ...c.notices,
+      { from: leagueName(c.home, circuit.level), text: `Welcome to ${theLeague(c.home, circuit.level)}'s ${label} division, ${c.name}. ${where}.${!wasChamp ? "" : keep ? ` You keep your ${WEIGHT_CLASSES[w.current].label.toLowerCase()} belt: come back to defend it.` : ` You can only hold ${MAX_BELTS} belts, so your ${WEIGHT_CLASSES[w.current].label.toLowerCase()} belt goes vacant.`}` },
+      { from: "Coach Davis", text: `${cost}. ${penalty.health || penalty.power ? `Move back toward your natural weight (${WEIGHT_CLASSES[w.natural].label.toLowerCase()}) and you'll get it back.` : ""}`.trim() },
+    ],
+  };
 }
 
 /** This month, counted from year 0: the calendar the circuit keeps. */
@@ -277,6 +419,7 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
     payday: null,
     sponsorships: newSponsorships(),
     mic: null,
+    weight: { natural: weightClassOf(look.weight ?? AVERAGE.weight), current: weightClassOf(look.weight ?? AVERAGE.weight), away: {} },
     notices: [{
       from: "Coach Davis",
       text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Every win earns you XP to learn a new move or sharpen one you know. Win some purses and you can move on to a real gym. ${sport ? `${sportLabel(sport.sport)}, eh? Each one they put in front of you will be tougher than the last. Lose and it's MMA for you, so don't. Win ${SWITCH_STREAK} in a row and the regional promotion might come calling.` : "Now go pick a fight."}`,
@@ -286,10 +429,13 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
 
 /** Your amateur record, and your pro record (every league above the amateurs, added up) once you've signed: kept apart. */
 export function playerRecords(c: Career): { amateur: FighterRecord; pro: FighterRecord | null } {
-  const pro = LEVELS.filter((l) => l !== "amateur" && PLAYER in c.circuit.divisions[l].records).map((l) => recordOf(c.circuit, PLAYER, l));
+  // Every weight class you've fought in counts; the streak is the one where you are now.
+  const circuits = [c.circuit, ...Object.values(weightOf(c).away)];
+  const add = (a: FighterRecord, r: FighterRecord) => ({ ...a, wins: a.wins + r.wins, losses: a.losses + r.losses, draws: a.draws + r.draws });
+  const pro = circuits.flatMap((k) => LEVELS.filter((l) => l !== "amateur" && PLAYER in k.divisions[l].records).map((l) => recordOf(k, PLAYER, l)));
   return {
-    amateur: recordOf(c.circuit, PLAYER, "amateur"),
-    pro: pro.length === 0 ? null : pro.reduce((a, r) => ({ ...a, wins: a.wins + r.wins, losses: a.losses + r.losses, draws: a.draws + r.draws })),
+    amateur: circuits.slice(1).filter((k) => PLAYER in k.divisions.amateur.records).reduce((a, k) => add(a, recordOf(k, PLAYER, "amateur")), recordOf(c.circuit, PLAYER, "amateur")),
+    pro: pro.length === 0 ? null : pro.reduce(add),
   };
 }
 
@@ -398,7 +544,8 @@ export function sitOutFight(c: Career): Career {
   } else if (stripsNext(circuit)) {
     news.push({ from: league, text: `You've sat out ${circuit.idle} turns in a row, ${c.name}. Defend the belt next time or we'll strip you of it.` });
   }
-  return awardAchievements({
+  // The weight classes you've left go on too.
+  return caughtUp(awardAchievements({
     ...c,
     circuit,
     training: aged.training,
@@ -409,7 +556,7 @@ export function sitOutFight(c: Career): Career {
       ...(circuit.away ? [] : retirementNews(c, circuit)),
       ...aged.notices,
     ],
-  });
+  }));
 }
 
 /** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */
@@ -442,13 +589,18 @@ export function signWith(c: Career, level: Level): Career {
   const promotion = leagueName(c.home, level);
   const deal = CONTRACTS.prospect;
   const sport = activeSport(c);
+  // A belt kept in a weight class you've left stays in the league you're leaving: it goes vacant.
+  const w = weightOf(c);
+  const kept = Object.entries(w.away).filter(([, k]) => champion(k) === PLAYER);
+  const weight = kept.length ? { ...w, away: { ...w.away, ...Object.fromEntries(kept.map(([i, k]) => [i, giveUpBelt(k)])) } } : w;
   return awardAchievements({
     ...c,
     circuit,
+    weight,
     ...(sport && { sport: { ...sport, over: "switched" as const } }),
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
-      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}` },
+      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}${kept.length ? ` Your ${kept.map(([i]) => WEIGHT_CLASSES[Number(i)].label.toLowerCase()).join(" and ")} belt stays behind and goes vacant.` : ""}` },
     ],
   });
 }
@@ -583,7 +735,7 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
-  const after = before.inFight?.sport && activeSport(before) ? recordSportResult(before, r) : recordResult(before, r);
+  const after = caughtUp(before.inFight?.sport && activeSport(before) ? recordSportResult(before, r) : recordResult(before, r));
   // No finish, no mic: the fight still counts on every sponsor deal.
   return after.mic ? after : settleFight(after, null);
 }
@@ -596,7 +748,8 @@ function recordResult(before: Career, r: FightResult): Career {
   const defended = level !== "amateur" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
   const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase, popularity: c.popularity.score });
   const dropped = paid.payday.droppedFrom;
-  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), card: c.circuit.card?.number, level }, ...c.history];
+  const card = c.circuit.card?.number;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), card, level, month: card !== undefined ? monthOf(c.circuit, card) : undefined, weightClass: weightOf(c).current }, ...c.history];
   const streak = winStreak({ ...c, history });
   const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
   const circuit = completeCard(c.circuit, r, popularity.score);
@@ -643,7 +796,8 @@ function recordSportResult(before: Career, r: FightResult): Career {
     ? payday(c.training, 0, "win", { base: BOSS_PURSE / 2 })
     : payday(c.training, s.wins, r.outcome, { level: "amateur" });
   const dropped = paid.payday.droppedFrom;
-  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: boss, at: Date.now(), card: c.circuit.card?.number, level: "amateur", sport: s.sport }, ...c.history];
+  const card = c.circuit.card?.number;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: boss, at: Date.now(), card, level: "amateur", sport: s.sport, month: card !== undefined ? monthOf(c.circuit, card) : undefined }, ...c.history];
   const streak = winStreak({ ...c, history });
   const popularity = addPopularity(c.popularity, popularityGain(boss ? "regional" : "amateur", r.outcome, r.method, boss, streak));
   let circuit = completeCard(c.circuit, r, popularity.score);

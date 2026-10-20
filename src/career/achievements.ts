@@ -7,6 +7,7 @@ import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { GYMS } from "./gyms";
 import { getCard, maxLevel } from "../engine";
+import { beltClasses, heldBelts } from "./store";
 import type { Career, FightResult, Notice } from "./store";
 
 export interface Achievement {
@@ -59,6 +60,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "uhc_champ", name: "King of the Hexagon", description: "Win the UHC belt.", xp: 3, done: (c) => heldBelt(c, "uhc") },
   { id: "defended", name: "Defended", description: "Defend a belt.", xp: 1, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 1 },
   { id: "dynasty", name: "Dynasty", description: "Defend a belt 3 times in a row.", xp: 3, done: (c) => champion(c.circuit) === PLAYER && c.circuit.divisions[c.circuit.level].defenses >= 3 },
+  { id: "double_champ", name: "Double Champ", description: "Hold belts in two weight classes at once.", xp: 3, done: (c) => heldBelts(c).length >= 2 },
+  { id: "triple_champ", name: "Triple Champ", description: "Win belts in three different weight classes.", xp: 3, done: (c) => beltClasses(c).length >= 3 },
   // Training
   { id: "apex", name: "Big Leagues", description: "Train at Kinda Top Team or better.", xp: 1, done: (c) => GYMS[c.training.gym].tier >= 3 },
   { id: "jww", name: "Lab Rat", description: "Train at the Baltic Avenue Laboratory Co-operative.", xp: 2, done: (c) => c.training.gym === "jww" },

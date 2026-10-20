@@ -9,20 +9,31 @@ export const WEIGHT_RANGE = { min: 125, max: 265 } as const;
 /** What anyone without a chosen build is: 5'11", 170 lb. */
 export const AVERAGE = { height: 71, weight: 170 } as const;
 
-/** Each division's weight limit, lightest first. */
-const DIVISIONS: [number, string][] = [
-  [125, "Flyweight"],
-  [135, "Bantamweight"],
-  [145, "Featherweight"],
-  [155, "Lightweight"],
-  [170, "Welterweight"],
-  [185, "Middleweight"],
-  [205, "Light heavyweight"],
-  [265, "Heavyweight"],
+/** Each weight class's limit, lightest first. */
+export const WEIGHT_CLASSES: { limit: number; label: string }[] = [
+  { limit: 125, label: "Flyweight" },
+  { limit: 135, label: "Bantamweight" },
+  { limit: 145, label: "Featherweight" },
+  { limit: 155, label: "Lightweight" },
+  { limit: 170, label: "Welterweight" },
+  { limit: 185, label: "Middleweight" },
+  { limit: 205, label: "Light heavyweight" },
+  { limit: 265, label: "Heavyweight" },
 ];
 
+/** The weight class a weight makes: its index in `WEIGHT_CLASSES`. */
+export function weightClassOf(weight: number): number {
+  const i = WEIGHT_CLASSES.findIndex((w) => weight <= w.limit);
+  return i < 0 ? WEIGHT_CLASSES.length - 1 : i;
+}
+
+/** The weights a class's fighters come in: from just over the class below's limit up to its own (flyweights from 116). */
+export function weightRange(weightClass: number): [number, number] {
+  return [weightClass === 0 ? 116 : WEIGHT_CLASSES[weightClass - 1].limit + 1, WEIGHT_CLASSES[weightClass].limit];
+}
+
 export function division(weight: number): string {
-  return (DIVISIONS.find(([limit]) => weight <= limit) ?? DIVISIONS[DIVISIONS.length - 1])[1];
+  return WEIGHT_CLASSES[weightClassOf(weight)].label;
 }
 
 export function formatHeight(inches: number): string {

@@ -4,7 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
-import { activeSport, changeGym, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
 import { sportBot, sportDeck, sportLabel } from "../career/sport";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
@@ -126,7 +126,7 @@ export function App() {
     const them = fighter(career.circuit, opponentId)!;
     const rounds = playerBout(career.circuit)!.rounds;
     const cpu = cpuFighter(career.circuit, them);
-    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks);
+    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power);
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
   }
@@ -284,6 +284,7 @@ export function App() {
           {screen === "career" &&
             (career ? (
               <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+                onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
                 onLearn={(id) => updateCareer(learnMove(career, id))}

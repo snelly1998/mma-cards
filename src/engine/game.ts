@@ -63,6 +63,8 @@ export interface NewGameOptions {
   perks?: [string[] | undefined, string[] | undefined];
   /** A chosen look per fighter (e.g. a career fighter's); anyone without one gets a random look. */
   looks?: [FaceLook | undefined, FaceLook | undefined];
+  /** Per-fighter damage added to every attack (see `FighterState.power`); none when unset. */
+  power?: [number, number];
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
@@ -108,6 +110,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
     };
   }) as [FighterState, FighterState];
   for (const me of fighters) {
+    if (opts.power?.[me.id]) me.power = opts.power[me.id];
     const perks = opts.perks?.[me.id] ?? [];
     if (!perks.length) continue;
     me.perks = perks.slice();

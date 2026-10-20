@@ -135,6 +135,8 @@ export interface FighterState {
   counterReady: boolean;
   /** A career fighter's perks (see `PERKS`); their card effects are already in the card ids. */
   perks?: string[];
+  /** Added to the damage of every attack they land (a career fighter up a weight class hits softer: below 0). */
+  power?: number;
   /** Ate a clean Calf Kick last turn: this turn, every movement card costs 1 more stamina. */
   calfKicked?: boolean;
   hand: Record<CardKind, string[]>;
