@@ -243,7 +243,7 @@ export function App() {
                 <span className="muted">Share a game code and fight a friend over a direct connection.</span>
               </button>
               <button className="menu-card" onClick={() => setScreen("gym")} disabled={gym === undefined}>
-                <strong>{gym ? "Your gym" : "Gym mode"}</strong>
+                <strong>{gym ? "Your gym" : "Gym mode"} <span className="muted">(Beta)</span></strong>
                 <span className="muted">
                   {gym === undefined
                     ? <><Spinner small /> Loading your gym…</>

@@ -28,7 +28,7 @@ export function GymStart({ onStart }: { onStart: (name: string, home: Home) => v
   const ready = name.trim() && country && region;
   return (
     <>
-      <h2>Open a gym</h2>
+      <h2>Open a gym <span className="muted">(Beta)</span></h2>
       <form className="career-create" onSubmit={(e) => { e.preventDefault(); if (ready) onStart(name.trim(), { country, region }); }}>
         <div className="career-create-fighter">
           <span className="muted">What's your gym called?</span>
