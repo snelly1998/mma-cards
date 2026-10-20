@@ -9,7 +9,7 @@ import { AREAS, GUARD_LABELS, PERKS, PERK_INDEX, PHASES, getCard, maxLevel, perk
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
-import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, cantChangeWeight, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
+import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
@@ -31,21 +31,39 @@ import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
 import { scout } from "../ai";
 import { recordBook, titleHistory } from "../career/records";
+import { HALL_OF_FAME, hallOfFame } from "../career/hallOfFame";
+import type { Belt, Inductee } from "../career/hallOfFame";
 
-/** No career yet: pick a fight name, the country you represent and your region's league, a career path, and build your fighter. */
-export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLook, home: Home, age: number, path: CareerPath) => void }) {
+/**
+ * No career yet: pick a fight name, the country you represent and your region's league, a career path, and build your
+ * fighter. With `world` (the career of a fighter who's retiring), the new one starts in the same leagues: the region's
+ * set, and the name can't be anyone's already on the circuit.
+ */
+export function CareerStart({ world, onStart, onCancel }: {
+  world?: Career;
+  onStart: (name: string, look: FaceLook, home: Home, age: number, path: CareerPath) => void;
+  onCancel?: () => void;
+}) {
   const [name, setName] = useState("");
   const [path, setPath] = useState<CareerPath>("mma");
   const [age, setAge] = useState(PLAYER_AGE);
   const [look, setLook] = useState(rollLook);
-  const [country, setCountry] = useState("");
-  const [region, setRegion] = useState("");
+  const [country, setCountry] = useState(world?.home?.country ?? "");
+  const [region, setRegion] = useState(world?.home?.region ?? "");
   const regions = COUNTRIES.find((c) => c.name === country)?.regions ?? [];
   const trimmed = name.trim();
-  const ready = trimmed && country && region;
+  const taken = !!world && (trimmed.toLowerCase() === world.name.toLowerCase() || world.circuit.fighters.some((f) => f.name.toLowerCase() === trimmed.toLowerCase()));
+  // A save from before countries were picked has no region to keep: the new fighter picks one.
+  const fixed = !!world?.home;
+  const ready = trimmed && country && region && !taken;
   return (
     <>
-      <h2>Start your career</h2>
+      <h2>{world ? "Your next fighter" : "Start your career"}</h2>
+      {world && (
+        <p className="muted screen-note">
+          {world.name} hangs up the gloves. Your new fighter starts out in the same world: the same leagues and fighters, and the same record books, with {world.name} in them.
+        </p>
+      )}
       <form
         className="career-create"
         onSubmit={(e) => {
@@ -57,6 +75,11 @@ export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLoo
           <FighterPreview look={look} />
           <span className="muted">What's your fight name?</span>
           <input className="name-input" autoFocus maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" spellCheck={false} />
+          {taken && <span className="error">Someone on the circuit already goes by that name.</span>}
+          {fixed ? (
+            <span className="muted"><Flag country={country} /> Representing {country}, fighting out of {region}, like {world!.name}.</span>
+          ) : (
+          <>
           <span className="muted">Which country do you represent?</span>
           {country && <Flag country={country} scale={4} className="flag-big" />}
           <select
@@ -76,6 +99,8 @@ export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLoo
             {!country && <option value="">Region</option>}
             {regions.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
+          </>
+          )}
           <span className="muted">How old are you?</span>
           <select className="name-input" value={age} onChange={(e) => setAge(Number(e.target.value))}>
             {Array.from({ length: 13 }, (_, i) => 18 + i).map((a) => <option key={a} value={a}>{a}</option>)}
@@ -97,6 +122,7 @@ export function CareerStart({ onStart }: { onStart: (name: string, look: FaceLoo
             </span>
           )}
           <button className="primary" type="submit" disabled={!ready}>Sign with a promotion</button>
+          {onCancel && <button type="button" className="small" onClick={onCancel}>Cancel: keep {world?.name ?? "fighting"}</button>}
         </div>
         <LookPicker look={look} onChange={setLook} />
       </form>
@@ -392,7 +418,9 @@ function nameOf(career: Career, id: string): string {
 
 /** The country someone on the circuit represents (none for careers from before countries were picked). */
 function countryOf(career: Career, id: string): string | undefined {
-  return id === PLAYER ? career.home?.country : countryFor(nameOf(career, id), career.home, isInternational(id));
+  if (id === PLAYER) return career.home?.country;
+  const f = fighter(career.circuit, id);
+  return f?.yours ? f.country : countryFor(nameOf(career, id), career.home, isInternational(id));
 }
 
 /** How far up (+) or down (-) someone moved over the last card. */
@@ -481,7 +509,9 @@ function FighterDetail({ career, id, onOpen, onBack }: {
   const f = fighter(circuit, id);
   const look = f?.look ?? career.look;
   const rank = rankOf(circuit, id);
+  const retired = f?.retired !== undefined;
   const holdsBelt = champion(circuit, levelAt(circuit, id)) === id;
+  const legend = f?.yours ? career.legends?.find((l) => l.id === id) : undefined;
   const r = shownRecordOf(circuit, id);
   const bouts = boutsOf(circuit, id);
   // Records carry fights from before the circuit kept its books (the amateurs' starting records): count those apart.
@@ -499,14 +529,15 @@ function FighterDetail({ career, id, onOpen, onBack }: {
       <div className="profile-top">
         <FighterPreview look={look} height={120} />
         <div className="career-tiles">
-          <div className="tile"><span className="muted">Rank</span><strong>{holdsBelt ? "Champion" : rankLabel(rank)}</strong></div>
-          <div className="tile"><span className="muted">Record</span><strong>{r.wins}-{r.losses}-{r.draws}{r.streak >= 2 ? ` · W${r.streak}` : ""}</strong></div>
-          <div className="tile"><span className="muted">Style</span><strong>{f ? STYLES[f.style].label : "Your own"}</strong></div>
+          <div className="tile"><span className="muted">Rank</span><strong>{retired ? "Retired" : holdsBelt ? "Champion" : rankLabel(rank)}</strong></div>
+          <div className="tile"><span className="muted">Record</span><strong>{r.wins}-{r.losses}-{r.draws}{r.streak >= 2 && !retired ? ` · W${r.streak}` : ""}</strong></div>
+          <div className="tile"><span className="muted">Style</span><strong>{f && !f.yours ? STYLES[f.style].label : "Your own"}</strong></div>
           <div className="tile"><span className="muted">HP</span><strong>{f?.health ?? playerBuild(career).health}</strong></div>
-          <div className="tile"><span className="muted">Age</span><strong>{ageOf(circuit, id)}</strong></div>
+          <div className="tile"><span className="muted">{retired ? "Retired at" : "Age"}</span><strong>{ageOf(circuit, id, retired ? f!.retired : undefined)}</strong></div>
         </div>
       </div>
-      {f && <p className="muted screen-note">{STYLES[f.style].blurb}</p>}
+      {f && !f.yours && <p className="muted screen-note">{STYLES[f.style].blurb}</p>}
+      {retired && <p className="muted screen-note">Retired {monthLabel(monthOf(circuit, f!.retired!))}{legend ? ` · one of yours · ${legendLine(legend)}` : ""}</p>}
       <p className="muted screen-note">{formatHeight(look.height ?? AVERAGE.height)} · {formatWeight(look.weight ?? AVERAGE.weight)} · {division(look.weight ?? AVERAGE.weight)}</p>
       <h3>Fight record</h3>
       {bouts.length === 0 ? (
@@ -1067,35 +1098,106 @@ function RecordsView({ career, level, onOpen }: { career: Career; level: Level; 
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
+type RankingsView = "rankings" | "records" | "hall";
+
+/** "UHC champion ×2 · 5 defenses". */
+function beltLine(b: Belt): string {
+  return `${leagueShort(b.level)} champion${b.reigns > 1 ? ` ×${b.reigns}` : ""}${b.defenses ? ` · ${plural(b.defenses, "defense")}` : ""}`;
+}
+
+/** One of your retired fighters' careers beyond the circuit's books: "Boxing 9-0 🏆 · 31-4 in all · ⭐ 640". */
+function legendLine(l: NonNullable<Career["legends"]>[number]): string {
+  const sport = l.sport ? `${sportLabel(l.sport.sport)} ${l.sport.wins}-${l.sport.losses}${l.sport.draws ? `-${l.sport.draws}` : ""}${l.sport.belt ? (l.sport.sport === "wrestling" ? " 🥇" : " 🏆") : ""} · ` : "";
+  const ended = l.ended === "cut" ? "cut by the regionals" : l.ended === "retired" ? "fought to the end" : "walked away";
+  return `${sport}${l.wins}-${l.losses}${l.draws ? `-${l.draws}` : ""} in all · ⭐ ${l.popularity} · ${plural(l.achievements, "achievement")} · ${ended}`;
+}
+
+/** A retired fighter in the Hall: face, name, belts, record, and when they retired. */
+function HallRow({ career, i, onOpen }: { career: Career; i: Inductee; onOpen: (id: string) => void }) {
+  const pro = i.peak !== "amateur";
+  // One of yours who only fought in another weight class has no profile in this one.
+  return (
+    <button className={`hall-row ${i.inducted ? "inducted" : ""}`} disabled={!i.here} onClick={() => onOpen(i.id)}>
+      <span className="bout-face"><PixelFace src={faceDataUrl(i.look)} scale={1.4} /></span>
+      <span className="gym-text">
+        <strong><Flag country={i.legend ? i.legend.home?.country : countryOf(career, i.id)} /> {i.name}{i.legend && <span className="league-tag">YOURS</span>}</strong>
+        <span className="muted">{i.belts.length > 0 ? i.belts.map(beltLine).join(" · ") : `Peaked in ${theLeague(career.home, i.peak)}`}</span>
+        <span className="muted">{pro ? "Pro" : "Amateur"} {i.record.wins}-{i.record.losses}-{i.record.draws} · retired at {i.age}, {monthLabel(i.month)}</span>
+        {i.legend && <span className="muted">{legendLine(i.legend)}</span>}
+      </span>
+      {i.inducted && <span className="hall-icon">🏛️</span>}
+    </button>
+  );
+}
+
+/** The Hall of Fame: every retired great of the circuit, the latest first, then every fighter of yours who's retired. */
+function HallOfFameView({ career, world, onOpen }: { career: Career; world: Circuit[]; onOpen: (id: string) => void }) {
+  const { inducted, yours } = hallOfFame(career.circuit, career.legends, world);
+  return (
+    <>
+      <p className="muted screen-note">
+        Retired fighters who held a belt in Snellator, TWO FC or the UHC, or defended the regional belt {HALL_OF_FAME.regionalDefenses} times. Yours get in for a boxing or wrestling legend's belt too.
+      </p>
+      {inducted.length === 0
+        ? <p className="muted screen-note">Nobody yet. The greats are still fighting.</p>
+        : <div className="hall">{inducted.map((i) => <HallRow key={i.id} career={career} i={i} onOpen={onOpen} />)}</div>}
+      <h3>Your fighters</h3>
+      {yours.length === 0
+        ? <p className="muted screen-note">Retire {career.name} from your Profile and they'll be here, and your next fighter starts out in this same world.</p>
+        : <div className="hall">{yours.map((i) => <HallRow key={i.id} career={career} i={i} onOpen={onOpen} />)}</div>}
+    </>
+  );
+}
+
 /**
  * The Rankings screen: everyone, best first (tap someone for their profile; yourself: your own Profile screen), or the
  * league's record book and title history.
  */
-function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, onWeight }: {
+function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, onWeight, world }: {
   career: Career;
   level: Level;
   onLevel: (l: Level) => void;
   onOpen: (id: string) => void;
-  view: "rankings" | "records";
-  onView: (v: "rankings" | "records") => void;
+  view: RankingsView;
+  onView: (v: RankingsView) => void;
   /** The weight class shown (its circuit is `career.circuit`), and switching to another you've fought in. */
   weight: number;
   onWeight: (w: number) => void;
+  /** Every weight class's circuit, for what your retired fighters did in all of them. */
+  world: Circuit[];
 }) {
   const { circuit } = career;
   const d = circuit.divisions[level];
   const at = levelRank(level);
   const w = weightOf(career);
   const classes = [w.current, ...Object.keys(w.away).map(Number)].sort((a, b) => a - b);
+  const weights = classes.length > 1 && (
+    <div className="card-tabs">
+      {classes.map((k) => (
+        <button key={k} className={`card-tab ${k === weight ? "active" : ""}`} onClick={() => onWeight(k)}>{WEIGHT_CLASSES[k].label}{k === w.current ? " (you)" : ""}</button>
+      ))}
+    </div>
+  );
+  const tabs = (
+    <div className="card-tabs">
+      <button className={`card-tab ${view === "rankings" ? "active" : ""}`} onClick={() => onView("rankings")}>Rankings</button>
+      <button className={`card-tab ${view === "records" ? "active" : ""}`} onClick={() => onView("records")}>Records</button>
+      <button className={`card-tab ${view === "hall" ? "active" : ""}`} onClick={() => onView("hall")}>Hall of Fame</button>
+    </div>
+  );
+  if (view === "hall")
+    return (
+      <>
+        {weights}
+        <div className="screen-head"><h2>Hall of Fame</h2></div>
+        {classes.length > 1 && <p className="muted screen-note">{WEIGHT_CLASSES[weight].label}</p>}
+        {tabs}
+        <HallOfFameView career={career} world={world} onOpen={onOpen} />
+      </>
+    );
   return (
     <>
-      {classes.length > 1 && (
-        <div className="card-tabs">
-          {classes.map((k) => (
-            <button key={k} className={`card-tab ${k === weight ? "active" : ""}`} onClick={() => onWeight(k)}>{WEIGHT_CLASSES[k].label}{k === w.current ? " (you)" : ""}</button>
-          ))}
-        </div>
-      )}
+      {weights}
       <div className="screen-head league-switch">
         <button className="small" aria-label="League below" disabled={at === 0} onClick={() => onLevel(LEVELS[at - 1])}>◀</button>
         <h2>{leagueName(career.home, level)}</h2>
@@ -1105,10 +1207,7 @@ function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, 
         {WEIGHT_CLASSES[weight].label} · {circuit.away && weight !== w.current ? "a weight class you've left" : level === circuit.level ? "Your league" : levelRank(level) > levelRank(circuit.level) ? "Above you" : "Below you"} · {at + 1} of {LEVELS.length}
         {d.vacant && " · the belt's vacant"}
       </p>
-      <div className="card-tabs">
-        <button className={`card-tab ${view === "rankings" ? "active" : ""}`} onClick={() => onView("rankings")}>Rankings</button>
-        <button className={`card-tab ${view === "records" ? "active" : ""}`} onClick={() => onView("records")}>Records</button>
-      </div>
+      {tabs}
       {view === "records" ? <RecordsView career={career} level={level} onOpen={onOpen} /> : (
       <table className="stats-table rankings">
         <tbody>
@@ -1135,7 +1234,7 @@ function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, 
 }
 
 /** The Profile screen: your look, your trained numbers, your career in numbers, every fight, and retiring. */
-function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onChangeLook: (look: FaceLook) => void; onRetire: () => void }) {
+function ProfileScreen({ career, onChangeLook, onRetire, onWipe }: { career: Career; onChangeLook: (look: FaceLook) => void; onRetire: () => void; onWipe: () => void }) {
   const { circuit, history, totals, against } = career;
   const records = playerRecords(career);
   const me = recordOf(circuit, PLAYER);
@@ -1243,14 +1342,29 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
           </tbody>
         </table>
       )}
-      <button
-        className="small danger retire"
-        onClick={() => {
-          if (window.confirm(`Retire ${career.name}? This wipes the career (record, stats, belt) so you can start over.`)) onRetire();
-        }}
-      >
-        Retire (reset career)
-      </button>
+      <h3>Retire</h3>
+      <p className="muted screen-note">
+        {cantRetire(career) ?? `Hang up the gloves and start a new fighter in this same world: ${career.name} goes into the record books, and the Hall of Fame if they've earned it.`}
+      </p>
+      <div className="row retire">
+        <button
+          className="small danger"
+          disabled={!!cantRetire(career)}
+          onClick={() => {
+            if (career.circuit.over || window.confirm(`Retire ${career.name}? Their career ends for good once you've made your next fighter.`)) onRetire();
+          }}
+        >
+          Retire {career.name}
+        </button>
+        <button
+          className="small"
+          onClick={() => {
+            if (window.confirm(`Start over in a brand new world? This wipes ${career.name}'s career, every fighter you've had, the record books and the Hall of Fame.`)) onWipe();
+          }}
+        >
+          Start over (new world)
+        </button>
+      </div>
     </>
   );
 }
@@ -1316,7 +1430,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTowel, onRetire, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1328,7 +1442,10 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
   onFight: () => void;
   /** Give up the unfinished fight. */
   onTowel: () => void;
+  /** Retire your fighter and make a new one in the same world. */
   onRetire: () => void;
+  /** Throw the whole world away and start again. */
+  onWipe: () => void;
   onChangeLook: (look: FaceLook) => void;
   /** Move to another weight class (an index into `WEIGHT_CLASSES`). */
   onChangeWeight: (to: number) => void;
@@ -1362,7 +1479,7 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
   const [rankingsWeight, setRankingsWeight] = useState(weight.current);
   const away = rankingsWeight !== weight.current ? weight.away[rankingsWeight] : undefined;
   const ranked = away ? { ...career, circuit: away } : career;
-  const [rankingsView, setRankingsView] = useState<"rankings" | "records">("rankings");
+  const [rankingsView, setRankingsView] = useState<RankingsView>("rankings");
   // The tale of the tape, up between "Advance to fight" and the walkout.
   const [tape, setTape] = useState(false);
   const unfinished = career.inFight?.state ? career.inFight : null;
@@ -1467,7 +1584,8 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
             {circuit.over && (
               <div className="lobby-card fight-night">
                 <strong>{circuit.over === "cut" ? `Cut by ${theLeague(career.home, circuit.level)}` : `Retired at ${ageOf(circuit)}`}</strong>
-                <span className="muted">Your career's over: {recordSummary(career)}. Retire from your Profile to start a new one.</span>
+                <span className="muted">Your career's over: {recordSummary(career)}. Make your next fighter: they start out in this same world.</span>
+                <button className="primary" onClick={onRetire}>Make your next fighter</button>
               </div>
             )}
 
@@ -1585,9 +1703,9 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
           (profiles.length > 0 ? (
             <FighterDetail career={ranked} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <RankingsScreen career={ranked} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} weight={rankingsWeight} onWeight={setRankingsWeight} />
+            <RankingsScreen career={ranked} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} weight={rankingsWeight} onWeight={setRankingsWeight} world={[career.circuit, ...Object.values(weight.away)]} />
           ))}
-        {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onRetire={onRetire} />}
+        {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onRetire={onRetire} onWipe={onWipe} />}
       </div>
     </div>
   );

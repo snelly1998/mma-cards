@@ -5,7 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext,
+  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -23,6 +23,8 @@ import type { Home } from "./places";
 import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, bossFor, newSport, opponentFor, sportFights, sportLabel } from "./sport";
 import type { CareerPath, Sport, SportCareer } from "./sport";
 import { AVERAGE, WEIGHT_CLASSES, weightClassOf, weightRange } from "../sprites/build";
+import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
+import type { Legend } from "./hallOfFame";
 import { lookFromName } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
@@ -73,6 +75,8 @@ export interface Career {
   sport?: SportCareer | null;
   /** Your weight class and the ones you've left (unset on careers from before weight classes: see `weightOf`). */
   weight?: Weight;
+  /** Your fighters before this one, who retired in this world, oldest first (unset: none). */
+  legends?: Legend[];
 }
 
 /**
@@ -409,9 +413,14 @@ function thisMonth(): number {
  */
 export function newCareer(name: string, look: FaceLook, home?: Home, age?: number, path: CareerPath = "mma"): Career {
   const seed = Date.now() >>> 0;
+  return startCareer(name, look, home, path, newCircuit(seed, { start: thisMonth(), age, away: path !== "mma" }), seed);
+}
+
+/** A fighter's first day with Coach Davis, on `circuit`. */
+function startCareer(name: string, look: FaceLook, home: Home | undefined, path: CareerPath, circuit: Circuit, seed: number): Career {
   const sport = path === "mma" ? null : newSport(path, seed ^ 0x5b0c);
   return {
-    name, look, home, path, sport, circuit: newCircuit(seed, { start: thisMonth(), age, away: !!sport }), wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null,
+    name, look, home, path, sport, circuit, wins: 0, losses: 0, draws: 0, history: [], totals: emptyStats(), against: emptyStats(), inFight: null,
     training: newTraining(),
     moves: newMoves(),
     achievements: {},
@@ -424,6 +433,68 @@ export function newCareer(name: string, look: FaceLook, home?: Home, age?: numbe
       from: "Coach Davis",
       text: `Welcome to the studio, ${name}! Training here's free. After every fight we'll work on one thing: your health, your gas tank, or toughening up your head, body or legs. Every win earns you XP to learn a new move or sharpen one you know. Win some purses and you can move on to a real gym. ${sport ? `${sportLabel(sport.sport)}, eh? Each one they put in front of you will be tougher than the last. Lose and it's MMA for you, so don't. Win ${SWITCH_STREAK} in a row and the regional promotion might come calling.` : "Now go pick a fight."}`,
     }],
+  };
+}
+
+/** Why your fighter can't retire now, or null if they can: not with a fight signed or under way. */
+export function cantRetire(c: Career): string | null {
+  return c.inFight ? "Finish your signed fight first." : null;
+}
+
+/**
+ * Retire your fighter and start a new one in the same world: the leagues, the fighters, the record books and the cards
+ * held so far all carry on, in every weight class. The old fighter goes on the books as a retired fighter like any other
+ * in every class they fought in (and into the Hall of Fame if they've earned it). The new one starts from scratch, `age`
+ * years old as of now, in the same region, in their natural weight class: one the world already has, caught up to now,
+ * or a new one.
+ */
+export function retireInto(old: Career, name: string, look: FaceLook, age: number, path: CareerPath = "mma"): Career {
+  if (cantRetire(old)) return old;
+  const id = `${LEGEND_PREFIX}${(old.legends?.length ?? 0) + 1}`;
+  const sport = old.sport;
+  const legend: Legend = {
+    id,
+    name: old.name,
+    look: old.look,
+    home: old.home,
+    path: old.path,
+    ...(sport && { sport: { sport: sport.sport, wins: sport.wins, losses: sport.losses, draws: sport.draws, belt: !!sport.belt } }),
+    wins: old.wins,
+    losses: old.losses,
+    draws: old.draws,
+    popularity: old.popularity.score,
+    achievements: Object.keys(old.achievements).length,
+    ended: old.circuit.over ?? "quit",
+  };
+  const who = { id, name: old.name, look: old.look, style: old.path === "wrestling" ? "wrestler" as const : "boxer" as const, health: buildOf(old.training).health, country: old.home?.country };
+  // Every weight class: retired from the one you're in, and from every other you've fought in (giving up any belt kept there).
+  const w = weightOf(old);
+  const fought = (k: Circuit) => LEVELS.some((l) => PLAYER in k.divisions[l].records);
+  const classes: Record<number, Circuit> = Object.fromEntries([
+    [w.current, { ...retirePlayer(old.circuit, who), away: true }],
+    ...Object.entries(w.away).map(([k, c]) => [Number(k), fought(c) ? retirePlayer(c, who) : c]),
+  ]);
+  const legends = [...(old.legends ?? []), legend];
+  const natural = weightClassOf(look.weight ?? AVERAGE.weight);
+  const month = monthOf(old.circuit, old.circuit.held);
+  const seed = (Date.now() ^ old.circuit.rng) >>> 0;
+  const start = classes[natural]
+    ? catchUp(classes[natural], month)
+    : newCircuit((old.circuit.rng ^ (0x9e3779b9 * (natural + 1))) >>> 0, { start: month, away: true, weights: weightRange(natural) });
+  const { [natural]: _, ...away } = classes;
+  const next = startCareer(name, look, old.home, path, newPlayer(start, { age, away: path !== "mma" }), seed);
+  const inducted = hallOfFame(classes[w.current], legends, Object.values(classes)).yours.some((i) => i.id === id && i.inducted);
+  const retiredAt = ageOf(classes[w.current], id);
+  return {
+    ...next,
+    legends,
+    weight: { natural, current: natural, away },
+    notices: [
+      { from: "Hall of Fame", text: inducted
+        ? `${old.name} retires at ${retiredAt}, and goes straight into the Hall of Fame. You'll find them there, and in the record books, from your Rankings.`
+        : `${old.name} retires at ${retiredAt}. They're in the record books for good, but the Hall of Fame takes a belt in a national league (or ${HALL_OF_FAME.regionalDefenses} defenses of the regional one). Maybe the next one.` },
+      ...next.notices,
+    ],
   };
 }
 
