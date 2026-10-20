@@ -1,0 +1,39 @@
+# Typecheck, smoke-run the simulations, and make sure the committed dist/ matches the source.
+# Hostinger serves dist/ straight from main without building, so a stale dist/ never reaches players.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Simulations
+        run: |
+          npm run -s sim -- 100 1
+          npm run -s sim:styles -- 50 1
+          npm run -s sim:sports -- 100 1
+          npm run -s sim:leagues -- 5 1
+          npm run -s sim:circuit -- --quiet
+          npm run -s sim:gym
+
+      - name: dist/ is up to date
+        run: |
+          npx vite build
+          if [ -n "$(git status --porcelain dist)" ]; then
+            git status --short dist
+            echo "::error::dist/ is stale. Run 'npm run build' and commit dist/ so Hostinger serves this change."
+            exit 1
+          fi
