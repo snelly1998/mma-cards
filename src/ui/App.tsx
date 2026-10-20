@@ -524,7 +524,7 @@ interface CareerBout {
   defending: boolean;
   /** A boxing or wrestling match (the card is just when it's held: the fight isn't on it). */
   sport?: Sport;
-  /** The sport's legend: Money Maywezzer, Joniel Cormes or Marcello Garsha. (And anyone at the world championships, for their flag.) */
+  /** The sport's legend: Money Maywezzer, Joniel Cormes or Rolles Royce. (And anyone at the world championships, for their flag.) */
   boss?: boolean;
   /** A world championships match: which one, and the round. */
   worlds?: string;

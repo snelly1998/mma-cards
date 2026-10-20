@@ -2,7 +2,7 @@
 // each one tougher than the last, under that sport's rules, until you lose: then it's MMA for you, in the amateurs if
 // it was one of your first fights, the regional promotion if not. Win a few in a row and the regionals offer to take
 // you early. And there's one fight nobody talks about: win enough boxing matches and Money Maywezzer calls; win enough
-// wrestling matches and you wrestle Joniel Cormes for Olympic gold; win enough BJJ matches and Marcello Garsha wants a
+// wrestling matches and you wrestle Joniel Cormes for Olympic gold; win enough BJJ matches and Rolles Royce wants a
 // superfight. (BJJ starters also get the ABCD every four years: see `abcd.ts`.)
 
 import { RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
@@ -87,14 +87,14 @@ export const BOSSES: Record<Sport, Boss> = {
     beaten: (name) => `Gold, ${name}. Cormes shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
   },
   bjj: {
-    id: "garsha",
-    name: "Marcello Garsha",
+    id: "royce",
+    name: "Rolles Royce",
     tag: "Superfight",
     prize: "superfight belt",
-    height: 67,
-    weight: 175,
-    caller: "Marcello Garsha",
-    call: (name, wins) => `Hello ${name}, it's Marcello. ${wins} wins, and so many taps! I have to roll with you. A superfight, five rounds, my belt and $1,000,000 from the sponsors. Bring your best guard. I will pass it, with a smile.`,
+    height: 72,
+    weight: 215,
+    caller: "Rolles Royce",
+    call: (name, wins) => `Hello ${name}, it's Rolles. ${wins} wins, and so many taps! I have to roll with you. A superfight, five rounds, my belt and $1,000,000 from the sponsors. Bring your best guard. I will pass it, with a smile.`,
     beaten: (name) => `You tapped me, ${name}! In twenty years, almost nobody. It was beautiful. The belt and the million are yours, and now go show the cage what jiu-jitsu can do.`,
   },
 };
