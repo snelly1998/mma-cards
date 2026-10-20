@@ -1,5 +1,6 @@
 // Moves: the cards your fighter knows, how far each is trained, and the loadout you take into a fight. Every win is
 // 1 XP, spent on learning a move (your gym has to be good enough to teach it) or on training one you know up a level.
+// Advanced moves cost more: a move costs its tier in XP to learn and to train, and the starter moves cost 1.
 
 import { CARD_INDEX, DEFAULT_DECK, PERK_INDEX, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel, perkedId } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
@@ -23,6 +24,11 @@ export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
   // Ground
   ground_elbows: 1, kimura: 1, sweep: 2, upkick: 2, triangle_choke: 2, heel_hook: 3, rear_naked_choke: 3,
 };
+
+/** XP to learn a move, or to train it up a level: its tier, so the basics stay cheap and the showpieces cost 3. */
+export function moveCost(id: string): number {
+  return MOVE_TIERS[id] ?? 1;
+}
 
 /** Teachable moves since taken out of the game (the Standing Guillotine: the guillotine is a clinch move now). */
 const REMOVED = ["standing_guillotine"];
@@ -155,11 +161,11 @@ export function cantLearn(m: Moves, id: string, gymTier: number): string | null 
   const tier = MOVE_TIERS[id];
   if (!tier) return "Not teachable";
   if (tier > gymTier) return `Needs a tier ${tier} gym`;
-  if (m.xp < 1) return "Needs 1 XP";
+  if (m.xp < moveCost(id)) return `Needs ${moveCost(id)} XP`;
   return null;
 }
 
-/** Learn a move for 1 XP. It goes into your loadout with one copy, taken from the card you carry most of in that pile. */
+/** Learn a move for its cost in XP. It goes into your loadout with one copy, taken from the card you carry most of in that pile. */
 export function learn(m: Moves, id: string, gymTier: number): Moves | null {
   if (cantLearn(m, id, gymTier)) return null;
   const { phase, kind } = pileOf(id);
@@ -169,21 +175,21 @@ export function learn(m: Moves, id: string, gymTier: number): Moves | null {
     if (most) pile[most]--;
   }
   pile[id] = 1;
-  return { ...m, xp: m.xp - 1, known: [...m.known, id], deck: withPile(m.deck, phase, kind, pile) };
+  return { ...m, xp: m.xp - moveCost(id), known: [...m.known, id], deck: withPile(m.deck, phase, kind, pile) };
 }
 
 /** Why you can't train a move up a level (null if you can). */
 export function cantLevel(m: Moves, id: string): string | null {
   if (!m.known.includes(id)) return "Not known";
   if (levelOf(m, id) >= maxLevel(getCard(id))) return "Maxed";
-  if (m.xp < 1) return "Needs 1 XP";
+  if (m.xp < moveCost(id)) return `Needs ${moveCost(id)} XP`;
   return null;
 }
 
-/** Train a known move up a level for 1 XP. */
+/** Train a known move up a level for its cost in XP. */
 export function levelUp(m: Moves, id: string): Moves | null {
   if (cantLevel(m, id)) return null;
-  return { ...m, xp: m.xp - 1, levels: { ...m.levels, [id]: levelOf(m, id) + 1 } };
+  return { ...m, xp: m.xp - moveCost(id), levels: { ...m.levels, [id]: levelOf(m, id) + 1 } };
 }
 
 /** What training a card from `level - 1` to `level` gets you, e.g. "+1 damage" or "can follow a Jab". */

@@ -4,6 +4,8 @@
 
 import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
+import { AREAS, DEFAULT_CONFIG } from "../engine";
+import type { Area } from "../engine";
 import { nextRandom } from "../engine/rng";
 import { autoFight } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
@@ -104,6 +106,25 @@ export const SLIDE = 3;
  */
 export const GROWTH = { until: 31, win: 3, other: 1, declineAge: 35, decline: [0, 2] as [number, number], floor: 10 };
 
+/** What a CPU fighter can grow besides health: points on top of the defaults, like your training. */
+export type Trainable = "stamina" | Area;
+export const TRAINABLE: Trainable[] = ["stamina", ...AREAS];
+
+/**
+ * Where each point a CPU fighter grows by goes: a pick weighted by what a point of each wins them against health's 1
+ * (from `npm run sim:value`). A head that takes longer to break is worth as much as health to everyone; stamina carries
+ * wrestlers and karateka but does little for boxers and Muay Thai; body is worth something to wrestlers; and legs barely
+ * matter to anyone. Those low-value stats keep a token 0.2 so they still come up now and then. A weight shrinks as they
+ * put more in, to nothing at `TRAIN_CAP`, so nobody pours their growth into one thing.
+ */
+export const TRAIN_WEIGHT: Record<Style, Record<Trainable, number>> = {
+  karate: { stamina: 1, head: 1, body: 0.2, legs: 0.2 },
+  boxer: { stamina: 0.2, head: 1, body: 0.2, legs: 0.2 },
+  muayThai: { stamina: 0.2, head: 1, body: 0.4, legs: 0.2 },
+  wrestler: { stamina: 1.5, head: 1, body: 0.75, legs: 0.2 },
+};
+export const TRAIN_CAP: Record<Trainable, number> = { stamina: 10, head: 6, body: 6, legs: 4 };
+
 /**
  * How often a fighter gives away their next move, from the least talented at the level (the lowest health there) to the
  * most. Higher leagues give less away.
@@ -121,6 +142,21 @@ export function healthRange(level: Level): [number, number] {
   const spec = DIVISIONS[level];
   const all = Array.from({ length: spec.size }, (_, i) => spec.health(i));
   return [Math.min(...all), Math.max(...all)];
+}
+
+/** A CPU fighter as they fight: their health, and the default stamina and head, body and legs plus what they've grown. */
+export function cpuBuild(f: CircuitFighter): { health: number; stamina: number; areas: Record<Area, number> } {
+  const t = (k: Trainable) => f.trained?.[k] ?? 0;
+  return {
+    health: f.health,
+    stamina: DEFAULT_CONFIG.maxStamina + t("stamina"),
+    areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + t(a)])) as Record<Area, number>,
+  };
+}
+
+/** Everything a fighter has grown to: health and every trained point (what `potential` caps). */
+function grown(f: CircuitFighter): number {
+  return f.health + TRAINABLE.reduce((n, k) => n + (f.trained?.[k] ?? 0), 0);
 }
 
 export function tellChance(f: CircuitFighter): number {
@@ -147,6 +183,13 @@ export const ARRIVAL = { champion: 4, contender: 9 };
 export const CARRIED_STREAK = TITLE_STREAK - 1;
 /** A champion who loses after this many successful defenses gets the rematch straight away. */
 export const REMATCH_DEFENSES = 3;
+/**
+ * A champion has to fight at least once in every this many turns (each one a fight or a sit-out): sit out this many in
+ * a row and you're stripped of the belt.
+ */
+export const STRIP_AFTER = 5;
+/** Where a stripped champion lands in the rankings: #5, behind the contenders who'll fight for the belt. */
+export const STRIPPED_TO = CONTENDERS - 1;
 /** How many opponents you get to choose from for each card. */
 export const OFFERS = 3;
 /** Go this many wins without a loss or draw in the amateurs and the regional promotion calls. */
@@ -168,8 +211,13 @@ export interface CircuitFighter {
   look: FaceLook;
   style: Style;
   health: number;
-  /** The most health they'll ever have (see `GROWTH`). Unset on fighters from before they grew: they stay as they are. */
+  /**
+   * The most they'll ever grow to: health plus every point in `trained` (see `GROWTH`). Unset on fighters from before
+   * they grew: they stay as they are.
+   */
   potential?: number;
+  /** Points they've grown into stamina, head, body and legs, on top of the defaults (see `TRAIN_WEIGHT`). */
+  trained?: Partial<Record<Trainable, number>>;
   /** The level they fight at. */
   level: Level;
   /** The month they were born (months counted from year 0, like the calendar). */
@@ -275,6 +323,8 @@ export interface Circuit {
   held: number;
   /** The leagues above yours that want to sign you: each offer stays open until you sign with someone. */
   bids: Level[];
+  /** Turns you've sat out in a row since your last fight (unset on saves from before: none). */
+  idle?: number;
   /** Your contract with the league you're in, once you've turned pro. */
   contract: Contract | null;
   /** The fighter you called out: always on offer until you fight them (or they leave your league). */
@@ -634,11 +684,12 @@ export function nextPlayerCard(c: Circuit): number {
  * fight if one's due, and an undercard), the rest on the card in between. The champion only fights for the belt, and
  * with an odd number left someone sits a card out.
  */
-function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null): { mine: Bout[]; between: Bout[] } {
+function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null, out = false): { mine: Bout[]; between: Bout[] } {
   const d = c.divisions[level];
   const champ = champion(c, level);
   const yours = opponent ? bout(c, level, PLAYER, opponent) : null;
-  const taken = new Set(opponent ? [PLAYER, opponent] : []);
+  // Sitting out, you're on neither card: no title fight of yours, and nobody's matched with you.
+  const taken = new Set(opponent ? [PLAYER, opponent] : out ? [PLAYER] : []);
 
   // The title fight: for the vacant belt, or the champion defending if you're not already fighting for it.
   const titleFight: Bout[] = [];
@@ -668,9 +719,9 @@ function rankingsNow(c: Circuit): Record<Level, string[]> {
  * Sign to fight `opponent`, and make the matches for the next two cards, every level on each, lowest first. Everyone not on your card is matched on a card in between, which is fought right away, before
  * yours, so neither you nor the one you've signed has a fight in the meantime.
  */
-export function signBout(c: Circuit, opponent: string | null, quick = false): Circuit {
+export function signBout(c: Circuit, opponent: string | null, out = false, quick = false): Circuit {
   const r = rng(c.rng);
-  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null));
+  const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
   const played = playOut({ ...c, rng: r.state }, between, undefined, quick);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
@@ -764,13 +815,13 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
       const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([
-        { bot: STYLES[red.style].bot, name: red.name, health: red.health },
-        { bot: STYLES[blue.style].bot, name: blue.name, health: blue.health },
+        { bot: STYLES[red.style].bot, name: red.name, ...cpuBuild(red) },
+        { bot: STYLES[blue.style].bot, name: blue.name, ...cpuBuild(blue) },
       ], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
-    for (const id of [b.red, b.blue]) next = grow(next, id, result.winner === id, card.number);
+    for (const id of [b.red, b.blue]) next = grow(next, r, id, result.winner === id, card.number);
     return { ...b, result };
   });
   const played = { ...card, bouts };
@@ -779,14 +830,28 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
 
 // ---------- Getting older ----------
 
-/** A CPU fighter after a fight on card `card`: better, if they're young enough and have room to grow (see `GROWTH`). */
-function grow(c: Circuit, id: string, won: boolean, card: number): Circuit {
+/**
+ * A CPU fighter after a fight on card `card`: better, if they're young enough and have room to grow (see `GROWTH`), each
+ * point going into health or whatever else their style makes worth it (see `TRAIN_WEIGHT`).
+ */
+function grow(c: Circuit, r: Rng, id: string, won: boolean, card: number): Circuit {
   if (id === PLAYER) return c;
-  const f = fighter(c, id)!;
-  const cap = f.potential ?? f.health;
-  if (f.health >= cap || ageOf(c, id, card) >= GROWTH.until) return c;
-  const health = Math.min(cap, f.health + (won ? GROWTH.win : GROWTH.other));
-  return { ...c, fighters: c.fighters.map((x) => (x.id === id ? { ...x, health } : x)) };
+  let f = fighter(c, id)!;
+  const room = (f.potential ?? grown(f)) - grown(f);
+  if (room <= 0 || ageOf(c, id, card) >= GROWTH.until) return c;
+  for (let n = Math.min(room, won ? GROWTH.win : GROWTH.other); n > 0; n--) {
+    const k = trainPick(r, f);
+    f = k === "hp" ? { ...f, health: f.health + 1 } : { ...f, trained: { ...f.trained, [k]: (f.trained?.[k] ?? 0) + 1 } };
+  }
+  return { ...c, fighters: c.fighters.map((x) => (x.id === id ? f : x)) };
+}
+
+/** Where a CPU fighter's next point goes: health (weight 1), or a stat by its `TRAIN_WEIGHT`, less the more it has. */
+function trainPick(r: Rng, f: CircuitFighter): "hp" | Trainable {
+  const weights = TRAINABLE.map((k) => TRAIN_WEIGHT[f.style][k] * Math.max(0, 1 - (f.trained?.[k] ?? 0) / TRAIN_CAP[k]));
+  let roll = r.next() * weights.reduce((a, b) => a + b, 1);
+  for (let i = 0; i < TRAINABLE.length; i++) if ((roll -= weights[i]) < 0) return TRAINABLE[i];
+  return "hp";
 }
 
 /** Whether a card is the first of its year: that's when the January window opens (see `offseason`). */
@@ -1099,7 +1164,7 @@ function demote(c: Circuit): Circuit {
 export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0, quick = false): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine, quick);
-  let next: Circuit = { ...played, card: null, last: card, held: card.number, titleShot: undefined };
+  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0, titleShot: undefined };
   // A rivalry's settled once it's fought.
   const mineBout = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
   if (next.rival && mineBout && opponentIn(mineBout, PLAYER) === next.rival) next = { ...next, rival: null };
@@ -1114,14 +1179,53 @@ export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Metho
   return withOffers(next);
 }
 
+/**
+ * Sit a turn out: both cards a fight would take are held without you, and nothing goes on your record or your contract.
+ * A champion who sits out `STRIP_AFTER` turns in a row is stripped: the belt's vacant and you drop to `STRIPPED_TO`.
+ */
+export function sitOut(c: Circuit, popularity = 0): Circuit {
+  if (c.card || c.over) return c;
+  const signed = signBout(c, null, true);
+  const { circuit: played, card } = playOut(signed, signed.card!);
+  const idle = (c.idle ?? 0) + 1;
+  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle };
+  if (!next.away && idle >= STRIP_AFTER && champion(next) === PLAYER) next = strip(next);
+  next = retirements(withBids(next, popularity));
+  if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
+  return withOffers(next);
+}
+
+/** Whether sitting out the next turn would cost you the belt. */
+export function stripsNext(c: Circuit): boolean {
+  return !c.away && champion(c) === PLAYER && (c.idle ?? 0) + 1 >= STRIP_AFTER;
+}
+
+/** You stripped of your belt: it's vacant, you're down to `STRIPPED_TO`, and any rematch owed you is off. */
+function strip(c: Circuit): Circuit {
+  const d = c.divisions[c.level];
+  const rankings = d.rankings.filter((id) => id !== PLAYER);
+  rankings.splice(Math.min(STRIPPED_TO, rankings.length), 0, PLAYER);
+  const rematch = d.rematch && [d.rematch.champion, d.rematch.challenger].includes(PLAYER) ? null : d.rematch;
+  return { ...c, divisions: { ...c.divisions, [c.level]: { ...d, rankings, vacant: true, defenses: 0, rematch } } };
+}
+
 // ---------- Changing weight class ----------
 
 /**
  * Two cards of a weight class you're not in, the way they'd go if you were signing your fights there: they go on
- * without you, quickly (see `quickResult`).
+ * without you, quickly (see `quickResult`). A belt you kept there counts it as a turn without defending it, and goes
+ * vacant after `STRIP_AFTER` of them in a row, as if you'd sat them out.
  */
 function simulateCards(c: Circuit): Circuit {
-  return completeCard(signBout(c, null, true), { outcome: "draw", method: "decision" }, 0, true);
+  const next = completeCard(signBout(c, null, false, true), { outcome: "draw", method: "decision" }, 0, true);
+  if (champion(c) !== PLAYER) return next;
+  const idle = (c.idle ?? 0) + 1;
+  return { ...(idle >= STRIP_AFTER ? giveUpBelt(next) : next), idle };
+}
+
+/** Whether a belt you kept in a weight class you've left goes vacant if you don't come back for the next turn. */
+export function keptBeltLapsesNext(c: Circuit): boolean {
+  return !!c.away && champion(c) === PLAYER && (c.idle ?? 0) + 1 >= STRIP_AFTER;
 }
 
 /** A weight class you're not in, its cards held up to `month` (the month of the last card held where you are). */
@@ -1157,7 +1261,8 @@ export function leaveWeight(c: Circuit, keepBelt = false): Circuit {
  */
 export function arriveAt(c: Circuit, from: Circuit): Circuit {
   const level = from.level;
-  // Back where you kept your belt: you're still its champion, at the top of the rankings, and it's yours to defend.
+  // Back where you kept your belt: you're still its champion, at the top of the rankings, and it's yours to defend (with
+  // the turns you've been gone counting toward `STRIP_AFTER`).
   if (champion(c, level) === PLAYER && c.level === level) {
     return withOffers({ ...c, away: false, born: from.born, contract: from.contract, purseBase: from.purseBase, bids: from.bids, over: from.over, titleShot: undefined });
   }
@@ -1177,6 +1282,7 @@ export function arriveAt(c: Circuit, from: Circuit): Circuit {
     bids: from.bids,
     over: from.over,
     titleShot: champ && !vacant ? true : undefined,
+    idle: 0,
     divisions: { ...c.divisions, [level]: join(c, level, at, champ && vacant ? Math.max(1, streak) : streak) },
   });
 }

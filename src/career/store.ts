@@ -4,7 +4,8 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  arriveAt, callOut, catchUp, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -13,7 +14,7 @@ import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, s
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
-import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
+import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, camp, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
@@ -326,13 +327,28 @@ export function cantChangeWeight(c: Career, to: number): string | null {
   return null;
 }
 
-/** The cards held in every weight class you've left, up to now where you are: they go on without you. */
+/**
+ * The cards held in every weight class you've left, up to now where you are: they go on without you. A belt you kept in
+ * one goes vacant after `STRIP_AFTER` turns away (see `catchUp`), with a warning the turn before.
+ */
 function caughtUp(c: Career): Career {
   const w = weightOf(c);
-  const keys = Object.keys(w.away);
+  const keys = Object.keys(w.away).map(Number);
   if (keys.length === 0) return c;
   const month = monthOf(c.circuit, c.circuit.held);
-  return { ...c, weight: { ...w, away: Object.fromEntries(keys.map((k) => [k, catchUp(w.away[Number(k)], month)])) } };
+  const away = Object.fromEntries(keys.map((k) => [k, catchUp(w.away[k], month)]));
+  const news = keys.flatMap((k): Notice[] => {
+    const [was, now] = [w.away[k], away[k]];
+    const label = WEIGHT_CLASSES[k].label.toLowerCase();
+    if (champion(was) === PLAYER && champion(now) !== PLAYER) {
+      return [{ from: leagueName(c.home, was.level), text: `${STRIP_AFTER} turns without defending your ${label} belt, ${c.name}. A champion has to fight: the belt's vacant, and the two best ranked who won their last fight will fight for it.` }];
+    }
+    if (keptBeltLapsesNext(now) && !keptBeltLapsesNext(was)) {
+      return [{ from: leagueName(c.home, now.level), text: `You haven't defended your ${label} belt in ${now.idle} turns, ${c.name}. Come back and defend it next time or it goes vacant.` }];
+    }
+    return [];
+  });
+  return { ...c, weight: { ...w, away }, notices: [...c.notices, ...news] };
 }
 
 /**
@@ -448,13 +464,13 @@ export function spendPoint(c: Career, attr: Attribute): Career {
   return training ? { ...c, training } : c;
 }
 
-/** Learn a move for 1 XP, if your gym can teach it. */
+/** Learn a move for its cost in XP, if your gym can teach it. */
 export function learnMove(c: Career, id: string): Career {
   const moves = learn(c.moves, id, GYMS[c.training.gym].tier);
   return moves ? awardAchievements({ ...c, moves }) : c;
 }
 
-/** Train a known move up a level for 1 XP. */
+/** Train a known move up a level for its cost in XP. */
 export function levelMove(c: Career, id: string): Career {
   const moves = levelUp(c.moves, id);
   return moves ? awardAchievements({ ...c, moves }) : c;
@@ -502,6 +518,45 @@ export function signSportFight(c: Career): Career {
     notices: [...c.notices, ...aged.notices],
     inFight: { opponentId: next.id, opponent: next.name, title: !!next.boss, signed: true, sport: sport.sport },
   };
+}
+
+/**
+ * Sit the next fight out: the cards a fight would take are held without you, and you still get your fight camp (the gym's
+ * training points, for its fee). A champion who sits out `STRIP_AFTER` turns in a row is stripped of the belt.
+ */
+export function sitOutFight(c: Career): Career {
+  if (c.inFight || c.circuit.over) return c;
+  const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
+  const circuit = sitOut(c.circuit, c.popularity.score);
+  const fc = camp(c.training);
+  const aged = aging(c, fc.training, circuit);
+  const league = leagueName(c.home, c.circuit.level);
+  const news: Notice[] = [
+    {
+      from: "Coach Davis",
+      text: fc.droppedFrom
+        ? `${GYMS[fc.droppedFrom].name} let you go: you couldn't cover their ${money(GYMS[fc.droppedFrom].fee)} fee. We'll do your camp here instead, free of charge: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`
+        : `No fight this time, but no days off either. Your camp at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`,
+    },
+  ];
+  if (champ && champion(circuit) !== PLAYER) {
+    news.push({ from: league, text: `${STRIP_AFTER} turns without defending, ${c.name}. A champion has to fight: we've stripped you of the belt, and you're down to #${STRIPPED_TO + 1}. The two best ranked who won their last fight will fight for it.` });
+  } else if (stripsNext(circuit)) {
+    news.push({ from: league, text: `You've sat out ${circuit.idle} turns in a row, ${c.name}. Defend the belt next time or we'll strip you of it.` });
+  }
+  // The weight classes you've left go on too.
+  return caughtUp(awardAchievements({
+    ...c,
+    circuit,
+    training: aged.training,
+    notices: [
+      ...c.notices,
+      ...news,
+      ...careerNews(c, circuit, false, c.popularity.score),
+      ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...aged.notices,
+    ],
+  }));
 }
 
 /** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */
