@@ -1,11 +1,11 @@
-// Where a fight happens: MMA in the cage, boxing in a roped ring, wrestling on a mat in a school gym. The board's the
+// Where a fight happens: MMA in the cage, boxing in a roped ring, wrestling and BJJ on a mat in a school gym. The board's the
 // same hexes in all three; the edge they back you onto is the cage, the ropes or the edge of the mat.
 
 import type { Ruleset } from "../engine";
 
 export type Venue = "cage" | "ring" | "mat";
 
-export const venueOf = (ruleset?: Ruleset): Venue => (ruleset === "boxing" ? "ring" : ruleset === "wrestling" ? "mat" : "cage");
+export const venueOf = (ruleset?: Ruleset): Venue => (ruleset === "boxing" ? "ring" : ruleset === "wrestling" || ruleset === "bjj" ? "mat" : "cage");
 
 /** The edge you get pinned on, for the fight log and tips: "on the cage", "into the ropes", "to the edge of the mat". */
 export const EDGE: Record<Venue, { on: string; into: string; to: string; label: string }> = {

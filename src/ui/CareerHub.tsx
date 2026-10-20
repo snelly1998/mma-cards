@@ -16,9 +16,10 @@ import type { Career, FightRecord, Method } from "../career/store";
 import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
-import { BOSSES, EARLY_FIGHTS, PATHS, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel } from "../career/sport";
+import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel } from "../career/sport";
 import type { CareerPath } from "../career/sport";
 import { superfightTag } from "../career/superfights";
+import { MEDALS, PRIZES, ROUNDS, TIERS, abcdNext } from "../career/abcd";
 import { RULESETS } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
 import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, theLeague } from "../career/places";
@@ -119,7 +120,7 @@ export function CareerStart({ world, onStart, onCancel }: {
             <span className="muted career-league">
               {path === "mma"
                 ? `You'll start in the ${leagueName({ country, region })}.`
-                : `You'll start out ${path === "boxing" ? "boxing" : "wrestling"}, against tougher and tougher opponents. Lose and it's MMA: the amateurs if it's one of your first ${EARLY_FIGHTS} fights, the ${leagueName({ country, region }, "regional")} after that. Win ${SWITCH_STREAK} in a row and the regionals may offer to take you early.`}
+                : `You'll start out ${path === "bjj" ? "in BJJ" : path}, against tougher and tougher opponents. Lose and it's MMA: the amateurs if it's one of your first ${EARLY_FIGHTS} fights, the ${leagueName({ country, region }, "regional")} after that. Win ${SWITCH_STREAK} in a row and the regionals may offer to take you early.`}
             </span>
           )}
           <button className="primary" type="submit" disabled={!ready}>Sign with a promotion</button>
@@ -855,8 +856,8 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
           <span className="muted">{sportLabel(sport.sport)} · fight {sportFights(sport) + 1} · {next.rounds} rounds</span>
           <span className="contract-tag">{next.boss ? BOSSES[sport.sport].tag : ""}</span>
         </span>
-        <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${sport.sport === "wrestling" ? "🥇" : "🏆"} ${next.name}` : next.name}</strong>
-        <span className="muted">{next.health} health · {STYLES[sport.sport === "boxing" ? "boxer" : "wrestler"].blurb}</span>
+        <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${BOSS_PRIZE[sport.sport]} ${next.name}` : next.name}</strong>
+        <span className="muted">{next.health} health · {SPORT_STYLES[sport.sport].blurb}</span>
         <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
         <span className="muted">{RULESETS[sport.sport].blurb}</span>
         <button className="primary contract-sign" onClick={onSign}>Sign to fight {next.name.split(" ")[0]}</button>
@@ -924,6 +925,48 @@ function SuperfightContract({ career, onTake }: { career: Career; onTake: (take:
           <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
           <button className="small" onClick={() => { if (f.kind !== "maywezzer" || window.confirm("Maywezzer won't ask twice. Turn him down for good?")) onTake(false); }}>Turn it down</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The ABCD you're in: the bracket so far, who's next, and the button to step on the mat. */
+function AbcdRound({ career, onSign }: { career: Career; onSign: () => void }) {
+  const run = career.abcd!.run!;
+  const next = abcdNext(career.abcd)!;
+  const bot = sportBot("bjj");
+  return (
+    <div className="menu offers">
+      <div className={`menu-card contract ${next.rounds === 5 ? "title" : ""}`}>
+        <span className="contract-head">
+          <span className="muted">ABCD {run.year} · {ROUNDS[run.won]} · {next.rounds} rounds</span>
+          <span className="contract-tag">{TIERS[next.tier].label}</span>
+        </span>
+        <strong><Flag country={countryFor(next.name, career.home, true)} /> {next.tier === "unicorn" ? `🦄 ${next.name}` : next.name}</strong>
+        <span className="muted">{next.health} health · {SPORT_STYLES.bjj.blurb}</span>
+        <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
+        <span className="muted">
+          {ROUNDS.map((r, i) => `${r}: ${i < run.won ? `beat ${run.field[i].name}` : i === run.won ? "next" : "?"}`).join(" · ")}
+        </span>
+        <span className="muted">Win it all for {money(PRIZES[ROUNDS.length])}. {RULESETS.bjj.blurb}</span>
+        <button className="primary contract-sign" onClick={onSign}>Step on the mat with {next.name.split(" ")[0]}</button>
+      </div>
+    </div>
+  );
+}
+
+/** The ABCD's invitation, waiting on your answer. */
+function AbcdInvite({ career, onAbcd }: { career: Career; onAbcd: (action: "enter" | "decline") => void }) {
+  return (
+    <div className="lobby-card fight-night">
+      <strong>🥋 You're invited to the ABCD {career.abcd!.invite}</strong>
+      <span className="muted">
+        Four rounds of BJJ in one weekend, from regional standouts to world champions. Gold pays {money(PRIZES[ROUNDS.length])}, and it takes the place of your next fight.
+        {career.inFight ? " Enter once your signed fight's done." : ""}
+      </span>
+      <div className="row">
+        <button className="primary" disabled={!!career.inFight} onClick={() => onAbcd("enter")}>Enter</button>
+        <button onClick={() => onAbcd("decline")}>No thanks</button>
       </div>
     </div>
   );
@@ -1021,6 +1064,13 @@ function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome
   const { circuit } = career;
   const champ = champion(circuit) === PLAYER;
   const pair = vacantPair(circuit, circuit.level);
+  if (career.abcd?.run)
+    return (
+      <>
+        <div className="screen-head"><h2>Contracts · ABCD {career.abcd.run.year}</h2></div>
+        <p className="muted screen-note">You're at the ABCD this weekend. Finish the tournament and the contracts will be waiting.</p>
+      </>
+    );
   // Your sponsor deals, on every version of the screen.
   const sponsors = (
     <div className="contract-sponsors">
@@ -1184,7 +1234,7 @@ function beltLine(b: Belt): string {
 
 /** One of your retired fighters' careers beyond the circuit's books: "Boxing 9-0 🏆 · 31-4 in all · ⭐ 640". */
 function legendLine(l: NonNullable<Career["legends"]>[number]): string {
-  const sport = l.sport ? `${sportLabel(l.sport.sport)} ${l.sport.wins}-${l.sport.losses}${l.sport.draws ? `-${l.sport.draws}` : ""}${l.sport.belt ? (l.sport.sport === "wrestling" ? " 🥇" : " 🏆") : ""} · ` : "";
+  const sport = l.sport ? `${sportLabel(l.sport.sport)} ${l.sport.wins}-${l.sport.losses}${l.sport.draws ? `-${l.sport.draws}` : ""}${l.sport.belt ? ` ${BOSS_PRIZE[l.sport.sport]}` : ""} · ` : "";
   const ended = l.ended === "cut" ? "cut by the regionals" : l.ended === "retired" ? "fought to the end" : "walked away";
   return `${sport}${l.wins}-${l.losses}${l.draws ? `-${l.draws}` : ""} in all · ⭐ ${l.popularity} · ${plural(l.achievements, "achievement")} · ${ended}`;
 }
@@ -1213,7 +1263,7 @@ function HallOfFameView({ career, world, onOpen }: { career: Career; world: Circ
   return (
     <>
       <p className="muted screen-note">
-        Retired fighters who held a belt in Snellator, TWO FC or the UHC, or defended the regional belt {HALL_OF_FAME.regionalDefenses} times. Yours get in for a boxing or wrestling legend's belt too.
+        Retired fighters who held a belt in Snellator, TWO FC or the UHC, or defended the regional belt {HALL_OF_FAME.regionalDefenses} times. Yours get in for beating a boxing, wrestling or BJJ legend too.
       </p>
       {inducted.length === 0
         ? <p className="muted screen-note">Nobody yet. The greats are still fighting.</p>
@@ -1334,12 +1384,13 @@ function ProfileScreen({ career, onChangeLook, onRetire, onWipe }: { career: Car
       </div>
       <h3>Career</h3>
       <div className="career-tiles">
-        {sport && <div className="tile"><span className="muted">{sportLabel(sport.sport)} record</span><strong>{recordLine({ ...sport, lastCard: 0 })}{sport.belt && (sport.sport === "wrestling" ? " 🥇" : " 🏆")}</strong></div>}
+        {sport && <div className="tile"><span className="muted">{sportLabel(sport.sport)} record</span><strong>{recordLine({ ...sport, lastCard: 0 })}{sport.belt && ` ${BOSS_PRIZE[sport.sport]}`}</strong></div>}
         {(!sport || sport.over) && <div className="tile"><span className="muted">Amateur record</span><strong>{recordLine(records.amateur)}</strong></div>}
         {records.pro && <div className="tile"><span className="muted">Pro record</span><strong>{recordLine(records.pro)}</strong></div>}
         <div className="tile"><span className="muted">Win streak</span><strong>{activeSport(career)?.streak ?? me.streak}</strong></div>
         <div className="tile"><span className="muted">Age</span><strong>{ageOf(circuit)}</strong></div>
         {(career.worldsResults ?? []).length > 0 && <div className="tile"><span className="muted">World Championships</span><strong>{career.worldsResults!.map((r) => `${r.finish === 4 ? "🥇" : r.finish === 3 ? "🥈" : r.finish === 2 ? "🥉" : ""}${r.year}${r.finish < 2 ? ` (${WORLDS_FINISH[r.finish].replace("out in the ", "")})` : ""}`).join(" · ")}</strong></div>}
+        {!!career.abcd?.results.length && <div className="tile"><span className="muted">ABCD</span><strong>{career.abcd.results.map((r) => `${r.year}${MEDALS[r.won] ? ` ${MEDALS[r.won]}` : ` (${ROUNDS[r.won]})`}`).join(" · ")}</strong></div>}
         {heldBelts(career).length > 0 && <div className="tile"><span className="muted">Belts</span><strong>{heldBelts(career).map((k) => `🏆 ${WEIGHT_CLASSES[k].label}`).join(" · ")}</strong></div>}
         <div className="tile" title={penaltyLine(career) || undefined}><span className="muted">Weight class</span><strong>{WEIGHT_CLASSES[weightOf(career).current].label}{penaltyLine(career) && " ⚠"}</strong></div>
         <div className="tile"><span className="muted">Wins by</span><strong>{byMethod(history, "win")}</strong></div>
@@ -1410,7 +1461,7 @@ function ProfileScreen({ career, onChangeLook, onRetire, onWipe }: { career: Car
               <tr key={history.length - i}>
                 <td className={`result-${h.outcome}`}>{RESULT[h.outcome]}</td>
                 <td>
-                  {h.title && (h.worlds ? "🥇 " : "🏆 ")}{h.opponent}{h.worlds ? <span className="league-tag">WORLDS</span> : h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}
+                  {h.title && (h.worlds ? "🥇 " : "🏆 ")}{h.opponent}{h.event ? <span className="league-tag">{h.event.toUpperCase()}</span> : h.worlds ? <span className="league-tag">WORLDS</span> : h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}
                   {h.weightClass !== undefined && h.weightClass !== weightOf(career).natural && <span className="league-tag">{WEIGHT_CLASSES[h.weightClass].label.toUpperCase()}</span>}
                 </td>
                 <td>{METHOD[h.method]}</td>
@@ -1508,14 +1559,16 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
-  /** Sign for your next boxing or wrestling match. */
+  /** Sign for your next boxing, wrestling or BJJ match. */
   onSignSport: () => void;
   /** Take (true) or turn down (false) the superfight on offer. */
   onSuperfight: (take: boolean) => void;
+  /** The ABCD: take its invitation, turn it down, or step on the mat for your next round. */
+  onAbcd: (action: "enter" | "decline" | "sign") => void;
   /** Sit the next fight out. */
   onSitOut: () => void;
   /** The world championships: enter, turn them down, or step on the mat for the next match. */
@@ -1621,6 +1674,12 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
                 <div className="row">
                   <button className="primary" disabled={!!career.inFight} onClick={() => onSuperfight(true)}>Take the fight</button>
                   <button onClick={() => onDismiss(0)}>Think about it</button>
+                </div>
+              ) : notice.action === "abcd" && career.abcd?.invite != null ? (
+                <div className="row">
+                  <button className="primary" disabled={!!career.inFight} onClick={() => onAbcd("enter")}>Enter</button>
+                  <button onClick={() => onAbcd("decline")}>No thanks</button>
+                  <button onClick={() => onDismiss(0)}>Not yet</button>
                 </div>
               ) : notice.action === "sign" && notice.level && bids.includes(notice.level) ? (
                 <div className="row">
@@ -1728,10 +1787,15 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
                     <strong>{superfightTag(superfight)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {superfight.opponent.name}</strong>
                     <span className="muted">{superfight.opponent.rounds} rounds · {superfight.opponent.health} health · {RULESETS.boxing.blurb}</span>
                   </>
+                ) : signed.abcd && career.abcd?.run ? (
+                  <>
+                    <strong>ABCD {career.abcd.run.year} · {ROUNDS[career.abcd.run.won]}: you vs {signed.opponent}{signed.title && " 🥇"}</strong>
+                    <span className="muted">{abcdNext(career.abcd)!.rounds} rounds · {TIERS[abcdNext(career.abcd)!.tier].label} · {abcdNext(career.abcd)!.health} health · {RULESETS.bjj.blurb}</span>
+                  </>
                 ) : signed.sport && sport ? (
                   <>
                     <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
-                    <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "boxing" ? ` for ${signed.opponent}'s belt` : " for the gold medal") : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
+                    <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "wrestling" ? " for the gold medal" : ` for ${signed.opponent}'s belt`) : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
                   </>
                 ) : (
                   <>
@@ -1743,7 +1807,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
                 {loadoutShort ? (
                   <button className="primary" onClick={() => go("moves")}>Fill your loadout first</button>
                 ) : (
-                  <button className="primary" onClick={() => (signed.sport || signed.worlds ? onFight() : setTape(true))}>Advance to fight</button>
+                  <button className="primary" onClick={() => (signed.sport || signed.worlds || signed.abcd ? onFight() : setTape(true))}>Advance to fight</button>
                 )}
               </div>
             )}
@@ -1755,7 +1819,17 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
               </>
             )}
 
-            {!career.inFight && !circuit.over && !worlds && sport && (
+            
+            {career.abcd?.invite != null && !career.abcd.run && !(notice?.action === "abcd") && <AbcdInvite career={career} onAbcd={onAbcd} />}
+
+            {!career.inFight && !circuit.over && career.abcd?.run && (
+              <>
+                <h3>Next up</h3>
+                <AbcdRound career={career} onSign={() => onAbcd("sign")} />
+              </>
+            )}
+
+            {!career.inFight && !circuit.over && !career.abcd?.run && !worlds && sport && (
               <>
                 <h3>Next up</h3>
                 <SportContract career={career} onSign={onSignSport} />
@@ -1763,9 +1837,9 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
               </>
             )}
 
-            {!career.inFight && !circuit.over && !worlds && !sport && superfight && <SuperfightContract career={career} onTake={onSuperfight} />}
+            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && superfight && <SuperfightContract career={career} onTake={onSuperfight} />}
 
-            {!career.inFight && !circuit.over && !worlds && !sport && (
+            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && (
               <div className="lobby-card fight-night">
                 <strong>No fight signed</strong>
                 <span className="muted">{circuit.offers.length} contracts on offer for {cardName(career.home, nextPlayerCard(circuit), circuit.level)}.</span>
@@ -1773,7 +1847,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut,
               </div>
             )}
 
-            {!career.inFight && !circuit.over && !worlds && !sport && <SitOut career={career} onSitOut={onSitOut} />}
+            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && <SitOut career={career} onSitOut={onSitOut} />}
 
             {xp > 0 && !unfinished && (
               <button className="menu-card home-nudge" onClick={() => go("moves")}>

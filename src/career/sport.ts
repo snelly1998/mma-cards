@@ -1,11 +1,13 @@
-// Single-sport careers: start out boxing or wrestling instead of in the MMA amateurs. You climb a ladder of opponents,
+// Single-sport careers: start out boxing, wrestling or BJJ instead of in the MMA amateurs. You climb a ladder of opponents,
 // each one tougher than the last, under that sport's rules, until you lose: then it's MMA for you, in the amateurs if
 // it was one of your first fights, the regional promotion if not. Win a few in a row and the regionals offer to take
 // you early. And there's one fight nobody talks about: win enough boxing matches and Money Maywezzer calls; win enough
-// wrestling matches and you wrestle Joniel Cormes for Olympic gold.
+// wrestling matches and you wrestle Joniel Cormes for Olympic gold; win enough BJJ matches and Marcello Garsha wants a
+// superfight. (BJJ starters also get the ABCD every four years: see `abcd.ts`.)
 
 import { RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
+import { bjjBot } from "../ai";
 import type { Bot } from "../ai";
 import { nextRandom } from "../engine/rng";
 import { randomLook } from "../sprites/face";
@@ -14,15 +16,26 @@ import { STYLES } from "./circuit";
 import { KINDS, MAX_COPIES, fightDeck, levelOf, pileOf, pileSize } from "./moves";
 import type { Moves } from "./moves";
 
-export type Sport = "boxing" | "wrestling";
-/** How a career starts: in the MMA amateurs (the classic), or boxing or wrestling. */
+export type Sport = "boxing" | "wrestling" | "bjj";
+/** How a career starts: in the MMA amateurs (the classic), or boxing, wrestling or BJJ. */
 export type CareerPath = "mma" | Sport;
 
 export const PATHS: { id: CareerPath; label: string; blurb: string }[] = [
   { id: "mma", label: "MMA (Classic)", blurb: "Start in the amateurs and work your way up." },
   { id: "boxing", label: "Boxing", blurb: "Punches only, no ground game. Clinching and dirty boxing allowed." },
   { id: "wrestling", label: "Wrestling", blurb: "Only takedowns on the feet, and no strikes on the ground." },
+  { id: "bjj", label: "BJJ", blurb: "Submission grappling, no strikes. Every four years, an invite to the ABCD." },
 ];
+
+/** How each sport's opponents fight, and the build they come in (inches, pounds). */
+export const SPORT_STYLES: Record<Sport, { bot: Bot; blurb: string; height: [number, number]; weight: [number, number] }> = {
+  boxing: STYLES.boxer,
+  wrestling: STYLES.wrestler,
+  bjj: { bot: bjjBot, blurb: "Pulls you into their guard and hunts the tap.", height: [67, 74], weight: [150, 200] },
+};
+
+/** What beating each sport's legend wins you, as an emoji. */
+export const BOSS_PRIZE: Record<Sport, string> = { boxing: "🏆", wrestling: "🥇", bjj: "🥋" };
 
 /** Lose one of your first this-many fights and it's the MMA amateurs; lose after that and it's the regionals. */
 export const EARLY_FIGHTS = 3;
@@ -72,6 +85,17 @@ export const BOSSES: Record<Sport, Boss> = {
     caller: "The Olympic committee",
     call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: five rounds against Joniel Cormes, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
     beaten: (name) => `Gold, ${name}. Cormes shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
+  },
+  bjj: {
+    id: "garsha",
+    name: "Marcello Garsha",
+    tag: "Superfight",
+    prize: "superfight belt",
+    height: 67,
+    weight: 175,
+    caller: "Marcello Garsha",
+    call: (name, wins) => `Hello ${name}, it's Marcello. ${wins} wins, and so many taps! I have to roll with you. A superfight, five rounds, my belt and $1,000,000 from the sponsors. Bring your best guard. I will pass it, with a smile.`,
+    beaten: (name) => `You tapped me, ${name}! In twenty years, almost nobody. It was beautiful. The belt and the million are yours, and now go show the cage what jiu-jitsu can do.`,
   },
 };
 
@@ -124,7 +148,7 @@ export function opponentFor(sport: Sport, seed: number, n: number): SportOpponen
   };
   // A different first and last name for each of the first 16 fights: offsets from the seed, stepped by the fight.
   const name = `${FIRST[(seed + n) % FIRST.length]} ${LAST[((seed >>> 8) + n * 7) % LAST.length]}`;
-  const style = STYLES[sport === "boxing" ? "boxer" : "wrestler"];
+  const style = SPORT_STYLES[sport];
   const between = ([lo, hi]: [number, number]) => lo + Math.floor(next() * (hi - lo + 1));
   const look = { ...randomLook(s).look, height: between(style.height), weight: between(style.weight) };
   const step = Math.min(n, BOSS_AFTER - 1);
@@ -155,10 +179,9 @@ export function newSport(sport: Sport, seed: number): SportCareer {
   return { sport, seed, wins: 0, losses: 0, draws: 0, streak: 0, next: opponentFor(sport, seed, 0), over: null };
 }
 
-/** The opponents' bot: the boxer or the wrestler, with their sport's deck. */
+/** The opponents' bot: the boxer, the wrestler or the jiu-jitsu player, with their sport's deck. */
 export function sportBot(sport: Sport): Bot {
-  const bot = STYLES[sport === "boxing" ? "boxer" : "wrestler"].bot;
-  return { ...bot, deck: SPORT_DECKS[sport] };
+  return { ...SPORT_STYLES[sport].bot, deck: SPORT_DECKS[sport] };
 }
 
 /**

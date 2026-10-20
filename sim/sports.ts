@@ -1,4 +1,4 @@
-// Boxing and wrestling bot-vs-bot: every fight finishes, nobody plays an illegal card, and how they end.
+// Boxing, wrestling and BJJ bot-vs-bot: every fight finishes, nobody plays an illegal card, and how they end.
 // npm run sim:sports [games] [seed]
 
 import { SPORT_DECKS, createGame, legalIn, resolveTurn } from "../src/engine";
@@ -8,7 +8,7 @@ import { sportBot } from "../src/career/sport";
 const games = Number(process.argv[2] ?? 100);
 const seed0 = Number(process.argv[3] ?? 1);
 
-for (const sport of ["boxing", "wrestling"] as const) {
+for (const sport of ["boxing", "wrestling", "bjj"] as const) {
   const bot = sportBot(sport);
   const ends: Record<string, number> = {};
   const phases = { standing: 0, clinch: 0, ground: 0 };
