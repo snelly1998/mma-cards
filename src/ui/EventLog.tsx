@@ -1,5 +1,6 @@
 import { getCard } from "../engine";
 import type { AttackCard, FighterId, GameEvent, GameState, GuardKind } from "../engine";
+import { EDGE, venueOf } from "./venue";
 
 // The fight log reads like commentary: what happened in the cage, with the numbers kept light. The Rules page is where
 // the mechanics are spelled out.
@@ -59,6 +60,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
   const card = (id: string) => getCard(id).name;
   const other = (id: FighterId): FighterId => (id === 0 ? 1 : 0);
   const cfg = state.config;
+  const edge = EDGE[venueOf(cfg.ruleset)];
   switch (e.type) {
     case "turnStart":
       return null;
@@ -87,7 +89,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return `${lead} — ${after}.`;
     }
     case "pinned":
-      return `${s.Whose(e.fighter)} back is on the cage.`;
+      return `${s.Whose(e.fighter)} back is ${edge.on}.`;
     case "move": {
       const verbs: Record<string, [string, string]> = { step: ["steps", "step"], circle: ["circles", "circle"], lunge: ["lunges in", "lunge in"] };
       const [third, second] = verbs[e.card] ?? [`plays ${card(e.card)}`, `play ${card(e.card)}`];
@@ -125,7 +127,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       if (c.submits) return `${s.who(f)} ${s.v(f, "rolls", "roll")} under with the ${c.name} and ${s.v(f, "comes", "come")} up on a heel hook — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (drained ${e.staminaDamage}).`;
       if (!e.damage) return `${s.who(f)} ${s.v(f, "lands", "land")} the ${c.name}.`;
       if (e.crit) {
-        const why = CRIT_LINES[e.critWhy ?? "they walked into it"] ?? e.critWhy;
+        const why = e.critWhy === "pinned against the cage" ? `nowhere to go ${edge.on}` : CRIT_LINES[e.critWhy ?? "they walked into it"] ?? e.critWhy;
         return `${s.who(f)} ${s.v(f, "CRACKS", "CRACK")} ${s.whom(other(f))} with ${a(c.name)}${passing} — ${why}! (${e.damage})`;
       }
       return `${s.who(f)} ${s.v(f, "lands", "land")} ${a(c.name)}${passing} (${e.damage}).`;
@@ -133,7 +135,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "leap":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "flies", "fly")} in behind the ${card(e.card)}.`;
     case "knockback":
-      return e.to ? `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} pushed back.` : `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} driven into the cage.`;
+      return e.to ? `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} pushed back.` : `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} driven ${edge.into}.`;
     case "attackCancelled":
       return e.reason === "stunned"
         ? `${s.Whose(e.fighter)} ${card(e.card)} never gets off — beaten to the punch.`
@@ -152,14 +154,14 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       switch (e.reason) {
         case "pass":
           return state.phase === "clinch"
-            ? `${s.who(t)} ${s.v(t, "spins", "spin")} it around — now ${s.whose(b)} back is on the cage!`
+            ? `${s.who(t)} ${s.v(t, "spins", "spin")} it around — now ${s.whose(b)} back is ${edge.on}!`
             : `${s.who(t)} ${s.v(t, "sweeps", "sweep")} and ${s.v(t, "comes", "come")} up on top!`;
         case "mount":
           return `${s.who(t)} ${s.v(t, "slides", "slide")} into full MOUNT. Look out below.`;
         case "escape":
           return `${s.who(b)} ${s.v(b, "shrimps", "shrimp")} out from under the mount — back to guard.`;
         case "clinch":
-          return `${s.who(t)} ${s.v(t, "ties", "tie")} ${s.whom(b)} up and ${s.v(t, "marches", "march")} ${s.them(b)} back to the cage.`;
+          return `${s.who(t)} ${s.v(t, "ties", "tie")} ${s.whom(b)} up and ${s.v(t, "marches", "march")} ${s.them(b)} back ${edge.to}.`;
         case "knockdown":
           return `${s.who(t)} ${s.v(t, "pounces", "pounce")} before ${s.whom(b)} can get up — full MOUNT!`;
         case "knockdownGuarded":

@@ -40,8 +40,11 @@ footer a:hover { text-decoration: underline; }
 .opponent strong { font-size: 18px; }
 .opponent:hover { border-color: var(--p0); background: #2a2e37; }
 
-.hex { fill: #6b7284; stroke: #1a1d23; stroke-width: 2; transition: fill 0.12s; }
-.hex.cage { fill: #585e6e; }
+.hex { fill: var(--hex, #6b7284); stroke: var(--hex-line, #1a1d23); stroke-width: 2; transition: fill 0.12s; }
+.hex.cage { fill: var(--hex-edge, #585e6e); }
+/* Boxing: a pale canvas. Wrestling: a blue mat with an orange zone round its edge. */
+.board.ring { --hex: #b7b2a5; --hex-edge: #a39e91; --hex-line: #7d796e; }
+.board.mat { --hex: #2f5fa8; --hex-edge: #d0662c; --hex-line: #1d3d70; }
 .hex.clickable { cursor: pointer; }
 .hex.clickable.anchor { fill: #7c4a22; stroke: var(--anchor); stroke-width: 3; }
 .hex.clickable.dest { fill: #2b5c3c; stroke: var(--dest); stroke-width: 3; }
@@ -91,6 +94,18 @@ footer a:hover { text-decoration: underline; }
 .fence-post { fill: #2c2f36; }
 .fence-pad { fill: #0e0f12; stroke: #3a3e46; stroke-width: 1; }
 .fence-front { opacity: 0.6; }
+.board.ring .mat { fill: #c9c4b6; stroke: #2a2d34; }
+.board.ring .mat-edge { fill: #1f3d8f; stroke: #11224f; }
+.ring-rope { stroke: #eef0f3; stroke-width: 2.2; stroke-linecap: round; }
+.ring-post { fill: #9aa0ab; }
+.ring-pad { fill: #e8e8e8; stroke: #444; stroke-width: 0.8; }
+.ring-pad.blue { fill: #2f6fe0; }
+.ring-pad.red { fill: #d63a3a; }
+.ropes-front { opacity: 0.85; }
+.board.mat .mat { fill: #2a5499; stroke: #1b3768; }
+.board.mat .mat-edge { fill: #1b3768; stroke: #10213f; }
+.mat-circle { fill: none; stroke: #f2f4f8; stroke-width: 3; opacity: 0.85; }
+.mat-circle.centre { stroke-width: 2.5; }
 
 /* ---------- Fighters: pixel sprites whose limbs swing from their joints ---------- */
 .figure image { image-rendering: pixelated; }
@@ -612,10 +627,14 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .stool-leg.back { fill: #6b7280; }
 .stage.climb { animation: climb var(--climb-ms) ease-out var(--delay) both, cheer 0.45s ease-in-out calc(var(--delay) + var(--climb-ms)) infinite alternate; }
 @keyframes climb { from { transform: translateY(0px); } to { transform: translateY(-24px); } }
+/* On a mat there's nothing to climb: they just jump about where they stand. */
+.stage.climb.flat { animation: cheer-flat 0.45s ease-in-out var(--delay) infinite alternate; }
+@keyframes cheer-flat { from { transform: translateY(0px); } to { transform: translateY(-6px); } }
 @keyframes cheer { from { transform: translateY(-24px); } to { transform: translateY(-30px); } }
 @media (prefers-reduced-motion: reduce) {
   .stool-drop { animation-duration: 0.01s; }
   .stage.climb { animation: climb 0.01s var(--delay) both; }
+  .stage.climb.flat { animation: none; }
 }
 
 /* Walkout banner and the judges' scorecards, over the board, the front stands, the crowd's bubbles and the mobile log bar */

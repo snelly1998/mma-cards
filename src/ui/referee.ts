@@ -2,6 +2,7 @@ import { hexEquals, hexToPixel, opponentOf } from "../engine";
 import type { GameEvent, GameState, Hex } from "../engine";
 import type { FaceLook } from "../sprites/face";
 import type { Pose } from "./poses";
+import { venueOf } from "./venue";
 
 /** The third man in the cage, and how he starts a round: `opening` for the first, `round` for the rest. */
 export interface Referee {
@@ -117,6 +118,15 @@ const pick = (lines: string[], seed: string) => lines[Math.floor(roll(seed) * li
  * knockdown, a new round or position, a stalemate); otherwise he pipes up about half the time with something for the
  * position they're in.
  */
+/** What he shouts in this phase: no cage to grab in a ring (he wants hands off the ropes) or on a mat. */
+function lines(state: GameState): string[] {
+  const all = LINES[state.phase];
+  const venue = venueOf(state.config.ruleset);
+  if (venue === "cage" || state.phase !== "clinch") return all;
+  const rest = all.filter((l) => !/cage|fence/i.test(l));
+  return venue === "ring" ? [...rest, "Hands off the ropes!", "Don't hold on the ropes!"] : [...rest, "Stay in the circle!", "Back to the centre!"];
+}
+
 export function refereeShout(state: GameState, events: GameEvent[] | null, referee: Referee): string | null {
   const seed = `${state.turn}/${state.log.length}`;
   if (state.winner !== null) return pick(LINES.over, seed);
@@ -126,9 +136,9 @@ export function refereeShout(state: GameState, events: GameEvent[] | null, refer
   // The round's last turn: the bell says it all.
   if (events.some((e) => e.type === "roundStart")) return null;
   if (events.some((e) => e.type === "stalemate")) return pick(LINES.stalemate, seed);
-  if (events.some((e) => e.type === "positionChange")) return pick(LINES[state.phase], seed);
+  if (events.some((e) => e.type === "positionChange")) return pick(lines(state), seed);
   if (events.some((e) => e.type === "attackLanded" && e.crit) && roll(seed + "c") < 0.35) return pick(LINES.crit, seed);
-  return roll(seed + "?") < 0.5 ? pick(LINES[state.phase], seed) : null;
+  return roll(seed + "?") < 0.5 ? pick(lines(state), seed) : null;
 }
 
 /** Which way the referee faces: toward the midpoint of the fighters. */
