@@ -318,13 +318,13 @@ export function spendPoint(c: Career, attr: Attribute): Career {
   return training ? { ...c, training } : c;
 }
 
-/** Learn a move for 1 XP, if your gym can teach it. */
+/** Learn a move for its cost in XP, if your gym can teach it. */
 export function learnMove(c: Career, id: string): Career {
   const moves = learn(c.moves, id, GYMS[c.training.gym].tier);
   return moves ? awardAchievements({ ...c, moves }) : c;
 }
 
-/** Train a known move up a level for 1 XP. */
+/** Train a known move up a level for its cost in XP. */
 export function levelMove(c: Career, id: string): Career {
   const moves = levelUp(c.moves, id);
   return moves ? awardAchievements({ ...c, moves }) : c;
