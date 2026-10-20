@@ -332,6 +332,9 @@ export interface CircuitFighter {
   replacedBy?: string;
   /** They retired early, sent down from the regional promotion with nowhere lower to go. */
   released?: boolean;
+  /** One of your own fighters, retired (see `retirePlayer`), and the country they represented. */
+  yours?: boolean;
+  country?: string;
 }
 
 export interface FighterRecord {
@@ -1392,6 +1395,71 @@ export function arriveAt(c: Circuit, from: Circuit): Circuit {
 /** You out of the division you were last in here (a weight class you've left), and its belt vacant if you kept it. */
 export function giveUpBelt(c: Circuit): Circuit {
   return { ...c, divisions: { ...c.divisions, [c.level]: leave(c, c.level) } };
+}
+
+// ---------- Retiring and starting over ----------
+
+/** Your retired fighters go on the books under this and a number, so the next one can start fresh as `PLAYER`. */
+export const LEGEND_PREFIX = "legend";
+
+/**
+ * You retire, and go on the books as a retired fighter like any other (`who`, retired after the last card held): every
+ * record, bout and title reign that was yours is theirs from now on. Out of your division, a belt you hold goes vacant.
+ * Not while a fight's signed. The circuit then waits on your next fighter (see `newPlayer`).
+ */
+export function retirePlayer(c: Circuit, who: Pick<CircuitFighter, "id" | "name" | "look" | "style" | "health" | "country">): Circuit {
+  if (c.card) return c;
+  const as = (id: string) => (id === PLAYER ? who.id : id);
+  const bouts = <B extends { red: string; blue: string }>(b: B) => ({ ...b, red: as(b.red), blue: as(b.blue) });
+  const card = (k: FightCard | null): FightCard | null => k && {
+    ...k,
+    bouts: k.bouts.map((b) => ({ ...bouts(b), ...(b.result && { result: { ...b.result, winner: as(b.result.winner) } }) })),
+    before: Object.fromEntries(Object.entries(k.before).map(([l, ids]) => [l, ids!.map(as)])),
+  };
+  const left: Circuit = { ...c, divisions: { ...c.divisions, [c.level]: leave(c, c.level) } };
+  const divisions = Object.fromEntries(LEVELS.map((l) => {
+    const d = left.divisions[l];
+    const { [PLAYER]: mine, ...records } = d.records;
+    return [l, { ...d, records: mine ? { ...records, [who.id]: mine } : records }];
+  })) as Record<Level, Division>;
+  return {
+    ...c,
+    divisions,
+    fighters: [...c.fighters, { ...who, level: c.level, born: c.born, retired: c.held, yours: true }],
+    log: c.log.map((b) => ({ ...bouts(b), winner: as(b.winner) })),
+    last: card(c.last),
+    interim: card(c.interim),
+    offers: [],
+    bids: [],
+    contract: null,
+    rival: null,
+    purseBase: undefined,
+    idle: 0,
+  };
+}
+
+/**
+ * Your next fighter, on a circuit whose last one has retired (see `retirePlayer`): `age` years old as of the last card
+ * held, unranked in the amateurs with a clean record, or `away` boxing or wrestling.
+ */
+export function newPlayer(c: Circuit, opts: { age?: number; away?: boolean } = {}): Circuit {
+  const amateur = c.divisions.amateur;
+  return withOffers({
+    ...c,
+    level: "amateur",
+    born: monthOf(c, c.held) - (opts.age ?? PLAYER_AGE) * 12,
+    card: null,
+    offers: [],
+    bids: [],
+    contract: null,
+    rival: null,
+    purseBase: undefined,
+    idle: 0,
+    over: null,
+    away: opts.away ? true : undefined,
+    titleShot: undefined,
+    divisions: opts.away ? c.divisions : { ...c.divisions, amateur: { ...amateur, rankings: [...amateur.rankings, PLAYER], records: { ...amateur.records, [PLAYER]: { ...FRESH } } } },
+  });
 }
 
 /** How far up or down the rankings you can call someone out. */

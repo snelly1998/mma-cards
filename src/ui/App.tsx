@@ -4,7 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
-import { activeSport, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
 import { sportBot, sportDeck, sportLabel } from "../career/sport";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
@@ -80,6 +80,8 @@ export function App() {
   /** The saved career (undefined while IndexedDB is still loading), and the career bout being fought, if any. */
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
   const [careerBout, setCareerBout] = useState<CareerBout | null>(null);
+  /** Making the next fighter, to start in the same world once the current one retires. */
+  const [retiring, setRetiring] = useState(false);
   useEffect(() => {
     loadCareer().then((c) => {
       // A career fight left unfinished (tab closed, reloaded) waits on the hub to be resumed, and one signed but not
@@ -191,7 +193,7 @@ export function App() {
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {/* The career hub is its own game screen: pinned to the top, with its own way back to the menu. */}
-        <div className={`welcome ${screen === "career" && career ? "welcome-career" : ""}`}>
+        <div className={`welcome ${screen === "career" && career && !retiring ? "welcome-career" : ""}`}>
           {screen === "home" && (
             <div className="menu">
               <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
@@ -282,8 +284,14 @@ export function App() {
           )}
 
           {screen === "career" &&
-            (career ? (
-              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+            (career && retiring ? (
+              <CareerStart
+                world={career}
+                onStart={(name, look, _home, age, path) => { updateCareer(retireInto(career, name, look, age, path)); setRetiring(false); }}
+                onCancel={() => setRetiring(false)}
+              />
+            ) : career ? (
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}

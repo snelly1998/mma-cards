@@ -747,3 +747,12 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .round-card text { text-anchor: middle; font-family: inherit; font-weight: bold; fill: #141418; }
 .round-card-label { font-size: 7px; letter-spacing: 0.08em; }
 .round-card-num { font-size: 13px; fill: #c01f3a !important; }
+
+/* The Hall of Fame */
+.hall { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.hall-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; text-align: left; color: inherit; font: inherit; width: 100%; }
+.hall-row.inducted { border-color: gold; }
+.hall-row .gym-text { flex: 1; }
+.hall-row .muted { font-size: 12px; }
+.hall-icon { font-size: 18px; }
+.hall-row:disabled { opacity: 1; cursor: default; }
