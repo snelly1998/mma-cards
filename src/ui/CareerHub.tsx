@@ -1,11 +1,11 @@
 import { Fragment, useState } from "react";
 import {
-  CALL_OUT_RANGE, CONTENDERS, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
+  CALL_OUT_RANGE, CONTENDERS, cpuBuild, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair,
 } from "../career/circuit";
-import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
+import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
-import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
+import { AREAS, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
@@ -143,6 +143,15 @@ function byMethod(history: FightRecord[], outcome: "win" | "loss"): string {
   return [...counts].map(([m, n]) => `${n} ${METHOD[m]}`).join(" · ") || "—";
 }
 
+/** What a CPU fighter has built up past the defaults besides health, e.g. "24 stamina". */
+function grownStats(f: CircuitFighter): string[] {
+  const build = cpuBuild(f);
+  return [
+    ...(f.trained?.stamina ? [`${build.stamina} stamina`] : []),
+    ...AREAS.filter((a) => f.trained?.[a]).map((a) => `${build.areas[a]} ${a}`),
+  ];
+}
+
 /** Before a fight: the opponent's style, how they win, what they like to throw and what stops it, and their habits. */
 function ScoutingReport({ career, id }: { career: Career; id: string }) {
   const { circuit } = career;
@@ -157,6 +166,7 @@ function ScoutingReport({ career, id }: { career: Career; id: string }) {
       <summary>Scouting report: {f.name}</summary>
       <p>
         <strong>{STYLES[f.style].label}</strong> · {f.health} health{f.health !== mine ? ` (you have ${mine})` : ""}
+        {grownStats(f).map((s) => ` · ${s}`).join("")}
         {wins.size > 0 && <> · wins by {[...wins].map(([m, n]) => `${n} ${METHOD[m]}`).join(", ")}</>}
       </p>
       <p><span className="muted">Tells:</span> gives away their next move on about {Math.round(tellChance(f) * 100)}% of turns{tellChance(f) >= 0.4 ? " (sloppy)" : tellChance(f) <= 0.25 ? " (hard to read)" : ""}.</p>
@@ -296,8 +306,8 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
       weight: look.weight ?? AVERAGE.weight,
       style: id === PLAYER ? "Your own" : STYLES[them.style].label,
       health: id === PLAYER ? build.health : them.health,
-      stamina: id === PLAYER ? build.stamina : DEFAULT_CONFIG.maxStamina,
-      areas: id === PLAYER ? build.areas : { head: DEFAULT_CONFIG.areaHealth, body: DEFAULT_CONFIG.areaHealth, legs: DEFAULT_CONFIG.areaHealth },
+      stamina: id === PLAYER ? build.stamina : cpuBuild(them).stamina,
+      areas: id === PLAYER ? build.areas : cpuBuild(them).areas,
     };
   };
   const [me, op] = [side(PLAYER), side(opponentId)];

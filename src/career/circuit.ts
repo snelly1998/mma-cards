@@ -4,6 +4,8 @@
 
 import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
+import { AREAS, DEFAULT_CONFIG } from "../engine";
+import type { Area } from "../engine";
 import { nextRandom } from "../engine/rng";
 import { autoFight } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
@@ -104,6 +106,25 @@ export const SLIDE = 3;
  */
 export const GROWTH = { until: 31, win: 3, other: 1, declineAge: 35, decline: [0, 2] as [number, number], floor: 10 };
 
+/** What a CPU fighter can grow besides health: points on top of the defaults, like your training. */
+export type Trainable = "stamina" | Area;
+export const TRAINABLE: Trainable[] = ["stamina", ...AREAS];
+
+/**
+ * Where each point a CPU fighter grows by goes: a pick weighted by what a point of each wins them against health's 1
+ * (from `npm run sim:value`). A head that takes longer to break is worth as much as health to everyone; stamina carries
+ * wrestlers and karateka but does little for boxers and Muay Thai; body is worth something to wrestlers; and legs barely
+ * matter to anyone. Those low-value stats keep a token 0.2 so they still come up now and then. A weight shrinks as they
+ * put more in, to nothing at `TRAIN_CAP`, so nobody pours their growth into one thing.
+ */
+export const TRAIN_WEIGHT: Record<Style, Record<Trainable, number>> = {
+  karate: { stamina: 1, head: 1, body: 0.2, legs: 0.2 },
+  boxer: { stamina: 0.2, head: 1, body: 0.2, legs: 0.2 },
+  muayThai: { stamina: 0.2, head: 1, body: 0.4, legs: 0.2 },
+  wrestler: { stamina: 1.5, head: 1, body: 0.75, legs: 0.2 },
+};
+export const TRAIN_CAP: Record<Trainable, number> = { stamina: 10, head: 6, body: 6, legs: 4 };
+
 /**
  * How often a fighter gives away their next move, from the least talented at the level (the lowest health there) to the
  * most. Higher leagues give less away.
@@ -121,6 +142,21 @@ export function healthRange(level: Level): [number, number] {
   const spec = DIVISIONS[level];
   const all = Array.from({ length: spec.size }, (_, i) => spec.health(i));
   return [Math.min(...all), Math.max(...all)];
+}
+
+/** A CPU fighter as they fight: their health, and the default stamina and head, body and legs plus what they've grown. */
+export function cpuBuild(f: CircuitFighter): { health: number; stamina: number; areas: Record<Area, number> } {
+  const t = (k: Trainable) => f.trained?.[k] ?? 0;
+  return {
+    health: f.health,
+    stamina: DEFAULT_CONFIG.maxStamina + t("stamina"),
+    areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + t(a)])) as Record<Area, number>,
+  };
+}
+
+/** Everything a fighter has grown to: health and every trained point (what `potential` caps). */
+function grown(f: CircuitFighter): number {
+  return f.health + TRAINABLE.reduce((n, k) => n + (f.trained?.[k] ?? 0), 0);
 }
 
 export function tellChance(f: CircuitFighter): number {
@@ -168,8 +204,13 @@ export interface CircuitFighter {
   look: FaceLook;
   style: Style;
   health: number;
-  /** The most health they'll ever have (see `GROWTH`). Unset on fighters from before they grew: they stay as they are. */
+  /**
+   * The most they'll ever grow to: health plus every point in `trained` (see `GROWTH`). Unset on fighters from before
+   * they grew: they stay as they are.
+   */
   potential?: number;
+  /** Points they've grown into stamina, head, body and legs, on top of the defaults (see `TRAIN_WEIGHT`). */
+  trained?: Partial<Record<Trainable, number>>;
   /** The level they fight at. */
   level: Level;
   /** The month they were born (months counted from year 0, like the calendar). */
@@ -734,13 +775,13 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
       const auto = autoFight([
-        { bot: STYLES[red.style].bot, name: red.name, health: red.health },
-        { bot: STYLES[blue.style].bot, name: blue.name, health: blue.health },
+        { bot: STYLES[red.style].bot, name: red.name, ...cpuBuild(red) },
+        { bot: STYLES[blue.style].bot, name: blue.name, ...cpuBuild(blue) },
       ], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
-    for (const id of [b.red, b.blue]) next = grow(next, id, result.winner === id, card.number);
+    for (const id of [b.red, b.blue]) next = grow(next, r, id, result.winner === id, card.number);
     return { ...b, result };
   });
   const played = { ...card, bouts };
@@ -749,14 +790,28 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
 
 // ---------- Getting older ----------
 
-/** A CPU fighter after a fight on card `card`: better, if they're young enough and have room to grow (see `GROWTH`). */
-function grow(c: Circuit, id: string, won: boolean, card: number): Circuit {
+/**
+ * A CPU fighter after a fight on card `card`: better, if they're young enough and have room to grow (see `GROWTH`), each
+ * point going into health or whatever else their style makes worth it (see `TRAIN_WEIGHT`).
+ */
+function grow(c: Circuit, r: Rng, id: string, won: boolean, card: number): Circuit {
   if (id === PLAYER) return c;
-  const f = fighter(c, id)!;
-  const cap = f.potential ?? f.health;
-  if (f.health >= cap || ageOf(c, id, card) >= GROWTH.until) return c;
-  const health = Math.min(cap, f.health + (won ? GROWTH.win : GROWTH.other));
-  return { ...c, fighters: c.fighters.map((x) => (x.id === id ? { ...x, health } : x)) };
+  let f = fighter(c, id)!;
+  const room = (f.potential ?? grown(f)) - grown(f);
+  if (room <= 0 || ageOf(c, id, card) >= GROWTH.until) return c;
+  for (let n = Math.min(room, won ? GROWTH.win : GROWTH.other); n > 0; n--) {
+    const k = trainPick(r, f);
+    f = k === "hp" ? { ...f, health: f.health + 1 } : { ...f, trained: { ...f.trained, [k]: (f.trained?.[k] ?? 0) + 1 } };
+  }
+  return { ...c, fighters: c.fighters.map((x) => (x.id === id ? f : x)) };
+}
+
+/** Where a CPU fighter's next point goes: health (weight 1), or a stat by its `TRAIN_WEIGHT`, less the more it has. */
+function trainPick(r: Rng, f: CircuitFighter): "hp" | Trainable {
+  const weights = TRAINABLE.map((k) => TRAIN_WEIGHT[f.style][k] * Math.max(0, 1 - (f.trained?.[k] ?? 0) / TRAIN_CAP[k]));
+  let roll = r.next() * weights.reduce((a, b) => a + b, 1);
+  for (let i = 0; i < TRAINABLE.length; i++) if ((roll -= weights[i]) < 0) return TRAINABLE[i];
+  return "hp";
 }
 
 /** Whether a card is the first of its year: that's when the January window opens (see `offseason`). */
