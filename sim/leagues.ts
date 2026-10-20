@@ -1,8 +1,9 @@
 // Twenty years of the circuit with you out of the way (losing every amateur fight), to see the leagues change: each
-// January, who moved up and down, and every league's health. At the end, how far the amateurs who debuted made it.
+// January, who moved up and down, every league's health, and what its fighters have grown besides (stamina, head, body,
+// legs). At the end, how far the amateurs who debuted made it.
 // Run: npm run sim:leagues [years] [seed]
 
-import { LEVELS, completeCard, fighter, levelRank, monthLabel, monthOf, movedAfter, newCircuit, opensYear, signBout } from "../src/career/circuit";
+import { LEVELS, TRAINABLE, completeCard, fighter, levelRank, monthLabel, monthOf, movedAfter, newCircuit, opensYear, signBout } from "../src/career/circuit";
 import type { Circuit, Level } from "../src/career/circuit";
 
 const args = process.argv.slice(2);
@@ -12,7 +13,11 @@ const seed = Number(args[1] ?? 1);
 function spread(c: Circuit, level: Level): string {
   const hp = c.divisions[level].rankings.map((id) => fighter(c, id)?.health ?? 30).sort((a, b) => a - b);
   const mean = hp.reduce((a, b) => a + b, 0) / hp.length;
-  return `${level.padEnd(9)} ${String(hp[0]).padStart(3)}-${String(hp[hp.length - 1]).padEnd(3)} avg ${mean.toFixed(0)}`;
+  const trained = TRAINABLE.map((k) => {
+    const all = c.divisions[level].rankings.map((id) => fighter(c, id)?.trained?.[k] ?? 0);
+    return `${k} +${(all.reduce((a, b) => a + b, 0) / all.length).toFixed(1)}`;
+  });
+  return `${level.padEnd(9)} ${String(hp[0]).padStart(3)}-${String(hp[hp.length - 1]).padEnd(3)} avg ${mean.toFixed(0)}  ${trained.join(" ")}`;
 }
 
 let c = newCircuit(seed);

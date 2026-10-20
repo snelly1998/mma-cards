@@ -5,8 +5,11 @@ import type { Bot } from "../ai";
 import type { FaceLook } from "../sprites/face";
 import type { Match } from "./types";
 
+/** A fighter's health, max stamina and head / body / legs. */
+type Build = { health: number; stamina: number; areas: Record<Area, number> };
+
 /**
- * `player` is your fighter's health, or a whole build (a career fighter's, as trained). `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
+ * `opponent` and `player` are each a fighter's health, or a whole build (a career fighter's, as trained). `playerName` shows up in the log and on the fighter cards; the default "You" reads in the second person.
  * `playerLook` dresses the player's fighter (a career fighter); otherwise they get a random look. `botLook` overrides
  * any part of the bot's (otherwise random) look, e.g. just a height and weight. `resume` picks up a saved fight instead
  * of starting a new one. `playerDeck` is a career fighter's loadout (default: the standard deck). `tellChance` is how often
@@ -16,8 +19,8 @@ import type { Match } from "./types";
 export function botMatch(
   bot: Bot,
   label: string,
-  botHealth: number,
-  player: number | { health: number; stamina: number; areas: Record<Area, number> },
+  opponent: number | Build,
+  player: number | Build,
   rounds = 3,
   playerName = "You",
   playerLook?: FaceLook,
@@ -28,13 +31,13 @@ export function botMatch(
   playerPerks: string[] = [],
   ruleset: Ruleset = "mma",
 ): Match {
-  const me = typeof player === "number" ? { health: player, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : player;
+  const [me, them] = [player, opponent].map((b) => (typeof b === "number" ? { health: b, stamina: DEFAULT_CONFIG.maxStamina, areas: undefined } : b));
   const newGame = () => {
     const game = createGame({
       names: [playerName, label],
-      health: [me.health, botHealth],
-      stamina: [me.stamina, DEFAULT_CONFIG.maxStamina],
-      areas: [me.areas, undefined],
+      health: [me.health, them.health],
+      stamina: [me.stamina, them.stamina],
+      areas: [me.areas, them.areas],
       config: { rounds, ruleset },
       decks: [playerDeck, bot.deck ?? DEFAULT_DECK],
       looks: [playerLook, undefined],
