@@ -4,13 +4,15 @@
 
 import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
-import { AREAS, DEFAULT_CONFIG } from "../engine";
-import type { Area } from "../engine";
+import { AREAS, DEFAULT_CONFIG, getCard, leveledId, maxLevel, perkedId } from "../engine";
+import type { Area, DeckList } from "../engine";
 import { nextRandom } from "../engine/rng";
 import { autoFight } from "../match/autoFight";
+import type { AutoFighter } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { afterFight, newContract } from "./contracts";
+import { MOVE_TIERS, PERK_SLOTS_AT, XP_PER_WIN, moveCost } from "./moves";
 import type { Contract } from "./contracts";
 
 export type Outcome = "win" | "loss" | "draw";
@@ -160,10 +162,113 @@ function grown(f: CircuitFighter): number {
 }
 
 export function tellChance(f: CircuitFighter): number {
-  const [lo, hi] = healthRange(f.level);
-  const talent = hi > lo ? Math.min(1, Math.max(0, (f.health - lo) / (hi - lo))) : 0.5;
   const { worst, best } = TELL_CHANCE[f.level];
-  return worst + (best - worst) * talent;
+  return worst + (best - worst) * talent(f);
+}
+
+/** The hardest moves the gyms at each level teach CPU fighters (see `MOVE_TIERS`): the amateurs train at tier 1 gyms, the pros at tier 3. */
+export const CPU_GYM_TIER: Record<Level, 1 | 2 | 3> = { amateur: 1, regional: 2, snellator: 3, two: 3, uhc: 3 };
+
+/**
+ * The moves each style likes best, first to be trained among the cards they carry as many of, and the ones from outside
+ * their deck they learn (with `LEARNED_COPIES`) once everything they carry is at level 2. See `cpuMoves`.
+ */
+export const MOVE_PLAN: Record<Style, string[]> = {
+  karate: ["jab", "push_kick", "side_kick", "cross", "high_guard", "check", "spinning_back_kick", "superman_punch"],
+  boxer: ["jab", "cross", "hook", "uppercut", "body_hook", "high_guard", "clinch_punch", "spinning_back_fist"],
+  muayThai: ["leg_kick", "knee", "elbow", "body_kick", "thai_plum", "check", "spinning_elbow", "flying_knee"],
+  wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "rear_naked_choke"],
+};
+export const LEARNED_COPIES = 2;
+
+/**
+ * The XP a CPU fighter has had to spend: `XP_PER_WIN` for every win, like yours, plus what their league's gyms drill
+ * into everyone there (`base`), plus up to `talent` more the more talented they are for their level (their health, from
+ * the lowest it starts anyone on there to the highest). So the better fighters at a level come in better drilled than the
+ * rest, and keep improving as they grow and win. Trained moves are what tells fighters apart in the cage: a deck trained
+ * to level 2 beats the same fighter untrained about 75% of the time, where 20 more health alone is worth about 54%
+ * (`npm run sim:talent`). Kept low in the amateurs and regionals, where you start out with nothing trained.
+ */
+export const CPU_XP: Record<Level, { base: number; talent: number }> = {
+  amateur: { base: 0, talent: 5 },
+  regional: { base: 0, talent: 8 },
+  snellator: { base: 2, talent: 12 },
+  two: { base: 4, talent: 16 },
+  uhc: { base: 6, talent: 20 },
+};
+
+/** How talented a fighter is for their level: 0 at the lowest health anyone starts on there, 1 at the highest. */
+function talent(f: CircuitFighter): number {
+  const [lo, hi] = healthRange(f.level);
+  return hi > lo ? Math.min(1, Math.max(0, (f.health - lo) / (hi - lo))) : 0.5;
+}
+
+export function cpuXp(f: CircuitFighter, wins: number): number {
+  const { base, talent: most } = CPU_XP[f.level];
+  return wins * XP_PER_WIN + base + Math.round(most * talent(f));
+}
+
+/** The perks each style picks, one for each slot their wins open (the same `PERK_SLOTS_AT` as yours). */
+export const PERK_PLAN: Record<Style, string[]> = {
+  karate: ["iron_chin", "fast_kicks"],
+  boxer: ["heavy_hands", "counter_puncher"],
+  muayThai: ["never_tap", "gas_tank"],
+  wrestler: ["heavy_hands", "gas_tank"],
+};
+
+/** Every win someone has, in every league. */
+export function careerWins(c: Circuit, id: string): number {
+  return LEVELS.reduce((n, l) => n + (c.divisions[l].records[id]?.wins ?? 0), 0);
+}
+
+/**
+ * What a CPU fighter has made of their XP (see `cpuXp`): the moves they've learned, how far they've trained each, and
+ * their perks. Everything in their deck goes to level 2 first, the cards they carry most of first (their style's
+ * `MOVE_PLAN` breaking ties), then they learn the plan's new moves, then round again to level 3. Each costs what it costs
+ * you (`moveCost`); they save up for the next one rather than skip it, and pass over one their gym can't teach yet
+ * (`CPU_GYM_TIER`) or that's maxed. Worked out every time rather than saved, so an old save's fighters have them too.
+ */
+export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; levels: Record<string, number>; perks: string[] } {
+  const plan = MOVE_PLAN[f.style];
+  const copies = new Map<string, number>();
+  for (const phase of Object.values(STYLES[f.style].bot.deck!)) for (const pile of Object.values(phase)) for (const [id, n] of Object.entries(pile)) copies.set(id, n);
+  const priority = (id: string) => (plan.includes(id) ? plan.indexOf(id) : plan.length);
+  const carried = [...copies.keys()].sort((a, b) => copies.get(b)! - copies.get(a)! || priority(a) - priority(b));
+  const steps: [string, number][] = [
+    ...carried.map((id): [string, number] => [id, 2]),
+    ...plan.filter((id) => !copies.has(id)).map((id): [string, number] => [id, 1]),
+    ...[...carried, ...plan.filter((id) => !copies.has(id))].map((id): [string, number] => [id, 3]),
+  ];
+  let xp = cpuXp(f, wins);
+  const learned: string[] = [];
+  const levels: Record<string, number> = {};
+  for (const [id, target] of steps) {
+    const known = copies.has(id) || learned.includes(id);
+    if ((MOVE_TIERS[id] ?? 1) > CPU_GYM_TIER[f.level] || target > maxLevel(getCard(id)) || (target > 1 && !known)) continue;
+    if (xp < moveCost(id)) break;
+    xp -= moveCost(id);
+    if (target === 1) learned.push(id);
+    else levels[id] = target;
+  }
+  const perks = PERK_PLAN[f.style].slice(0, PERK_SLOTS_AT.filter((n) => wins >= n).length);
+  return { learned, levels, perks };
+}
+
+/** A CPU fighter ready to fight: their style's bot with their moves and perks, and their build. */
+export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[] } {
+  const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
+  const base = STYLES[f.style].bot;
+  const deck = structuredClone(base.deck!) as DeckList;
+  for (const id of learned) {
+    const card = getCard(id);
+    deck[card.phase][card.kind][id] = LEARNED_COPIES;
+  }
+  for (const phase of Object.values(deck))
+    for (const [kind, pile] of Object.entries(phase))
+      (phase as Record<string, Record<string, number>>)[kind] = Object.fromEntries(
+        Object.entries(pile).map(([id, n]) => [perkedId(leveledId(id, levels[id] ?? 1), perks), n]),
+      );
+  return { bot: { ...base, deck }, name: f.name, perks, ...cpuBuild(f) };
 }
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */
@@ -784,10 +889,7 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
       result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds };
     } else {
       const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
-      const auto = autoFight([
-        { bot: STYLES[red.style].bot, name: red.name, ...cpuBuild(red) },
-        { bot: STYLES[blue.style].bot, name: blue.name, ...cpuBuild(blue) },
-      ], r.seed(), b.rounds);
+      const auto = autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
