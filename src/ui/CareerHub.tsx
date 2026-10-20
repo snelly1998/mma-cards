@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import {
-  CALL_OUT_RANGE, CONTENDERS, DIVISIONS, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
+  CALL_OUT_RANGE, CONTENDERS, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair,
 } from "../career/circuit";
 import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
@@ -1129,7 +1129,7 @@ function titlePicture(circuit: Circuit): string {
   if (vacant) return "The belt's vacant: the two best ranked who won their last fight will fight for it.";
   if (champion(circuit) === PLAYER) return "Every fight you take is a title defense.";
   if (titleEligible(circuit, PLAYER)) return "You've earned a title shot: the champion's on offer.";
-  return `Title shot: be ranked #2–#${CONTENDERS} on a ${TITLE_STREAK}-fight win streak. You're ${rankLabel(rank).toLowerCase()} with ${streak} in a row.`;
+  return `Title shot: be ranked #2–#${CONTENDERS} on a ${TITLE_STREAK}-fight win streak, or #2–#${DOMINANT_TOP} on a ${DOMINANT_STREAK}-fight one. You're ${rankLabel(rank).toLowerCase()} with ${streak} in a row.`;
 }
 
 /** Your deal with your league: which fight of it you're on, and what you need to be offered another. */

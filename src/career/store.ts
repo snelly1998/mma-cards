@@ -3,8 +3,8 @@
 import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
-  LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, recordOf, refreshBids, retiredAfter, signBout,
+  LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
+  callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -384,6 +384,14 @@ export function startingPurse(c: Career, level: Level): number {
   return Math.max(PURSE_BASE[level], starPurse(level, c.popularity.score), c.circuit.level === "amateur" ? 0 : currentPurse(c));
 }
 
+/** Where you come in at a league you've just signed with, in its words. */
+function arrivedAs(c: Circuit): string {
+  const rank = rankOf(c, PLAYER);
+  const streak = recordOf(c, PLAYER).streak;
+  const where = rank < RANKED ? `You come in ranked ${rankLabel(rank)}` : "You start unranked";
+  return streak > 1 ? `${where}, riding a ${streak}-fight win streak,` : where;
+}
+
 /** Take a league's offer: you leave the league you're in for good, and offers from leagues no higher than the new one lapse. */
 export function signWith(c: Career, level: Level): Career {
   // The new league's base matches what your wins already earn you; your popularity's paid on top of that fight by fight,
@@ -401,7 +409,7 @@ export function signWith(c: Career, level: Level): Career {
     ...(sport && { sport: { ...sport, over: "switched" as const } }),
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
-      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. You start unranked on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another. Break into the top ${TOP_TEN} and we'll talk about a bigger one.` },
+      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}` },
     ],
   });
 }
