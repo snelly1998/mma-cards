@@ -13,7 +13,7 @@ import { CROWD_POP, RIVAL_POP, activeSport, currentPurse, playerBuild, playerRec
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
-import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
+import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, PATHS, SWITCH_STREAK, sportBot, sportFights, sportLabel } from "../career/sport";
@@ -674,7 +674,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
         {midFight
           ? "Your fight's already under way: changes here count from your next one."
           : m.xp > 0
-            ? `${m.xp} XP to spend: 1 learns a move or trains one up a level.`
+            ? `${m.xp} XP to spend on learning moves or training them up a level. Basic moves cost 1 XP; advanced ones cost 2 or 3.`
             : "Every win is 1 XP, and achievements (on your Profile) pay more: learn a move, or train one up a level."}
       </p>
       {activeSport(career) && (
@@ -742,7 +742,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
                       </MoveSummary>
                       {level < max && (
                         <button className="small" disabled={!!why || midFight} title={why ?? `Level ${level + 1}: ${levelPerk(id, level + 1)}`} onClick={() => onLevel(id)}>
-                          Train ↑
+                          Train ↑ · {moveCost(id)} XP
                         </button>
                       )}
                       <div className="copies">
@@ -781,7 +781,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
                     {locked ? (
                       <span className="muted gym-tag">🔒 {TIER_GYM[MOVE_TIERS[id]]}</span>
                     ) : (
-                      <button className="small" disabled={!!why || midFight} title={why ?? undefined} onClick={() => onLearn(id)}>Learn</button>
+                      <button className="small" disabled={!!why || midFight} title={why ?? undefined} onClick={() => onLearn(id)}>Learn · {moveCost(id)} XP</button>
                     )}
                     {open === id && <MoveDetails id={id} level={1} />}
                   </div>
