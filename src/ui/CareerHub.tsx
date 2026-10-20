@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedI
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
-import { BULK_POWER, CROWD_POP, CUT_HEALTH, RIVAL_POP, activeSport, cantChangeWeight, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
+import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, cantChangeWeight, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
@@ -818,6 +818,10 @@ function penaltyLine(career: Career): string {
 function WeightClasses({ career, onChange }: { career: Career; onChange: (to: number) => void }) {
   const w = weightOf(career);
   const champ = champion(career.circuit) === PLAYER;
+  const belts = heldBelts(career);
+  // What happens to the belt you hold here if you go: kept, unless you'd end up with more than `MAX_BELTS`.
+  const keeps = (to: number) => belts.filter((k) => k !== w.current && k !== to).length + 2 <= MAX_BELTS;
+  const mine = (to: number) => belts.includes(to);
   const option = (to: number) => {
     if (to < 0 || to >= WEIGHT_CLASSES.length) return null;
     const why = cantChangeWeight(career, to);
@@ -833,10 +837,12 @@ function WeightClasses({ career, onChange }: { career: Career; onChange: (to: nu
         disabled={!!why}
         title={why ?? undefined}
         onClick={() => {
-          if (window.confirm(`Move ${to < w.current ? "down" : "up"} to ${label.toLowerCase()}? ${champ ? `Your belt goes vacant, and you get a title shot there. ` : ""}${fought ? "You'll be back in its rankings at the bottom." : "You'll face a whole new set of opponents."} ${effect[0].toUpperCase()}${effect.slice(1)}.`)) onChange(to);
+          const belt = champ ? `${keeps(to) ? "You keep your belt here" : `You can only hold ${MAX_BELTS} belts, so your belt here goes vacant`}${mine(to) ? "." : ", and you get a title shot there."} ` : "";
+          const there = mine(to) ? "You're still its champion." : fought ? "You'll be back in its rankings at the bottom." : "You'll face a whole new set of opponents.";
+          if (window.confirm(`Move ${to < w.current ? "down" : "up"} to ${label.toLowerCase()}? ${belt}${there} ${effect[0].toUpperCase()}${effect.slice(1)}.`)) onChange(to);
         }}
       >
-        {to < w.current ? "▼" : "▲"} {label} · {effect}
+        {to < w.current ? "▼" : "▲"} {mine(to) && "🏆 "}{label} · {effect}
       </button>
     );
   };
@@ -848,7 +854,8 @@ function WeightClasses({ career, onChange }: { career: Career; onChange: (to: nu
       <h3>Weight class · {WEIGHT_CLASSES[w.current].label}</h3>
       <p className="muted screen-note">
         {w.current === w.natural ? "Your natural weight: no penalties." : `Natural weight ${WEIGHT_CLASSES[w.natural].label.toLowerCase()} · ${penalty}.`}{" "}
-        Each class down costs {CUT_HEALTH} health, each class up {BULK_POWER} power; moving back gives it back.{champ ? " As champion, you'd get a title shot straight away." : ""}
+        Each class down costs {CUT_HEALTH} health, each class up {BULK_POWER} power; moving back gives it back.
+        {" "}Champions keep their belt when they move (up to {MAX_BELTS} at once, defended by moving back) and get a title shot straight away.
       </p>
       <div className="row">{[option(w.current - 1), option(w.current + 1)]}</div>
       {reason && <p className="muted screen-note">{reason}</p>}
@@ -1093,6 +1100,7 @@ function ProfileScreen({ career, onChangeLook, onRetire }: { career: Career; onC
         {records.pro && <div className="tile"><span className="muted">Pro record</span><strong>{recordLine(records.pro)}</strong></div>}
         <div className="tile"><span className="muted">Win streak</span><strong>{activeSport(career)?.streak ?? me.streak}</strong></div>
         <div className="tile"><span className="muted">Age</span><strong>{ageOf(circuit)}</strong></div>
+        {heldBelts(career).length > 0 && <div className="tile"><span className="muted">Belts</span><strong>{heldBelts(career).map((k) => `🏆 ${WEIGHT_CLASSES[k].label}`).join(" · ")}</strong></div>}
         <div className="tile" title={penaltyLine(career) || undefined}><span className="muted">Weight class</span><strong>{WEIGHT_CLASSES[weightOf(career).current].label}{penaltyLine(career) && " ⚠"}</strong></div>
         <div className="tile"><span className="muted">Wins by</span><strong>{byMethod(history, "win")}</strong></div>
         <div className="tile"><span className="muted">Losses by</span><strong>{byMethod(history, "loss")}</strong></div>
@@ -1365,7 +1373,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
       <div className="career-status">
         <FighterPreview look={career.look} height={56} />
         <div className="career-status-text">
-          <strong><Flag country={career.home?.country} /> {career.name}{champ && " 🏆"}</strong>
+          <strong><Flag country={career.home?.country} /> {career.name}{heldBelts(career).length > 0 && ` ${"🏆".repeat(heldBelts(career).length)}`}</strong>
           <span className="muted">
             {sport ? `${sport.wins}-${sport.losses}-${sport.draws} ${sportLabel(sport.sport).toLowerCase()}${sport.streak >= 2 ? ` · won ${sport.streak} straight` : ""} · age ${ageOf(circuit)}` : <>{me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}</>}
           </span>

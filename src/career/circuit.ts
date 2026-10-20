@@ -643,7 +643,8 @@ function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null
   // The title fight: for the vacant belt, or the champion defending if you're not already fighting for it.
   const titleFight: Bout[] = [];
   const pair = vacantPair(c, level);
-  const [a, b] = pair ?? (champ ? [champ, d.rematch?.challenger ?? d.rankings.find((id) => !taken.has(id) && titleEligible(c, id))] : []);
+  // A belt you hold in a weight class you've left waits for you to come back and defend it.
+  const [a, b] = pair ?? (champ && champ !== PLAYER ? [champ, d.rematch?.challenger ?? d.rankings.find((id) => !taken.has(id) && titleEligible(c, id))] : []);
   if (a && b && !taken.has(a) && !taken.has(b)) {
     titleFight.push(bout(c, level, a, b));
     taken.add(a).add(b);
@@ -1131,14 +1132,15 @@ export function catchUp(c: Circuit, month: number): Circuit {
 }
 
 /**
- * You out of this weight class, to fight in another: out of your division (leaving the belt vacant if it's yours), with
- * your records here kept for if you come back. Your contract, offers and rival go with you (see `arriveAt`).
+ * You out of this weight class, to fight in another: out of your division, with your records here kept for if you come
+ * back. A belt you hold goes vacant, unless you `keepBelt`: then it's yours until you come back to defend it. Your
+ * contract, offers and rival go with you (see `arriveAt`).
  */
-export function leaveWeight(c: Circuit): Circuit {
+export function leaveWeight(c: Circuit, keepBelt = false): Circuit {
   return {
     ...c,
     away: true,
-    divisions: { ...c.divisions, [c.level]: leave(c, c.level) },
+    divisions: keepBelt && champion(c) === PLAYER ? c.divisions : { ...c.divisions, [c.level]: leave(c, c.level) },
     offers: [],
     bids: [],
     contract: null,
@@ -1155,6 +1157,12 @@ export function leaveWeight(c: Circuit): Circuit {
  */
 export function arriveAt(c: Circuit, from: Circuit): Circuit {
   const level = from.level;
+  // Back where you kept your belt: you're still its champion, at the top of the rankings, and it's yours to defend.
+  if (champion(c, level) === PLAYER && c.level === level) {
+    return withOffers({ ...c, away: false, born: from.born, contract: from.contract, purseBase: from.purseBase, bids: from.bids, over: from.over, titleShot: undefined });
+  }
+  // A belt you kept in another league than the one you're in now can't be defended: it goes vacant.
+  if (c.divisions[c.level].rankings.includes(PLAYER)) c = giveUpBelt(c);
   const champ = champion(from) === PLAYER;
   const streak = Math.min(recordOf(from, PLAYER).streak, CARRIED_STREAK);
   const vacant = c.divisions[level].vacant || c.divisions[level].rankings.length === 0;
@@ -1171,6 +1179,11 @@ export function arriveAt(c: Circuit, from: Circuit): Circuit {
     titleShot: champ && !vacant ? true : undefined,
     divisions: { ...c.divisions, [level]: join(c, level, at, champ && vacant ? Math.max(1, streak) : streak) },
   });
+}
+
+/** You out of the division you were last in here (a weight class you've left), and its belt vacant if you kept it. */
+export function giveUpBelt(c: Circuit): Circuit {
+  return { ...c, divisions: { ...c.divisions, [c.level]: leave(c, c.level) } };
 }
 
 /** How far up or down the rankings you can call someone out. */

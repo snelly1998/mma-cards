@@ -4,7 +4,7 @@ import { DEFAULT_CONFIG, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  arriveAt, callOut, catchUp, enterMma, fighter, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  arriveAt, callOut, catchUp, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -294,6 +294,26 @@ export function playerBuild(c: Career): FighterBuild {
   return health ? { ...built, health: built.health - health } : built;
 }
 
+/** The most belts you can hold at once, in different weight classes. */
+export const MAX_BELTS = 2;
+
+/**
+ * The weight classes whose belt you hold: where you are, and any you've left as champion in the league you're in now
+ * (a belt kept in another league can't be defended, and goes when you go back).
+ */
+export function heldBelts(c: Career): number[] {
+  const w = weightOf(c);
+  const away = Object.entries(w.away).filter(([, k]) => k.level === c.circuit.level && champion(k) === PLAYER).map(([i]) => Number(i));
+  return [...(champion(c.circuit) === PLAYER && !c.circuit.away ? [w.current] : []), ...away].sort((a, b) => a - b);
+}
+
+/** Every weight class you've won a belt in, ever (fights from before weight classes were in your natural one). */
+export function beltClasses(c: Career): number[] {
+  const w = weightOf(c);
+  const won = c.history.filter((h) => h.title && h.outcome === "win" && !h.sport).map((h) => h.weightClass ?? w.natural);
+  return [...new Set([...won, ...heldBelts(c)])].sort((a, b) => a - b);
+}
+
 /** Why you can't move to a weight class now, or null if you can. One class at a time, and only between MMA fights. */
 export function cantChangeWeight(c: Career, to: number): string | null {
   const { current } = weightOf(c);
@@ -331,24 +351,31 @@ export function changeWeightClass(c: Career, to: number): Career {
     ? catchUp(waiting, month)
     : { ...newCircuit((c.circuit.rng ^ (0x9e3779b9 * (to + 1))) >>> 0, { start: month, away: true, weights: weightRange(to) }), born: c.circuit.born };
   const wasChamp = champion(c.circuit) === PLAYER;
+  const home = !!waiting && champion(waiting, c.circuit.level) === PLAYER && waiting.level === c.circuit.level;
+  // You keep the belt you're leaving if that still leaves you with no more than `MAX_BELTS`, counting the one you're
+  // heading for a shot at.
+  const others = heldBelts(c).filter((k) => k !== w.current && k !== to).length;
+  const keep = wasChamp && others + 2 <= MAX_BELTS;
   const circuit = arriveAt(target, c.circuit);
   const { [to]: _, ...rest } = w.away;
   const moved: Career = {
     ...c,
     circuit,
-    weight: { ...w, current: to, away: { ...rest, [w.current]: leaveWeight(c.circuit) } },
+    weight: { ...w, current: to, away: { ...rest, [w.current]: leaveWeight(c.circuit, keep) } },
   };
   const label = WEIGHT_CLASSES[to].label.toLowerCase();
   const penalty = weightPenalty(moved);
   const cost = penalty.health ? `The cut costs you ${penalty.health} health` : penalty.power ? `Fighting bigger men costs you ${penalty.power} power on every strike` : "Back at your natural weight, you're at full strength again";
-  const where = wasChamp
+  const where = home
+    ? "Welcome back, champ: the belt's still yours, and the contenders are lining up"
+    : wasChamp
     ? champion(circuit) === null ? "As a champion, you'll fight for our vacant belt straight away" : `As a champion, you get a title shot straight away: ${fighter(circuit, champion(circuit)!)!.name}, for the belt`
     : waiting ? "Your record here's where you left it, but you start at the bottom of the rankings" : "You start at the bottom of the rankings";
   return {
     ...moved,
     notices: [
       ...c.notices,
-      { from: leagueName(c.home, circuit.level), text: `Welcome to ${theLeague(c.home, circuit.level)}'s ${label} division, ${c.name}. ${where}.${wasChamp ? ` Your old ${WEIGHT_CLASSES[w.current].label.toLowerCase()} belt goes vacant.` : ""}` },
+      { from: leagueName(c.home, circuit.level), text: `Welcome to ${theLeague(c.home, circuit.level)}'s ${label} division, ${c.name}. ${where}.${!wasChamp ? "" : keep ? ` You keep your ${WEIGHT_CLASSES[w.current].label.toLowerCase()} belt: come back to defend it.` : ` You can only hold ${MAX_BELTS} belts, so your ${WEIGHT_CLASSES[w.current].label.toLowerCase()} belt goes vacant.`}` },
       { from: "Coach Davis", text: `${cost}. ${penalty.health || penalty.power ? `Move back toward your natural weight (${WEIGHT_CLASSES[w.natural].label.toLowerCase()}) and you'll get it back.` : ""}`.trim() },
     ],
   };
@@ -507,13 +534,18 @@ export function signWith(c: Career, level: Level): Career {
   const promotion = leagueName(c.home, level);
   const deal = CONTRACTS.prospect;
   const sport = activeSport(c);
+  // A belt kept in a weight class you've left stays in the league you're leaving: it goes vacant.
+  const w = weightOf(c);
+  const kept = Object.entries(w.away).filter(([, k]) => champion(k) === PLAYER);
+  const weight = kept.length ? { ...w, away: { ...w.away, ...Object.fromEntries(kept.map(([i, k]) => [i, giveUpBelt(k)])) } } : w;
   return awardAchievements({
     ...c,
     circuit,
+    weight,
     ...(sport && { sport: { ...sport, over: "switched" as const } }),
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
-      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}` },
+      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}${kept.length ? ` Your ${kept.map(([i]) => WEIGHT_CLASSES[Number(i)].label.toLowerCase()).join(" and ")} belt stays behind and goes vacant.` : ""}` },
     ],
   });
 }
