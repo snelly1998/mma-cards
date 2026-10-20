@@ -8,11 +8,11 @@ import { PHASES } from "../engine";
 import type { DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
-import { LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
+import { CPU_GYM_TIER, LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
 import type { BoutResult, Circuit, CircuitFighter, Level, Method, Outcome, Style } from "./circuit";
 import { PURSE_BASE, money, purse } from "./gyms";
 import type { Attribute } from "./gyms";
-import { KINDS, MAX_COPIES, STARTER_MOVES, cantLearn, fightDeck, learn, levelUp, normalizeMoves, pileSize, setCopies } from "./moves";
+import { KINDS, MAX_COPIES, MOVE_TIERS, STARTER_MOVES, cantLearn, fightDeck, learn, levelUp, normalizeMoves, pileSize, setCopies } from "./moves";
 import type { Moves } from "./moves";
 import { leagueName, theLeague } from "./places";
 import type { Home } from "./places";
@@ -238,15 +238,20 @@ export function cantHire(g: GymSave, id: string): string | null {
   return null;
 }
 
-/** A fighter's moves when you hire them: the basics, plus everything their style's deck fights with, in its mix. */
-export function styleMoves(style: Style): Moves {
-  const source = STYLES[style].bot.deck!;
-  const fromStyle = PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(source[p][k])));
-  const known = [...new Set([...STARTER_MOVES, ...fromStyle])];
+/**
+ * A fighter's moves when you hire them: the basics, plus any moves they've `learned`, in their style's mix. The advanced
+ * moves their style is known for (a karateka's spinning kicks) wait until they learn them.
+ */
+export function styleMoves(style: Style, learned: string[] = []): Moves {
+  const known = [...new Set([...STARTER_MOVES, ...learned])];
+  // Their style's mix of what they know: the advanced moves it fights with wait until they're learned.
   const deck = {} as DeckList;
   for (const phase of PHASES) {
     deck[phase] = {} as DeckList[Phase];
-    for (const kind of KINDS) deck[phase][kind] = scaledPile(source[phase][kind], pileSize(phase, kind));
+    for (const kind of KINDS) {
+      const pile = STYLES[style].bot.deck![phase][kind];
+      deck[phase][kind] = scaledPile(Object.fromEntries(Object.entries(pile).filter(([id]) => known.includes(id))), pileSize(phase, kind));
+    }
   }
   return { xp: 0, known, levels: {}, deck, perks: [] };
 }
@@ -283,14 +288,18 @@ export function corner(g: GymSave, id: string): { bot: Bot; perks: string[] } {
 }
 
 /**
- * What a fighter knows when you hire them: their style's moves, plus whatever they've learned and trained on the
- * circuit and the perks they've picked (see `cpuMoves`), so a veteran comes as good as they are.
+ * What a fighter knows when you hire them: the basics in their style's mix, plus whatever they've learned and trained
+ * on the circuit and the perks they've picked (see `cpuMoves`). Their style's advanced moves come only as far as their
+ * league's gyms teach: an amateur gets the basics and a tier 1 move or two, a regional fighter the tier 2 moves too, and
+ * the national leagues everything.
  */
 export function hiredMoves(c: Circuit, f: CircuitFighter): Moves {
   const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
-  // Learning costs XP; these were paid for on the circuit.
-  const taught = learned.reduce((m, id) => learn({ ...m, xp: 99 }, id, 3) ?? m, styleMoves(f.style));
-  return { ...taught, xp: 0, levels: { ...levels }, perks: [...perks] };
+  // Of the advanced moves their style fights with, only the ones their league's gyms teach (`CPU_GYM_TIER`).
+  const deck = STYLES[f.style].bot.deck!;
+  const style = PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(deck[p][k]))).filter((id) => (MOVE_TIERS[id] ?? 0) <= CPU_GYM_TIER[f.level]);
+  const moves = styleMoves(f.style, [...style, ...learned]);
+  return { ...moves, levels: Object.fromEntries(Object.entries(levels).filter(([id]) => moves.known.includes(id))), perks: [...perks] };
 }
 
 // ---------- Running the gym ----------
