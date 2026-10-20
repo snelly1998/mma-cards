@@ -5,6 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   callOut, enterMma, fighter, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -13,7 +14,7 @@ import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, s
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
-import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
+import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, camp, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
@@ -371,6 +372,44 @@ export function signSportFight(c: Career): Career {
     notices: [...c.notices, ...aged.notices],
     inFight: { opponentId: next.id, opponent: next.name, title: !!next.boss, signed: true, sport: sport.sport },
   };
+}
+
+/**
+ * Sit the next fight out: the cards a fight would take are held without you, and you still get your fight camp (the gym's
+ * training points, for its fee). A champion who sits out `STRIP_AFTER` turns in a row is stripped of the belt.
+ */
+export function sitOutFight(c: Career): Career {
+  if (c.inFight || c.circuit.over) return c;
+  const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
+  const circuit = sitOut(c.circuit, c.popularity.score);
+  const fc = camp(c.training);
+  const aged = aging(c, fc.training, circuit);
+  const league = leagueName(c.home, c.circuit.level);
+  const news: Notice[] = [
+    {
+      from: "Coach Davis",
+      text: fc.droppedFrom
+        ? `${GYMS[fc.droppedFrom].name} let you go: you couldn't cover their ${money(GYMS[fc.droppedFrom].fee)} fee. We'll do your camp here instead, free of charge: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`
+        : `No fight this time, but no days off either. Your camp at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`,
+    },
+  ];
+  if (champ && champion(circuit) !== PLAYER) {
+    news.push({ from: league, text: `${STRIP_AFTER} turns without defending, ${c.name}. A champion has to fight: we've stripped you of the belt, and you're down to #${STRIPPED_TO + 1}. The two best ranked who won their last fight will fight for it.` });
+  } else if (stripsNext(circuit)) {
+    news.push({ from: league, text: `You've sat out ${circuit.idle} turns in a row, ${c.name}. Defend the belt next time or we'll strip you of it.` });
+  }
+  return awardAchievements({
+    ...c,
+    circuit,
+    training: aged.training,
+    notices: [
+      ...c.notices,
+      ...news,
+      ...careerNews(c, circuit, false, c.popularity.score),
+      ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...aged.notices,
+    ],
+  });
 }
 
 /** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */

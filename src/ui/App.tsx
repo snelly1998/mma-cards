@@ -4,7 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, STYLES, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild } from "../career/circuit";
-import { activeSport, changeGym, deleteCareer, signSportFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, changeGym, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
 import { sportBot, sportDeck, sportLabel } from "../career/sport";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
@@ -282,7 +282,7 @@ export function App() {
 
           {screen === "career" &&
             (career ? (
-              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
                 onLearn={(id) => updateCareer(learnMove(career, id))}

@@ -128,13 +128,27 @@ export function payday(t: Training, wins: number, outcome: Outcome, o: { level?:
   const p = purse(wins, o.level, o.base, o.popularity);
   const win = outcome === "win" ? p.win : 0;
   const bonus = o.defended ? Math.round((p.show + win) * DEFENSE_BONUS) : 0;
-  const cash = t.cash + p.show + win + bonus;
+  const c = camp({ ...t, cash: t.cash + p.show + win + bonus });
+  return {
+    training: c.training,
+    payday: { show: p.show, win, bonus, gym: c.gym, fee: c.fee, points: c.points, ...(c.droppedFrom && { droppedFrom: c.droppedFrom }) },
+  };
+}
+
+/**
+ * A fight camp, fought after or sat out: the gym fee comes out and its points go in. Can't cover the fee? You're dropped
+ * back to Coach Davis', who trains you for free.
+ */
+export function camp(t: Training): { training: Training; gym: GymId; fee: number; points: number; droppedFrom?: GymId } {
   const gym = GYMS[t.gym];
-  const dropped = cash < gym.fee;
+  const dropped = t.cash < gym.fee;
   const now = dropped ? GYMS[FREE_GYM] : gym;
   return {
-    training: { ...t, gym: now.id, cash: cash - now.fee, points: t.points + now.points },
-    payday: { show: p.show, win, bonus, gym: now.id, fee: now.fee, points: now.points, ...(dropped && { droppedFrom: gym.id }) },
+    training: { ...t, gym: now.id, cash: t.cash - now.fee, points: t.points + now.points },
+    gym: now.id,
+    fee: now.fee,
+    points: now.points,
+    ...(dropped && { droppedFrom: gym.id }),
   };
 }
 

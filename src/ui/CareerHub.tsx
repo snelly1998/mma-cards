@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, cpuBuild, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
-  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair,
+  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
@@ -816,8 +816,40 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
   );
 }
 
+/** Sit the next fight out: the cards go on without you, and you still get your fight camp. A champion can't do it for long. */
+function SitOut({ career, onSitOut }: { career: Career; onSitOut: () => void }) {
+  const { circuit, training: t } = career;
+  const gym = GYMS[t.gym];
+  const champ = !circuit.away && champion(circuit) === PLAYER;
+  const strips = stripsNext(circuit);
+  const left = STRIP_AFTER - 1 - (circuit.idle ?? 0);
+  return (
+    <div className="lobby-card sit-out">
+      <strong>Sit this one out</strong>
+      <span className="muted">
+        Skip a fight and still get your camp at {gym.name}: +{gym.points} training point{gym.points > 1 ? "s" : ""}{gym.fee > 0 ? ` for ${money(gym.fee)}` : ""}. No purse.
+      </span>
+      {champ && (
+        <span className="muted">
+          {strips
+            ? "You've sat out too long: sit out again and you're stripped of the belt."
+            : `A champion has to fight once every ${STRIP_AFTER} turns: you can sit out ${left} more time${left > 1 ? "s" : ""} before you're stripped.`}
+        </span>
+      )}
+      <button
+        className={`small ${strips ? "danger" : ""}`}
+        onClick={() => {
+          if (!strips || window.confirm("Sit out again and you'll be stripped of your belt. Sit out anyway?")) onSitOut();
+        }}
+      >
+        Sit out
+      </button>
+    </div>
+  );
+}
+
 /** The Contracts screen: who you can sign to fight on your next card, or who you've signed to fight. */
-function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { career: Career; onSign: (opponentId: string) => void; onSignSport: () => void; onOpen: (id: string) => void; onHome: () => void }) {
+function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome }: { career: Career; onSign: (opponentId: string) => void; onSignSport: () => void; onSitOut: () => void; onOpen: (id: string) => void; onHome: () => void }) {
   const { circuit } = career;
   const champ = champion(circuit) === PLAYER;
   const pair = vacantPair(circuit, circuit.level);
@@ -860,6 +892,7 @@ function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { care
         <DealSummary career={career} />
         {sponsors}
         <SportContract career={career} onSign={onSignSport} />
+        <SitOut career={career} onSitOut={onSitOut} />
       </>
     );
   return (
@@ -899,6 +932,7 @@ function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { care
           );
         })}
       </div>
+      <SitOut career={career} onSitOut={onSitOut} />
     </>
   );
 }
@@ -1192,12 +1226,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTowel, onRetire, onChangeLook, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
   /** Sign for your next boxing or wrestling match. */
   onSignSport: () => void;
+  /** Sit the next fight out. */
+  onSitOut: () => void;
   /** Advance to the signed fight, or resume the unfinished one. */
   onFight: () => void;
   /** Give up the unfinished fight. */
@@ -1394,6 +1430,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
               <>
                 <h3>Next up</h3>
                 <SportContract career={career} onSign={onSignSport} />
+                <SitOut career={career} onSitOut={onSitOut} />
               </>
             )}
 
@@ -1404,6 +1441,8 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
                 <button className="primary" onClick={() => go("contracts")}>See contracts</button>
               </div>
             )}
+
+            {!career.inFight && !circuit.over && !sport && <SitOut career={career} onSitOut={onSitOut} />}
 
             {xp > 0 && !unfinished && (
               <button className="menu-card home-nudge" onClick={() => go("moves")}>
@@ -1440,7 +1479,7 @@ export function CareerHub({ career, onSign, onSignSport, onFight, onTowel, onRet
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onOpen={open} onHome={() => go("home")} />
+            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onSitOut={() => { onSitOut(); go("home"); }} onOpen={open} onHome={() => go("home")} />
           ))}
         {tab === "rankings" &&
           (profiles.length > 0 ? (
