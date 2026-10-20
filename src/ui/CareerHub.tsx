@@ -7,7 +7,7 @@ import type { Bout, Circuit, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
 import { DEFAULT_CONFIG, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
-import { ATTRIBUTES, GYMS, buildOf, money, purse } from "../career/gyms";
+import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { CROWD_POP, RIVAL_POP, activeSport, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse } from "../career/store";
 import type { MicChoice } from "../career/store";
@@ -1160,7 +1160,7 @@ function DealSummary({ career }: { career: Career }) {
       <strong>{terms.label} · fight {k.fought + 1} of {terms.fights}</strong>
       <span className="muted">
         {k.wins} win{k.wins === 1 ? "" : "s"} on it so far ·{" "}
-        {pay} to show and {pay} more to win{champion(circuit) === PLAYER ? `, plus ${DEFENSE_BONUS * 100}% for keeping the belt` : ""} ·{" "}
+        {pay} to show and {pay} more to win (up 10% for every win, or more as your popularity grows{circuit.level === "uhc" ? "" : `, to ${money(PURSE_CEILING[circuit.level])} in this league`}){champion(circuit) === PLAYER ? `, plus ${DEFENSE_BONUS * 100}% for keeping the belt` : ""} ·{" "}
         {k.kind === "champion" ? "guaranteed" : need > 0 ? `win ${need} of the last ${fightsLeft(k)} to be offered another, or you're ${circuit.level === "regional" ? "cut" : "dropped a league"}` : "you've earned another"}
       </span>
     </div>

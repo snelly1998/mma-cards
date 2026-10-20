@@ -193,7 +193,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     switch (e.type) {
       case "attackLanded": {
         const dmg = e.damage ? ` -${e.damage}` : "";
-        const label = grapple === "shot" ? `SLAM${dmg}` : grapple === "trip" ? `${baseId(card) === "sweep" ? "SWEPT" : "TRIPPED"}${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
+        const label = grapple === "shot" ? `SLAM${dmg}${e.staminaDamage ? ` -${e.staminaDamage}⚡` : ""}` : grapple === "trip" ? `${baseId(card) === "sweep" ? "SWEPT" : "TRIPPED"}${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
         out.push({ ...base, at: e.at, label, cls: e.crit ? "crit" : "hit", hitFighter: struck, slam: grapple === "shot" || grapple === "trip" });
         break;
       }

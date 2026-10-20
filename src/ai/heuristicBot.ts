@@ -218,7 +218,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         if (clinch && onTop) factor *= 1.5;
         const dmg = c.damage * factor;
         // A clean Sub is (near) certain to finish, so value it like a big chunk of health rather than by its stamina number.
-        const subValue = c.target === "sub" ? Math.min(opp.stamina, c.staminaDamage ?? 0) * W.subPerDrain + W.subFlat : 0;
+        const subValue = c.target === "sub" || c.submits ? Math.min(opp.stamina, c.staminaDamage ?? 0) * W.subPerDrain + W.subFlat : 0;
         // Breaking an area knocks them down (standing / clinch) and debuffs them for the round.
         const area = AREA_OF[c.target];
         const breakValue = area && opp.areas[area] <= dmg ? (state.phase === "ground" ? W.breakGround : W.breakStanding) : 0;

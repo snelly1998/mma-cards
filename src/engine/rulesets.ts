@@ -26,7 +26,7 @@ const BOXING_CARDS = [
 
 const WRESTLING_CARDS = [
   // Standing: takedowns and tie-ups only.
-  "takedown", "single_leg", "lunging_takedown", "double_leg", "clinch",
+  "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
   "sprawl",
   "step", "circle", "lunge",
   // Clinch: trips, throws and the guillotine, no strikes.
