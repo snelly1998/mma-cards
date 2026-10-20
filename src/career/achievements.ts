@@ -70,6 +70,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   // The fans
   { id: "fan_favourite", name: "Fan Favourite", description: "Reach 30 popularity.", xp: 1, done: (c) => c.popularity.score >= 30 },
   { id: "money", name: "Money Fight", description: "Beat Money Maywezzer.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "boxing" },
+  { id: "pound_for_pound", name: "Pound for Pound", description: "Beat Money Maywezzer in a superfight.", xp: 3, secret: true, done: (c) => c.superfights?.maywezzer === "win" },
   { id: "gold", name: "Gold Medal", description: "Beat Joniel Cormes for Olympic gold.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "wrestling" },
   { id: "world_medal", name: "On the Podium", description: "Win a medal at the World Wrestling Championships.", xp: 2, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish >= 2) },
   { id: "world_champ", name: "World Champion", description: "Win gold at the World Wrestling Championships.", xp: 3, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish === 4) },

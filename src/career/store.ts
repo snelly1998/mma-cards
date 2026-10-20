@@ -5,7 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer,
+  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -22,6 +22,8 @@ import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
 import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, bossFor, isWorldsYear, newSport, newWorlds, opponentFor, sportFights, sportLabel, worldsOpponent } from "./sport";
 import type { CareerPath, Sport, SportCareer, Worlds } from "./sport";
+import { CELEBRITY_LOSSES, MAYWEZZER_DEFENSES, celebritySuperfight, maywezzerSuperfight, superfightAfter, superfightCall, superfightsOf } from "./superfights";
+import type { SuperfightKind, Superfights } from "./superfights";
 import { AVERAGE, WEIGHT_CLASSES, weightClassOf, weightRange } from "../sprites/build";
 import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
 import type { Legend } from "./hallOfFame";
@@ -52,7 +54,7 @@ export interface Career {
    * and the fight waits on the hub for you to advance to it. (Older saves with neither can't be resumed and go down as
    * thrown in.)
    */
-  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing or wrestling match, against `sport.next`. */ sport?: Sport; /** A world championships match, against `worlds.next`. */ worlds?: boolean } | null;
+  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing or wrestling match, against `sport.next`. */ sport?: Sport; /** A world championships match, against `worlds.next`. */ worlds?: boolean; /** A superfight, against `superfights.offer`. */ superfight?: SuperfightKind } | null;
   /** Your gym, your money and your training points. */
   training: Training;
   /** Your XP, the moves you know and how far they're trained, and your loadout. */
@@ -81,6 +83,8 @@ export interface Career {
   worlds?: Worlds | null;
   /** Every world championships you wrestled, oldest first: `finish` is an index into `WORLDS_FINISH`. */
   worldsResults?: { year: number; finish: number }[];
+  /** Boxing superfights away from the cage: the one on offer, and the ones you've had (unset: none yet). */
+  superfights?: Superfights;
 }
 
 /**
@@ -191,8 +195,8 @@ export const RIVAL_POP = 2;
 export interface Notice {
   from: string;
   text: string;
-  /** A notice you can act on, not just dismiss: a league's contract offer (`level`), or a sponsor's (`sponsor`). */
-  action?: "sign" | "sponsor" | "worlds";
+  /** A notice you can act on, not just dismiss: a league's contract offer (`level`), a sponsor's (`sponsor`), a superfight, or the world championships. */
+  action?: "sign" | "sponsor" | "superfight" | "worlds";
   level?: Level;
   sponsor?: string;
 }
@@ -866,6 +870,7 @@ export interface FightResult {
 export function recordFight(before: Career, r: FightResult): Career {
   const after = withWorldsInvite(caughtUp(
     before.inFight?.worlds && activeWorlds(before) ? recordWorldsResult(before, r)
+      : before.inFight?.superfight && before.superfights?.offer ? recordSuperfight(before, r)
       : before.inFight?.sport && activeSport(before) ? recordSportResult(before, r)
       : recordResult(before, r),
   ));
@@ -887,22 +892,120 @@ function recordResult(before: Career, r: FightResult): Career {
   const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
   const circuit = completeCard(c.circuit, r, popularity.score);
   const aged = aging(c, paid.training, circuit);
+  const superfights = superfightOffer(c, circuit, history);
   return awardAchievements({
     ...c,
     popularity,
     training: aged.training,
     moves: r.outcome === "win" ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
     payday: paid.payday,
+    ...(superfights && { superfights }),
     notices: [
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
       ...careerNews(c, circuit, r.outcome === "win", popularity.score),
+      ...(superfights ? [{ ...superfightCall(superfights.offer!, c.name), action: "superfight" as const }] : []),
       ...retirementNews(c, circuit),
       ...aged.notices,
     ],
     circuit,
     mic: earnsMic(r) ? { level, outcome: r.outcome, opponent: r.opponent } : null,
     wins: c.wins + (r.outcome === "win" ? 1 : 0),
+    losses: c.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: c.draws + (r.outcome === "draw" ? 1 : 0),
+    history,
+    totals: r.mine ? addStats(c.totals, r.mine) : c.totals,
+    against: r.theirs ? addStats(c.against, r.theirs) : c.against,
+    inFight: null,
+  }, r);
+}
+
+/**
+ * A superfight newly earned by an MMA fight, or null: Maywezzer once you've defended the UHC belt `MAYWEZZER_DEFENSES`
+ * times (he only calls once), or a celebrity if you started out boxing and have lost `CELEBRITY_LOSSES` in a row past
+ * the regionals. Not while another's on offer.
+ */
+function superfightOffer(c: Career, after: Circuit, history: FightRecord[]): Superfights | null {
+  const s = superfightsOf(c.superfights);
+  if (s.offer) return null;
+  const seed = (after.rng ^ after.held) >>> 0;
+  if (!s.maywezzer && !after.over && after.level === "uhc" && champion(after) === PLAYER && divisionOf(after).defenses >= MAYWEZZER_DEFENSES) {
+    return { ...s, offer: maywezzerSuperfight(seed), maywezzer: "offered" };
+  }
+  const losses = history.slice(0, CELEBRITY_LOSSES);
+  if (c.path === "boxing" && !after.over && losses.length === CELEBRITY_LOSSES && losses.every((h) => h.outcome === "loss" && !h.sport && levelRank(h.level ?? "amateur") > levelRank("regional"))) {
+    return { ...s, offer: celebritySuperfight(seed, s.celebrities) };
+  }
+  return null;
+}
+
+/** Take the superfight on offer: the next card's held without you while you're in the ring. */
+export function signSuperfight(c: Career): Career {
+  const offer = c.superfights?.offer;
+  if (!offer || c.inFight || c.circuit.over || activeSport(c)) return c;
+  const circuit = signBout(c.circuit, null, true);
+  const aged = aging(c, c.training, circuit);
+  return {
+    ...c,
+    circuit,
+    training: aged.training,
+    notices: [...c.notices.filter((n) => n.action !== "superfight"), ...retirementNews(c, circuit), ...aged.notices],
+    inFight: { opponentId: offer.opponent.id, opponent: offer.opponent.name, title: false, signed: true, sport: "boxing", superfight: offer.kind },
+  };
+}
+
+/** Turn the superfight down. Maywezzer won't call again; there'll be other celebrities. */
+export function declineSuperfight(c: Career): Career {
+  const s = c.superfights;
+  if (!s?.offer || c.inFight?.superfight) return c;
+  return {
+    ...c,
+    superfights: { ...s, offer: null, ...(s.offer.kind === "maywezzer" && { maywezzer: "declined" as const }) },
+    notices: c.notices.filter((n) => n.action !== "superfight"),
+  };
+}
+
+/**
+ * A superfight on the record: its purse, XP for a win, its popularity (as much again for winning), and the cards held
+ * without you. It goes in your history as a boxing match, off your MMA record and your contract. No mic.
+ */
+function recordSuperfight(before: Career, r: FightResult): Career {
+  const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
+  const s = c.superfights!;
+  const f = s.offer!;
+  const won = r.outcome === "win";
+  const paid = payday(c.training, 0, r.outcome, { base: f.purse });
+  const dropped = paid.payday.droppedFrom;
+  const card = c.circuit.card?.number;
+  const level = c.circuit.level;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: false, at: Date.now(), card, level, sport: "boxing", month: card !== undefined ? monthOf(c.circuit, card) : undefined }, ...c.history];
+  const gain = r.outcome === "loss" ? f.pop / 2 : won ? f.pop * 2 : f.pop;
+  const popularity = addPopularity(c.popularity, Math.round(gain));
+  const circuit = completeCardWithout(c.circuit, popularity.score);
+  const aged = aging(c, paid.training, circuit);
+  return awardAchievements({
+    ...c,
+    popularity,
+    training: aged.training,
+    moves: won ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
+    payday: paid.payday,
+    superfights: {
+      ...s,
+      offer: null,
+      ...(f.kind === "maywezzer" ? { maywezzer: r.outcome } : { celebrities: s.celebrities + 1 }),
+    },
+    notices: [
+      ...c.notices,
+      ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      superfightAfter(f, c.name, r.outcome),
+      // Nothing about your contract: it didn't see this fight.
+      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score),
+      ...retirementNews(c, circuit),
+      ...aged.notices,
+    ],
+    circuit,
+    mic: null,
+    wins: c.wins + (won ? 1 : 0),
     losses: c.losses + (r.outcome === "loss" ? 1 : 0),
     draws: c.draws + (r.outcome === "draw" ? 1 : 0),
     history,

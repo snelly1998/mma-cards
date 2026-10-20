@@ -4,9 +4,10 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
-import { activeSport, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
 import { WORLDS_ROUNDS, sportBot, sportDeck, sportLabel } from "../career/sport";
+import { superfightBot, superfightPerks, superfightTag } from "../career/superfights";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
@@ -166,6 +167,14 @@ export function App() {
       const m = botMatch(sportBot("wrestling"), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "wrestling"), them.tell, career.moves.perks, "wrestling");
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.held, defending: false, sport: "wrestling", boss: true, worlds: `${worlds.year} World Championships · ${WORLDS_ROUNDS[worlds.round].label}` });
+      return;
+    }
+    const superfight = career.inFight.superfight && career.superfights?.offer;
+    if (superfight) {
+      const them = superfight.opponent;
+      const m = botMatch(superfightBot(superfight), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "boxing"), them.tell, career.moves.perks, "boxing", superfightPerks(superfight));
+      updateCareer(fightProgress(career, m.initial));
+      startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: "boxing", boss: !!them.boss, tag: superfightTag(superfight) });
       return;
     }
     const sport = career.inFight.sport && activeSport(career);
@@ -352,7 +361,7 @@ export function App() {
                 onCancel={() => setRetiring(false)}
               />
             ) : career ? (
-              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
@@ -425,7 +434,7 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
         bout && career
@@ -511,6 +520,8 @@ interface CareerBout {
   boss?: boolean;
   /** A world championships match: which one, and the round. */
   worlds?: string;
+  /** What kind of special fight it is, for the subtitle, e.g. "Superfight". */
+  tag?: string;
 }
 
 /** A career fight: no rematches, and the result goes on your record. */
