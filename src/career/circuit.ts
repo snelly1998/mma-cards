@@ -1333,6 +1333,18 @@ export function sitOut(c: Circuit, popularity = 0): Circuit {
   return withOffers(next);
 }
 
+/**
+ * The card you signed out of (with `signBout(c, null, true)`) held without you while you fight somewhere else: nothing
+ * on your record or your contract, and it doesn't count as a turn sat out either.
+ */
+export function completeCardWithout(c: Circuit, popularity = 0): Circuit {
+  if (!c.card) return c;
+  const { circuit: played, card } = playOut(c, c.card);
+  let next: Circuit = retirements(withBids({ ...played, card: null, last: card, held: card.number }, popularity));
+  if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
+  return withOffers(next);
+}
+
 /** Whether sitting out the next turn would cost you the belt. */
 export function stripsNext(c: Circuit): boolean {
   return !c.away && champion(c) === PLAYER && (c.idle ?? 0) + 1 >= STRIP_AFTER;

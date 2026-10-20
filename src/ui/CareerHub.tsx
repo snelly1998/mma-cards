@@ -18,6 +18,7 @@ import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, PATHS, SWITCH_STREAK, sportBot, sportFights, sportLabel } from "../career/sport";
 import type { CareerPath } from "../career/sport";
+import { superfightTag } from "../career/superfights";
 import { RULESETS } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
 import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, theLeague } from "../career/places";
@@ -864,6 +865,30 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
   );
 }
 
+/** The superfight on offer: a one-off boxing match away from the cage, yours to take or turn down. */
+function SuperfightContract({ career, onTake }: { career: Career; onTake: (take: boolean) => void }) {
+  const f = career.superfights!.offer!;
+  const them = f.opponent;
+  return (
+    <div className="menu offers">
+      <div className={`menu-card contract ${them.boss ? "title" : ""}`}>
+        <span className="contract-head">
+          <span className="muted">Boxing · {them.rounds} rounds · off your MMA record</span>
+          <span className="contract-tag">{superfightTag(f)}</span>
+        </span>
+        <strong><Flag country={countryFor(them.name, career.home, true)} /> {them.boss ? `🏆 ${them.name}` : `🎤 ${them.name}`}</strong>
+        <span className="muted">{them.health} health · {f.kind === "maywezzer" ? "Better than ever: no tells, every punch maxed out, heavy hands and an iron chin." : "A huge following and no idea how to fight."}</span>
+        <span className="muted">{money(f.purse)} to show and the same again to win · ⭐ +{f.pop} popularity, double for a win</span>
+        <span className="muted">{RULESETS.boxing.blurb} The cards go on without you, and it doesn't count as sitting out.</span>
+        <div className="row">
+          <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
+          <button className="small" onClick={() => { if (f.kind !== "maywezzer" || window.confirm("Maywezzer won't ask twice. Turn him down for good?")) onTake(false); }}>Turn it down</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Sit the next fight out: the cards go on without you, and you still get your fight camp. A champion can't do it for long. */
 function SitOut({ career, onSitOut }: { career: Career; onSitOut: () => void }) {
   const { circuit, training: t } = career;
@@ -1430,12 +1455,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onSitOut, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
   /** Sign for your next boxing or wrestling match. */
   onSignSport: () => void;
+  /** Take (true) or turn down (false) the superfight on offer. */
+  onSuperfight: (take: boolean) => void;
   /** Sit the next fight out. */
   onSitOut: () => void;
   /** Advance to the signed fight, or resume the unfinished one. */
@@ -1490,6 +1517,7 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
   // The profiles opened from Rankings, in order: the last is on screen, Back pops it.
   const [profiles, setProfiles] = useState<string[]>([]);
   const notice = career.notices[0];
+  const superfight = career.superfights?.offer ?? null;
   const points = career.training.points;
   const xp = career.moves.xp;
   const loadoutShort = shortPiles(career.moves).length > 0;
@@ -1527,6 +1555,11 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
                 <div className="row">
                   <button className="primary" onClick={() => onSponsor(notice.sponsor!, true)}>Sign</button>
                   <button onClick={() => onSponsor(notice.sponsor!, false)}>No thanks</button>
+                </div>
+              ) : notice.action === "superfight" && superfight ? (
+                <div className="row">
+                  <button className="primary" disabled={!!career.inFight} onClick={() => onSuperfight(true)}>Take the fight</button>
+                  <button onClick={() => onDismiss(0)}>Think about it</button>
                 </div>
               ) : notice.action === "sign" && notice.level && bids.includes(notice.level) ? (
                 <div className="row">
@@ -1624,7 +1657,12 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
 
             {signed && (
               <div className="lobby-card fight-night">
-                {signed.sport && sport ? (
+                {signed.superfight && superfight ? (
+                  <>
+                    <strong>{superfightTag(superfight)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {superfight.opponent.name}</strong>
+                    <span className="muted">{superfight.opponent.rounds} rounds · {superfight.opponent.health} health · {RULESETS.boxing.blurb}</span>
+                  </>
+                ) : signed.sport && sport ? (
                   <>
                     <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
                     <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "boxing" ? ` for ${signed.opponent}'s belt` : " for the gold medal") : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
@@ -1651,6 +1689,8 @@ export function CareerHub({ career, onSign, onSignSport, onSitOut, onFight, onTo
                 <SitOut career={career} onSitOut={onSitOut} />
               </>
             )}
+
+            {!career.inFight && !circuit.over && !sport && superfight && <SuperfightContract career={career} onTake={onSuperfight} />}
 
             {!career.inFight && !circuit.over && !sport && (
               <div className="lobby-card fight-night">
