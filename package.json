@@ -16,7 +16,8 @@
     "sim:styles": "tsx sim/styles.ts",
     "sim:value": "tsx sim/value.ts",
     "sim:talent": "tsx sim/talent.ts",
-    "sim:favourites": "tsx sim/favourites.ts"
+    "sim:favourites": "tsx sim/favourites.ts",
+    "sim:gym": "tsx sim/gym.ts"
   },
   "dependencies": {
     "peerjs": "^1.5.5",

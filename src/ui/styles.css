@@ -756,3 +756,9 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .hall-row .muted { font-size: 12px; }
 .hall-icon { font-size: 18px; }
 .hall-row:disabled { opacity: 1; cursor: default; }
+
+/* Gym mode */
+.roster-row { display: flex; align-items: center; gap: 12px; }
+.roster-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.offers .contract .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.hire-table td:last-child { text-align: right; white-space: nowrap; }

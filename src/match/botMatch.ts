@@ -70,3 +70,43 @@ export function botMatch(
     close() {},
   };
 }
+
+/** One corner of a fight between two bots: who's in it, as built, and how they look. */
+export interface WatchCorner {
+  bot: Bot;
+  name: string;
+  build: Build;
+  look?: FaceLook;
+}
+
+/**
+ * A fight to watch: both corners are bots, and the fight screen plays the local one's commits (`auto`) turn after turn.
+ * `resume` picks a saved fight back up.
+ */
+export function watchMatch(a: WatchCorner, b: WatchCorner, rounds = 3, resume?: GameState): Match {
+  const newGame = () => createGame({
+    names: [a.name, b.name],
+    health: [a.build.health, b.build.health],
+    stamina: [a.build.stamina, b.build.stamina],
+    areas: [a.build.areas, b.build.areas],
+    config: { rounds },
+    decks: [a.bot.deck ?? DEFAULT_DECK, b.bot.deck ?? DEFAULT_DECK],
+    looks: [a.look, b.look],
+  });
+  return {
+    label: b.name,
+    playerId: 0,
+    initial: resume ?? newGame(),
+    async submit(state, commit) {
+      return resolveTurn(state, [commit, b.bot.choose(state, 1)]);
+    },
+    auto: (state) => a.bot.choose(state, 0),
+    async restart() {
+      return newGame();
+    },
+    subscribe() {
+      return () => {};
+    },
+    close() {},
+  };
+}

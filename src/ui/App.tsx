@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
-import type { AttackCard, CardKind, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
+import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
 import { activeSport, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
@@ -11,7 +11,11 @@ import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
 import type { Sport } from "../career/sport";
-import { botMatch } from "../match/botMatch";
+import { botMatch, watchMatch } from "../match/botMatch";
+import { boutProgress, cornerBot, deleteGym, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
+import type { GymBout, GymSave } from "../career/gymMode";
+import type { CircuitFighter } from "../career/circuit";
+import { GymHub, GymStart } from "./GymHub";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
 import { hostGame, joinGame } from "../net/peerMatch";
@@ -69,7 +73,7 @@ export function App() {
   const [difficulty] = useState(() => DIFFICULTIES.find((d) => d.key === params.get("difficulty")) ?? DIFFICULTIES[1]);
   const [tutorial, setTutorial] = useState<TutorialKind | null>(() => tutorialParam(params));
   /** Landing page: pick a mode, then that mode's own panel. */
-  const [screen, setScreen] = useState<"home" | "friend" | "career" | "tutorial">("home");
+  const [screen, setScreen] = useState<"home" | "friend" | "career" | "tutorial" | "gym">("home");
   const [match, setMatch] = useState<Match | null>(() => {
     const t = tutorialParam(params);
     if (t) return tutorialMatch(t);
@@ -94,6 +98,40 @@ export function App() {
       setCareer(c);
     });
   }, []);
+
+  /** The saved gym (undefined while it's loading), and the bout of one of its fighters on screen, if any. */
+  const [gym, setGym] = useState<GymSave | null | undefined>(undefined);
+  // As it was when it started: the last bout of a card finishes the card, and the bouts are gone from the gym.
+  const [gymBout, setGymBout] = useState<{ fighterId: string; mode: "fight" | "watch"; bout: GymBout; card: number; me: CircuitFighter; them: CircuitFighter; defending: boolean } | null>(null);
+  useEffect(() => {
+    loadGym().then(setGym);
+  }, []);
+
+  function updateGym(g: GymSave | null) {
+    setGym(g);
+    if (g) saveGym(g);
+    else deleteGym();
+  }
+
+  /** Work a fighter's corner and fight their bout, or watch it, picking it back up if it was left part way. */
+  function startGymBout(fighterId: string, mode: "fight" | "watch") {
+    const b = gym?.bouts?.find((x) => x.fighter === fighterId);
+    const mine = gym && rosterFighter(gym, fighterId);
+    if (!gym || !b || !mine || b.result) return;
+    const [me, them] = [fighter(gym.circuit, b.fighter)!, fighter(gym.circuit, b.opponent)!];
+    const resume = b.mode === mode ? b.state : undefined;
+    const m = mode === "fight"
+      ? botMatch(cornerBot(gym, b.opponent), them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them))
+      : watchMatch(
+          { bot: cornerBot(gym, b.fighter), name: me.name, build: cpuBuild(me), look: me.look },
+          { bot: cornerBot(gym, b.opponent), name: them.name, build: cpuBuild(them), look: them.look },
+          b.rounds,
+          resume,
+        );
+    updateGym(boutProgress(gym, fighterId, mode, m.initial));
+    setGymBout({ fighterId, mode, bout: b, card: gym.circuit.card!.number, me, them, defending: champion(gym.circuit, b.level) === me.id });
+    startFight(m);
+  }
 
   function updateCareer(c: Career | null) {
     setCareer(c);
@@ -193,7 +231,7 @@ export function App() {
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {/* The career hub is its own game screen: pinned to the top, with its own way back to the menu. */}
-        <div className={`welcome ${screen === "career" && career && !retiring ? "welcome-career" : ""}`}>
+        <div className={`welcome ${(screen === "career" && career && !retiring) || (screen === "gym" && gym) ? "welcome-career" : ""}`}>
           {screen === "home" && (
             <div className="menu">
               <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
@@ -203,6 +241,16 @@ export function App() {
               <button className="menu-card" onClick={() => setScreen("friend")}>
                 <strong>Online</strong>
                 <span className="muted">Share a game code and fight a friend over a direct connection.</span>
+              </button>
+              <button className="menu-card" onClick={() => setScreen("gym")} disabled={gym === undefined}>
+                <strong>{gym ? "Your gym" : "Gym mode"}</strong>
+                <span className="muted">
+                  {gym === undefined
+                    ? <><Spinner small /> Loading your gym…</>
+                    : gym
+                    ? `${gym.name} · ${gym.roster.length} fighter${gym.roster.length === 1 ? "" : "s"}${gym.bouts ? " · fight night" : ""}`
+                    : "Hire up to three fighters, fight or watch their bouts, and take a cut of every purse."}
+                </span>
               </button>
               <button className="menu-card" onClick={() => setScreen("career")} disabled={career === undefined}>
                 <strong>{career ? "Continue career" : "Start career"}</strong>
@@ -308,7 +356,14 @@ export function App() {
               <CareerStart onStart={(name, look, home, age, path) => updateCareer(newCareer(name, look, home, age, path))} />
             ))}
 
-          {screen !== "home" && !(screen === "career" && career) && (
+          {screen === "gym" &&
+            (gym ? (
+              <GymHub gym={gym} onChange={updateGym} onBout={startGymBout} onClose={() => updateGym(null)} onExit={() => setScreen("home")} />
+            ) : (
+              <GymStart onStart={(name, home) => updateGym(newGym(name, home))} />
+            ))}
+
+          {screen !== "home" && !(screen === "career" && career) && !(screen === "gym" && gym) && (
             <button
               className="small back"
               onClick={() => {
@@ -326,6 +381,33 @@ export function App() {
     );
   }
   const bout = careerBout;
+  if (gymBout && gym) {
+    const { mode, fighterId, bout: gb, me, them, card, defending } = gymBout;
+    return (
+      <Fight
+        key={`gym-${fighterId}-${mode}`}
+        match={match}
+        subtitle={`${cardName(gym.home, card, gb.level)} · ${leagueName(gym.home, gb.level)}${gb.title ? " · Title fight" : ""} · ${mode === "watch" ? "watching" : `in ${me.name.split(" ")[0]}'s corner`}`}
+        career={{
+          playerName: me.name,
+          home: gym.home,
+          opponentCountry: countryFor(them.name, gym.home, isInternational(them.id)),
+          local: !isInternational(them.id),
+          sport: true,
+          title: gb.title,
+          defending,
+          onProgress: (state) => updateGym(boutProgress(gym, fighterId, mode, state)),
+          onResult: (r) => updateGym(recordBout(gym, fighterId, mode, r)),
+          onMic: () => {},
+        }}
+        onQuit={() => {
+          match.close();
+          setMatch(null);
+          setGymBout(null);
+        }}
+      />
+    );
+  }
   return (
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
@@ -665,6 +747,11 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
   async function onCommit() {
     if (!ready || !commit || commitError || gameOver || waiting || roundBreak || walkingOut) return;
+    await play(commit);
+  }
+
+  /** Play a turn: the commit goes in, and the turn replays on the board. */
+  async function play(commit: Commit) {
     setWaiting(true);
     const before = state.log.length;
     const next = await match.submit(state, commit);
@@ -674,6 +761,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setLastEvents(events);
     setState(next);
     const replayEnd = afterTurnSounds(next, events);
+    replayEndRef.current = replayEnd;
     // Strikes and then a getup: hold them where they were until the strikes have played out.
     const gotUp = events.some((e) => e.type === "phaseChange" && e.phase === "standing" && e.was);
     const struck = events.some((e) => e.type.startsWith("attack"));
@@ -687,6 +775,36 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       setTut((t) => ({ ...t, mode: "wait" }));
       later(replayEnd + 500, () => setTut((t) => ({ ...t, mode: "outro", page: 0 })));
     }
+  }
+
+  // Watching: each turn plays itself once the last one's replayed.
+  const watching = !!match.auto;
+  const replayEndRef = useRef(0);
+  const [skipping, setSkipping] = useState(false);
+  useEffect(() => {
+    if (!watching || !ready || waiting || roundBreak || walkingOut || gameOver || skipping) return;
+    const t = window.setTimeout(() => play(match.auto!(state)), replayEndRef.current + 700);
+    replayEndRef.current = 0;
+    return () => clearTimeout(t);
+  }, [watching, ready, waiting, roundBreak, walkingOut, gameOver, skipping, state]);
+
+  /** Watching: play the rest of the fight out at once, and replay just its last turn. */
+  async function skipToEnd() {
+    if (!match.auto || gameOver) return;
+    setSkipping(true);
+    clearScene();
+    setRoundBreak(false);
+    let prev = state;
+    let next = state;
+    while (next.winner === null) {
+      prev = next;
+      next = await match.submit(prev, match.auto(prev));
+    }
+    const events = next.log.slice(prev.log.length);
+    setLastEvents(events);
+    setState(next);
+    afterTurnSounds(next, events);
+    setSkipping(false);
   }
 
   /** Next through the reading tips; the end of the intro hands over the cards, the end of the outro starts the next lesson. */
@@ -839,7 +957,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
               </button>
             )}
             {!career && <button className="small" onClick={onNewGame}>{tutorial ? "Restart Tutorial" : "New fight"}</button>}
-            {career && !gameOver ? (
+            {career && !gameOver && !watching ? (
               <button className="small danger" onClick={throwInTheTowel}>Throw in the towel</button>
             ) : (
               <button className="small" onClick={onQuit}>{career ? "Hub" : "Menu"}</button>
@@ -1012,6 +1130,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
         </div>
       </div>
 
+      {watching ? (
+        <div className="hand-dock open">
+          <div className="commit-bar">
+            <span className="builder-text">{gameOver ? "That's the fight." : `Watching ${me.name} fight ${match.label}…`}</span>
+            <button className="small" onClick={skipToEnd} disabled={gameOver || skipping}>Skip to the end</button>
+          </div>
+        </div>
+      ) : (
       <div className={`hand-dock ${handOpen || lesson ? "open" : "collapsed"}`}>
         {tell && !gameOver && !waiting && !roundBreak && !walkingOut && !lesson && (
           <div className="tell-line"><span className="tell-tag">Tell</span> {tell}</div>
@@ -1045,6 +1171,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           onRest={() => setBuilder((b) => clickRest(state, PLAYER, b))}
         />
       </div>
+      )}
       {tip && lesson && (
         <Spotlight
           key={`${tut.lesson}-${tut.mode}-${tut.page}`}
