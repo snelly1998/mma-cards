@@ -391,7 +391,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
       if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target, card: atk.card });
       if (atk.card.hobbles) opp.calfKicked = true;
-      if (atk.card.target === "sub") cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
+      if (atk.card.target === "sub" || atk.card.submits) cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
       dropGuard(oppId, "hit");
       if (downed) finishedDowned = { by: atk.fighter, mount: true };

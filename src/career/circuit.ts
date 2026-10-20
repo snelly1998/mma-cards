@@ -169,6 +169,18 @@ export function tellChance(f: CircuitFighter): number {
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */
 export const CONTENDERS = 5;
 export const TITLE_STREAK = 3;
+/** Or a dominant run: a place in the top 10 and this many wins in a row. */
+export const DOMINANT_TOP = 10;
+export const DOMINANT_STREAK = 5;
+/**
+ * Your wins carry you up the rankings: past whoever you beat if they were above you, and at least `base` places plus one
+ * for every fight of your win streak, up to `max`. Never past the champion.
+ */
+export const CLIMB = { base: 1, max: 5 };
+/** Where you come in when you sign with a league above: its #5 as the champion of the league you left, its #10 as one of the top 5 there; at the bottom otherwise. */
+export const ARRIVAL = { champion: 4, contender: 9 };
+/** The most of your win streak that comes with you to a new league: one more win there and you're on a title streak. */
+export const CARRIED_STREAK = TITLE_STREAK - 1;
 /** A champion who loses after this many successful defenses gets the rematch straight away. */
 export const REMATCH_DEFENSES = 3;
 /** How many opponents you get to choose from for each card. */
@@ -524,10 +536,11 @@ export function champion(c: Circuit, level: Level = c.level): string | null {
   return d.vacant ? null : d.rankings[0] ?? null;
 }
 
-/** Ranked #2 to #5 and on a 3-fight winning streak. */
+/** Ranked #2 to #5 and on a 3-fight winning streak, or #2 to #10 on a 5-fight one. */
 export function titleEligible(c: Circuit, id: string): boolean {
   const rank = rankOf(c, id);
-  return rank >= 1 && rank < CONTENDERS && recordOf(c, id).streak >= TITLE_STREAK;
+  const { streak } = recordOf(c, id);
+  return rank >= 1 && ((rank < CONTENDERS && streak >= TITLE_STREAK) || (rank < DOMINANT_TOP && streak >= DOMINANT_STREAK));
 }
 
 /**
@@ -724,9 +737,13 @@ function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: n
     const [w, l] = [rankings.indexOf(winner), rankings.indexOf(loser)];
     // Winning the vacant belt puts you on top, wherever you were.
     const to = b.title && vacant ? 0 : l;
-    if (w > to) {
+    // Your wins carry you further, the more so on a streak (see `CLIMB`).
+    const floor = vacant ? 0 : 1;
+    const climb = winner === PLAYER && !b.title ? Math.max(floor, w - Math.min(CLIMB.max, CLIMB.base + records[winner].streak)) : w;
+    const dest = Math.min(to, climb);
+    if (w > dest) {
       rankings = rankings.filter((id) => id !== winner);
-      rankings.splice(to, 0, winner);
+      rankings.splice(dest, 0, winner);
     }
   }
   if (b.title) {
@@ -1038,17 +1055,30 @@ function leave(c: Circuit, level: Level): Division {
   };
 }
 
-/** You into a level's division, at the bottom of the rankings, with your record there if you've fought there before. */
-function join(c: Circuit, level: Level): Division {
+/**
+ * You into a level's division, with your record there if you've fought there before: at `at` in the rankings (the bottom
+ * if unset), on a win streak of `streak`.
+ */
+function join(c: Circuit, level: Level, at?: number, streak = 0): Division {
   const d = c.divisions[level];
   const rec = d.records[PLAYER];
-  return { ...d, rankings: [...d.rankings, PLAYER], records: { ...d.records, [PLAYER]: rec ? { ...rec, streak: 0 } : { ...FRESH } } };
+  const rankings = d.rankings.slice();
+  rankings.splice(at ?? rankings.length, 0, PLAYER);
+  return { ...d, rankings, records: { ...d.records, [PLAYER]: { ...(rec ?? FRESH), streak } } };
+}
+
+/** Where you come in at a league you've signed with: higher for a champion or contender where you are (see `ARRIVAL`). */
+function arrival(c: Circuit): number | undefined {
+  if (champion(c) === PLAYER) return ARRIVAL.champion;
+  const rank = rankOf(c, PLAYER);
+  return rank >= 0 && rank < OFFER_TOP ? ARRIVAL.contender : undefined;
 }
 
 /**
- * Sign with a league that's made you an offer: out of your division (leaving the belt vacant if it's yours), and in at the
- * bottom of the new league's rankings on a prospect's deal. `purseBase` is what the new league starts your purse at
- * (to match what you already earn). Offers from leagues at or below the new one lapse. Not while a fight's signed.
+ * Sign with a league that's made you an offer: out of your division (leaving the belt vacant if it's yours), and into the
+ * new league's rankings on a prospect's deal, still on your win streak (up to `CARRIED_STREAK`): at #5 as a champion,
+ * #10 as a contender, else the bottom. `purseBase` is what the new league starts your purse at (to match what you
+ * already earn). Offers from leagues at or below the new one lapse. Not while a fight's signed.
  */
 export function promote(c: Circuit, level: Level, purseBase?: number): Circuit {
   if (!c.bids.includes(level) || levelRank(level) <= levelRank(c.level) || c.card || c.over) return c;
@@ -1059,7 +1089,7 @@ export function promote(c: Circuit, level: Level, purseBase?: number): Circuit {
     bids: c.bids.filter((l) => levelRank(l) > levelRank(level)),
     contract: newContract("prospect"),
     purseBase,
-    divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level) },
+    divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level, arrival(c), Math.min(recordOf(c, PLAYER).streak, CARRIED_STREAK)) },
   });
 }
 

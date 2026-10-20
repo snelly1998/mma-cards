@@ -193,7 +193,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     switch (e.type) {
       case "attackLanded": {
         const dmg = e.damage ? ` -${e.damage}` : "";
-        const label = grapple === "shot" ? `SLAM${dmg}` : grapple === "trip" ? `${baseId(card) === "sweep" ? "SWEPT" : "TRIPPED"}${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
+        const label = grapple === "shot" ? `SLAM${dmg}${e.staminaDamage ? ` -${e.staminaDamage}⚡` : ""}` : grapple === "trip" ? `${baseId(card) === "sweep" ? "SWEPT" : "TRIPPED"}${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
         out.push({ ...base, at: e.at, label, cls: e.crit ? "crit" : "hit", hitFighter: struck, slam: grapple === "shot" || grapple === "trip" });
         break;
       }
@@ -678,7 +678,8 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     // Waiting on the judges, the two face each other across the referee.
     const facing: 1 | -1 = winner ? (x > 0 ? -1 : 1) : decision ? (f.id === 0 ? 1 : -1) : onTop ? groundSpot!.facing : facingOf(f);
     const finished = scene?.kind === "celebrate" && !winner;
-    const lying = !decision && (f.downed || finished || (state.phase === "ground" && state.top !== f.id));
+    // The winner gets up to celebrate, even off their back after a submission from the bottom.
+    const lying = !decision && !winner && (f.downed || finished || (state.phase === "ground" && state.top !== f.id));
     // Knocked down: flat on their back, away from the punch. Bottom on the ground: flat, head the way they face.
     // Top in guard: kneeling, leaning over them. Mount: sat up straight.
     const lean = decision ? 0 : f.downed || (finished && state.phase === "standing") ? -84 : lying ? 84 : onTop ? (state.mount ? 0 : 36) : state.phase === "clinch" ? 12 : 0;
@@ -737,7 +738,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             <DownReplay key={`down-${effects?.key ?? 0}`} rose={!!downFx?.rose} fellAt={downFx?.fellAt ?? null} lying={facing * -84} upright={-facing * lean} runKey={effects?.key ?? 0}>
               <g key={`grapple-${effects?.key ?? 0}`} className={grappleAnim?.className} style={grappleStyle as CSSProperties | undefined}>
                 <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
-                  <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} cape={cape} asleep={finished && celebrate?.out === "asleep"} leanMs={standingUp ? STAND_UP_MS : undefined} />
+                  <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} cape={cape} asleep={finished && celebrate?.out === "asleep"} leanMs={standingUp || winner ? STAND_UP_MS : undefined} />
                 </g>
               </g>
             </DownReplay>

@@ -43,6 +43,11 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "standing", id: "lunging_takedown", name: "Lunging Takedown", width: 1, range: 2, target: "takedown", damage: 2, stamina: 7, speed: 6, whiffStamina: 7, stun: true },
   /** Slower and harder than a Takedown, and it lands you straight in mount. Sprawl stops it. */
   { kind: "attack", phase: "standing", id: "double_leg", name: "Double Leg", width: 1, target: "takedown", damage: 4, stamina: 8, speed: 7, whiffStamina: 8, stun: true, toMount: true },
+  /**
+   * Roll under them, take them down by a leg and come up already on a heel hook: a clean one drains like a submission
+   * and taps them if it leaves them at 0, then the fight's on the ground with you on top. Costs half a tank. Sprawl stops it.
+   */
+  { kind: "attack", phase: "standing", id: "imanari_roll", name: "Imanari Roll", width: 1, target: "takedown", damage: 0, staminaDamage: 7, stamina: 10, speed: 5, whiffStamina: 10, stun: true, submits: true },
   /** Quick and straight at the shin: a clean one makes every movement card cost them 1 more stamina next turn. */
   { kind: "attack", phase: "standing", id: "calf_kick", name: "Calf Kick", width: 1, target: "legs", damage: 2, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "kick", hobbles: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.

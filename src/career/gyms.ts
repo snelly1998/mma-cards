@@ -78,14 +78,29 @@ export function buildOf(t: Training): FighterBuild {
 }
 
 /**
- * The purse: show money for turning up and the same again for winning, both 10% up for every win you have at that level.
- * Each league starts you at its base, or at `base` when it matched what you were already making.
+ * The purse: show money for turning up and the same again for winning, both 10% up for every win you have at that level,
+ * or more if your popularity earns it. Each league starts you at its base, or at `base` when it matched what you were
+ * already making.
  */
 export const PURSE_BASE: Record<Level, number> = { amateur: 150, regional: 1_000, snellator: 2_500, two: 5_000, uhc: 10_000 };
 export const PURSE_RAISE = 0.1;
 
-export function purse(wins: number, level: Level = "amateur", base?: number): { show: number; win: number } {
-  const amount = Math.round((base ?? PURSE_BASE[level]) * (1 + PURSE_RAISE) ** wins);
+/**
+ * Pro leagues pay a draw more: their base again for every POPULARITY_STEP popularity you have. That's only ever a raise
+ * (what your wins pay you is the least you'll get), and outside the UHC it stops at the league's ceiling, below the
+ * UHC's base, so the UHC always pays the most for a star.
+ */
+export const POPULARITY_STEP = 100;
+export const PURSE_CEILING: Record<Level, number> = { amateur: 0, regional: 4_000, snellator: 7_500, two: 9_500, uhc: Infinity };
+
+/** What a league would pay you for your popularity alone (0 in the amateurs). */
+export function starPurse(level: Level, popularity: number): number {
+  if (level === "amateur") return 0;
+  return Math.min(PURSE_CEILING[level], Math.round(PURSE_BASE[level] * (1 + popularity / POPULARITY_STEP)));
+}
+
+export function purse(wins: number, level: Level = "amateur", base?: number, popularity = 0): { show: number; win: number } {
+  const amount = Math.max(Math.round((base ?? PURSE_BASE[level]) * (1 + PURSE_RAISE) ** wins), starPurse(level, popularity));
   return { show: amount, win: amount };
 }
 
@@ -105,12 +120,12 @@ export interface Payday {
 
 /**
  * After a fight: the purse goes in, the gym fee comes out and its points go in. `wins` is your wins at the level you
- * fought at, going into the fight, and `base` the purse that level started you on; a pro champion who `defended` the
- * belt gets half the purse again. Can't cover
+ * fought at, going into the fight, `base` the purse that level started you on and `popularity` yours going into it; a pro
+ * champion who `defended` the belt gets half the purse again. Can't cover
  * the fee? You're dropped back to Coach Davis', who trains you for free.
  */
-export function payday(t: Training, wins: number, outcome: Outcome, o: { level?: Level; defended?: boolean; base?: number } = {}): { training: Training; payday: Payday } {
-  const p = purse(wins, o.level, o.base);
+export function payday(t: Training, wins: number, outcome: Outcome, o: { level?: Level; defended?: boolean; base?: number; popularity?: number } = {}): { training: Training; payday: Payday } {
+  const p = purse(wins, o.level, o.base, o.popularity);
   const win = outcome === "win" ? p.win : 0;
   const bonus = o.defended ? Math.round((p.show + win) * DEFENSE_BONUS) : 0;
   const cash = t.cash + p.show + win + bonus;

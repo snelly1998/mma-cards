@@ -72,6 +72,8 @@ export interface AttackCard extends CardBase {
   breaksClinch?: boolean;
   /** A clean hit makes the victim's movement cards cost 1 more stamina next turn (the Calf Kick). */
   hobbles?: boolean;
+  /** A takedown that goes straight into a submission: its drain counts as one, so a clean hit can tap them (the Imanari Roll). */
+  submits?: boolean;
   /** Thrown, it carries you a hex forward along its aim, landed or not, unless they're in that hex (the Flying Knee). */
   leaps?: boolean;
 }
