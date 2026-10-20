@@ -5,7 +5,7 @@ import { LEVELS, STYLES, ageOf, champion, fighter, isInternational, rankLabel, r
 import type { Level } from "../career/circuit";
 import { ATTRIBUTES, money } from "../career/gyms";
 import type { Attribute } from "../career/gyms";
-import { KINDS, MAX_COPIES, MOVE_TIERS, cantLevel, levelOf as moveLevel, levelPerk, pileOf, pileSize, pileTotal } from "../career/moves";
+import { KINDS, MAX_COPIES, MOVE_TIERS, cantLevel, levelOf as moveLevel, levelPerk, moveCost, pileOf, pileSize, pileTotal } from "../career/moves";
 import {
   CUT, GYM_LEVELS, ROSTER_MAX, activeAt, bookCard, cantHire, cantTeach, dismissGymNotice, fighterBuild, gymLevel, hire, hireFee, purseOf, release,
   rosterFighter, setGymCopies, sharpen, simAll, simBout, standing, teach, trainFighter, upgrade,
@@ -332,7 +332,7 @@ function FighterScreen({ g, f, onChange, onBack }: { g: GymSave; f: GymFighter; 
 
       <h3>Moves <span className="muted">{m.xp} XP</span></h3>
       <p className="muted train-hint">
-        {booked ? "Their loadout's set for this card: changes count from the next one." : `1 XP teaches a move or trains one up a level. A win is ${lvl.xpWin} XP here${lvl.xpOther ? `, anything else ${lvl.xpOther}` : ""}.`}
+        {booked ? "Their loadout's set for this card: changes count from the next one." : `A move costs its tier in XP (1 to 3) to teach and to train up a level. A win is ${lvl.xpWin} XP here${lvl.xpOther ? `, anything else ${lvl.xpOther}` : ""}.`}
       </p>
       {PHASES.map((phase) => (
         <Fragment key={phase}>
@@ -358,7 +358,7 @@ function FighterScreen({ g, f, onChange, onBack }: { g: GymSave; f: GymFighter; 
                         <span><strong>{card.name}</strong> {max > 1 && <span className="pips">{"●".repeat(level)}{"○".repeat(max - level)}</span>}</span>
                         <span className="muted">{card.stamina}⚡ · {card.kind === "defense" ? `guards ${GUARD_LABELS[card.guard]}` : brief(card)}{level < max && <> · next: {levelPerk(id, level + 1)}</>}</span>
                       </div>
-                      {level < max && <button className="small" disabled={!!why || booked} title={why ?? undefined} onClick={() => onChange(sharpen(g, f.id, id))}>Train ↑</button>}
+                      {level < max && <button className="small" disabled={!!why || booked} title={why ?? undefined} onClick={() => onChange(sharpen(g, f.id, id))}>Train ↑ {moveCost(id)} XP</button>}
                       <div className="copies">
                         <button className="small" disabled={n <= 0 || booked} onClick={() => onChange(setGymCopies(g, f.id, id, n - 1))} aria-label={`One fewer ${card.name}`}>−</button>
                         <span>{n}</span>
@@ -391,7 +391,7 @@ function FighterScreen({ g, f, onChange, onBack }: { g: GymSave; f: GymFighter; 
                     {locked ? (
                       <span className="muted gym-tag">🔒 {GYM_LEVELS.find((l) => l.tier >= MOVE_TIERS[id])!.name}</span>
                     ) : (
-                      <button className="small" disabled={!!why || booked} title={why ?? undefined} onClick={() => onChange(teach(g, f.id, id))}>Teach</button>
+                      <button className="small" disabled={!!why || booked} title={why ?? undefined} onClick={() => onChange(teach(g, f.id, id))}>Teach · {moveCost(id)} XP</button>
                     )}
                   </div>
                 );

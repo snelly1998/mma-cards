@@ -300,7 +300,7 @@ function withFighter(g: GymSave, id: string, fn: (f: GymFighter) => GymFighter |
   return next ? { ...g, roster: g.roster.map((x) => (x.id === id ? next : x)) } : g;
 }
 
-/** Teach one of your fighters a move for 1 XP, if your gym can teach it. */
+/** Teach one of your fighters a move for its cost in XP, if your gym can teach it. */
 export function teach(g: GymSave, id: string, move: string): GymSave {
   return withFighter(g, id, (f) => {
     const moves = learn(f.moves, move, gymLevel(g).tier);
@@ -314,7 +314,7 @@ export function cantTeach(g: GymSave, id: string, move: string): string | null {
   return f ? cantLearn(f.moves, move, gymLevel(g).tier) : "Not yours";
 }
 
-/** Train one of their moves up a level for 1 XP. */
+/** Train one of their moves up a level for its cost in XP. */
 export function sharpen(g: GymSave, id: string, move: string): GymSave {
   return withFighter(g, id, (f) => {
     const moves = levelUp(f.moves, move);
