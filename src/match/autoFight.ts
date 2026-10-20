@@ -35,12 +35,12 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
   return state;
 }
 
-export type AutoMethod = "KO" | "submission" | "decision";
+export type AutoMethod = "KO" | "submission" | "pin" | "decision";
 
 /** Who won a bot-vs-bot fight, how, and when (the round, and the seconds gone on its clock). */
 export function autoFight(fighters: [AutoFighter, AutoFighter], seed: number, rounds: number): { winner: FighterId | "draw"; method: AutoMethod; round: number; seconds: number } {
   const state = playBots(fighters, seed, rounds);
   const over = state.log.find((e) => e.type === "gameOver");
-  const method: AutoMethod = over?.type === "gameOver" && (over.reason === "KO" || over.reason === "submission") ? over.reason : "decision";
+  const method: AutoMethod = over?.type === "gameOver" && (over.reason === "KO" || over.reason === "submission" || over.reason === "pin") ? over.reason : "decision";
   return { winner: state.winner!, method, ...endTime(state) };
 }

@@ -1,4 +1,4 @@
-import { getCard } from "../engine";
+import { PIN_COUNT, getCard } from "../engine";
 import type { AttackCard, FighterId, GameEvent, GameState, GuardKind } from "../engine";
 import { EDGE, venueOf } from "./venue";
 
@@ -184,10 +184,15 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       // Going down, into the clinch, or into a new round has its own line; only coming back up needs one.
       if (e.phase !== "standing") return null;
       return e.reason === "getup" ? "Back on the feet!" : e.reason === "break" ? "They break apart — back to striking range." : null;
+    case "pinCount":
+      return e.count >= PIN_COUNT
+        ? null
+        : `The referee drops to the mat: ${Array.from({ length: e.count }, (_, i) => `${i + 1}…`).join(" ")} ${s.who(other(e.fighter))} ${s.v(other(e.fighter), "has", "have")} ${PIN_COUNT - e.count} turn${PIN_COUNT - e.count > 1 ? "s" : ""} to get out from under ${s.whom(e.fighter)}.`;
     case "gameOver": {
       if (e.winner === "draw") return `The scorecards are in… it's a ${(e.decision?.verdict ?? "draw").toUpperCase()}${e.decision?.verdict.endsWith("draw") ? "" : " DRAW"}.`;
       const w = e.winner;
       if (e.reason === "KO") return `IT'S ALL OVER! ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
+      if (e.reason === "pin") return `${Array.from({ length: PIN_COUNT }, (_, i) => `${i + 1}…`).join(" ")} THE REFEREE SLAPS THE MAT! ${s.who(w)} ${s.v(w, "wins", "win")} by PIN!`;
       if (e.reason === "submission") return `THE TAP! ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;
       return `The judges' scorecards are in: ${s.who(w)} ${s.v(w, "takes", "take")} the ${e.decision ? `${e.decision.verdict.toUpperCase()} ` : ""}DECISION.`;
     }

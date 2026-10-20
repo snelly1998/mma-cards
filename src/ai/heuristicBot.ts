@@ -1,7 +1,7 @@
 // A simple scoring bot: estimates where the opponent will end up and values commits accordingly.
 
 import {
-  attackArc, baseId, guardFor, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
+  PIN_COUNT, attackArc, baseId, guardFor, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
   neighbours, onBoard, opponentOf,
 } from "../engine";
 import type { Area, AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay, Sweep, Target } from "../engine";
@@ -44,6 +44,9 @@ export interface BotWeights {
   getupBottom: number;
   getupMounted: number;
   breakPinned: number;
+  /** Wrestling: escaping mount, and guarding against the escape, as the pin count climbs (times count / PIN_COUNT). */
+  escapePin: number;
+  holdPin: number;
   /** Guard base scores. */
   guardHigh: number;
   guardBody: number;
@@ -97,7 +100,7 @@ export const DEFAULT_WEIGHTS: BotWeights = {
   breakStanding: 4, breakGround: 2,
   downedPunch: 4,
   subFlat: 4, subPerDrain: 0.4,
-  passClinch: 4, passToMount: 3.5, escapeMount: 4.5, reversal: 2.5, getupBottom: 2.2, getupMounted: 3.5, breakPinned: 2.5,
+  passClinch: 4, passToMount: 3.5, escapeMount: 4.5, reversal: 2.5, getupBottom: 2.2, getupMounted: 3.5, breakPinned: 2.5, escapePin: 4, holdPin: 2,
   guardHigh: 1.2, guardBody: 0.9, guardCheck: 0.6, guardSprawl: 0.8, guardSlip: 0.7, guardTrip: 0.8, guardSub: 1.3,
   guardGnpBottom: 1.4, guardGnpMounted: 2.2, guardDefendPass: 2,
   leavePocket: 1.6, endAdjacent: 0.35, endTwo: 0.4, endFar: -0.4,
@@ -155,6 +158,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const clinch = state.phase === "clinch";
   const mount = state.phase === "ground" && state.mount;
   const danger = submissionDanger(state, id);
+  // Wrestling: under mount the referee's counting, so getting out matters more every turn; on top, so does staying there.
+  const pinStake = state.config.ruleset === "wrestling" && mount ? ((state.pin?.count ?? 0) + 1) / PIN_COUNT : 0;
 
   // By the plain card: a trained or perked one (`jab@2~heavy_hands`) is still the card the style likes.
   const bias = (cardId: string) => style.cards[baseId(cardId)] ?? 0;
@@ -190,11 +195,11 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   };
   const scoreCardMove = (card: MovementCard): number => {
     // Positional moves are scored against attacks worth ~5, so a good position has to be worth about as much.
-    if (card.move === "getup") return (onBottom ? (mount ? W.getupMounted : W.getupBottom) : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2) + danger * W.dangerGetup;
+    if (card.move === "getup") return (onBottom ? (mount ? W.getupMounted + pinStake * W.escapePin : W.getupBottom) : hpRatio < opp.health / opp.maxHealth ? 0.8 : 0.2) + danger * W.dangerGetup;
     if (card.move === "pass") {
       if (clinch) return W.passClinch; // turn them: dominant strikes crit
       if (onTop) return W.passToMount; // to mount: every GnP crits from here
-      return mount ? W.escapeMount : W.reversal; // escape mount / reverse
+      return mount ? W.escapeMount + pinStake * W.escapePin : W.reversal; // escape mount / reverse
     }
     if (card.move === "break") return onBottom ? W.breakPinned : 0.1;
     return 0;
@@ -261,8 +266,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         trip: W.guardTrip,
         gnp: onBottom ? (mount ? W.guardGnpMounted : W.guardGnpBottom) : 0.2,
         sub: W.guardSub + danger * W.dangerSubBlock,
-        getup: onBottom ? 0.3 : 1.0,
-        pass: onBottom ? 0.2 : clinch ? W.guardDefendPass : mount ? 1.5 : 1.2,
+        getup: onBottom ? 0.3 : 1.0 + pinStake * W.holdPin,
+        pass: onBottom ? 0.2 : clinch ? W.guardDefendPass : mount ? 1.5 + pinStake * W.holdPin : 1.2,
       };
       let s = scores[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble

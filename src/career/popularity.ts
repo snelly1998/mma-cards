@@ -32,7 +32,7 @@ export function popularityGain(level: Level, outcome: Outcome, method: Method, t
   const profile = LEAGUE_PROFILE[level];
   if (outcome === "loss") return LOSS_POP * profile;
   if (outcome === "draw") return 0;
-  const finish = method === "KO" || method === "submission" ? FINISH_POP : 0;
+  const finish = method === "KO" || method === "submission" || method === "pin" ? FINISH_POP : 0;
   const run = Math.min(STREAK_POP_CAP, Math.max(0, streak - 1)) * STREAK_POP;
   return (WIN_POP + finish + run + (title ? TITLE_POP : 0)) * profile;
 }

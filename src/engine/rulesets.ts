@@ -39,6 +39,9 @@ const WRESTLING_CARDS = [
   "getup", "pass",
 ];
 
+/** Wrestling: hold mount at the end of this many turns in a row (the turn you get there counts) and it's a pin. */
+export const PIN_COUNT = 3;
+
 export const RULESETS: Record<Ruleset, RulesetSpec> = {
   mma: { label: "MMA", blurb: "Everything goes: strikes, takedowns, the clinch and the ground.", legal: null },
   boxing: {
@@ -48,7 +51,7 @@ export const RULESETS: Record<Ruleset, RulesetSpec> = {
   },
   wrestling: {
     label: "Wrestling",
-    blurb: "Only takedowns on the feet, trips and the guillotine in the clinch, and no strikes on the ground.",
+    blurb: `Only takedowns on the feet, trips and the guillotine in the clinch, and no strikes on the ground. Hold mount for ${PIN_COUNT} turns and it's a pin.`,
     legal: new Set(WRESTLING_CARDS),
   },
 };
