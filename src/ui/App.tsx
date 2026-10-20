@@ -468,10 +468,10 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const [unread, setUnread] = useState(0);
   const [tut, setTut] = useState<TutorialState>(() => (tutorial ? lessonStart(tutorial, match.initial, 0) : TUTORIAL_START));
   const [coachDone, setCoachDone] = useState(false);
-  /** The stats sheet: opened from the header, or automatically between rounds (with a title). */
+  /** The stats sheet, opened from the header. */
   const [statsSheet, setStatsSheet] = useState<{ round: number; title?: string } | null>(null);
   const [muted, setMutedState] = useState(isMuted);
-  /** The round just ended: the clock sits at 0:00 (and the round number on the old round) until the sheet closes. */
+  /** The round just ended: the clock sits at 0:00 (and the round number on the old round) until the next round starts. */
   const [roundBreak, setRoundBreak] = useState(false);
   /** Holding the position from before a getup while the turn's strikes replay (see `view`). */
   const [holdPhase, setHoldPhase] = useState(false);
@@ -595,7 +595,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     recordCareer("loss", "towel");
     onQuit();
   }
-  // Between rounds the board and fighter cards hold the picture from the bell until the stats sheet is closed; the
+  // Between rounds the board and fighter cards hold the picture from the bell until the next round starts; the
   // real state (next round's hands, fighters back in their corners) takes over after that.
   // A getup (or a clinch break) comes last in a turn, after the strikes: while those replay, the board holds the
   // position they were thrown from (a sub or ground and pound on the mat), and then they get up.
@@ -702,7 +702,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     match.endScript?.();
   }
 
-  /** Impacts in time with the replay; then the bell at a round's end (and the stats sheet), or the clapper before the last turn. Returns when the replay ends (ms). */
+  /** Impacts in time with the replay; then the bell at a round's end (and the corners), or the clapper before the last turn. Returns when the replay ends (ms). */
   function afterTurnSounds(next: GameState, events: GameEvent[]): number {
     const end = playTurn(events, MOVE_MS, ATTACK_GAP_MS);
     const tpr = next.config.turnsPerRound;
@@ -733,12 +733,12 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
       setRoundBreak(true);
       playBell(3, end + 250);
       const finished = roundOf(next.config, next.turn) - 1;
-      // Back to the corners, the cornermen bring the stools in, and then the round's numbers.
+      // Back to the corners, the cornermen bring the stools in, and then straight into the next round.
       later(end + 900, () => {
         const key = ++sceneKey.current;
         setScene({ kind: "corner", key, seated: false, round: finished + 1 });
         later(CORNER_SIT_MS, () => sceneKey.current === key && setScene({ kind: "corner", key, seated: true, round: finished + 1 }));
-        later(CORNER_SCENE_MS, () => sceneKey.current === key && setStatsSheet({ round: finished, title: `Round ${finished} in the books` }));
+        later(CORNER_SCENE_MS, () => sceneKey.current === key && startNextRound());
       });
     } else if (next.turn % tpr === tpr - 1) {
       playClapper(end + 300); // ten seconds left: the last turn of the round is next
@@ -746,19 +746,16 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     return end;
   }
 
-  function closeStats() {
-    // Closing the between-rounds sheet starts the next round: the corner teams file out, the door shuts, then the bell.
-    if (statsSheet?.title && roundBreak) {
-      const key = ++sceneKey.current;
-      setScene({ kind: "roundStart", key });
-      later(ROUND_START_MS, () => {
-        if (sceneKey.current !== key) return;
-        setRoundBreak(false);
-        clearScene();
-        playBell(1);
-      });
-    }
-    setStatsSheet(null);
+  /** The corner teams file out, the door shuts, then the bell for the next round. */
+  function startNextRound() {
+    const key = ++sceneKey.current;
+    setScene({ kind: "roundStart", key });
+    later(ROUND_START_MS, () => {
+      if (sceneKey.current !== key) return;
+      setRoundBreak(false);
+      clearScene();
+      playBell(1);
+    });
   }
 
   async function onNewGame() {
@@ -840,7 +837,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           </div>
         </div>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
-        {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={closeStats} />}
+        {statsSheet && <StatsModal state={state} playerId={PLAYER} initialRound={statsSheet.round} title={statsSheet.title} onClose={() => setStatsSheet(null)} />}
         <div className="status">
           {[view.fighters[PLAYER], view.fighters[OTHER]].map((f) => (
             <div key={f.id} className={`fighter-card f${f.id}`} data-tut={`fighter-${f.id}`}>
