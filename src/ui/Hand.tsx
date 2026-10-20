@@ -71,6 +71,7 @@ export function cardDetails(c: Card): string[] {
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
       if (c.phase === "ground" && c.target === "trip") lines.push("Lands → you roll them and come up on top, in guard. Not from under mount");
       else if (c.target === "takedown" || c.target === "trip") lines.push(c.toMount ? "Lands → fight goes to the ground, you in mount" : "Lands → fight goes to the ground, you on top");
+      if (c.submits) lines.push("Rolls straight into a heel hook: taps them if the drain leaves them at 0 stamina");
       if (c.target === "takedown" && c.range && c.range > 1) lines.push("Shot from 2 hexes away, it carries you in. A strike at the hex in between catches it: the faster card wins");
       if (c.area) lines.push(`Also wears down their ${c.area}`);
       if (c.breaksClinch) lines.push("Spins you out: the clinch ends after you throw it, landed or not");

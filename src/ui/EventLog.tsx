@@ -122,6 +122,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       const f = e.fighter;
       const passing = e.caughtPassing ? " as they cross the strike" : "";
       if (c.target === "sub") return `${s.who(f)} ${s.v(f, "locks", "lock")} in a submission — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (${e.damage ? `−${e.damage} health, ` : ""}drained ${e.staminaDamage}).`;
+      if (c.submits) return `${s.who(f)} ${s.v(f, "rolls", "roll")} under with the ${c.name} and ${s.v(f, "comes", "come")} up on a heel hook — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (drained ${e.staminaDamage}).`;
       if (!e.damage) return `${s.who(f)} ${s.v(f, "lands", "land")} the ${c.name}.`;
       if (e.crit) {
         const why = CRIT_LINES[e.critWhy ?? "they walked into it"] ?? e.critWhy;
