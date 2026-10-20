@@ -77,6 +77,8 @@ export interface WatchCorner {
   name: string;
   build: Build;
   look?: FaceLook;
+  /** Their perks (their card effects are already in the bot's deck). */
+  perks?: string[];
 }
 
 /**
@@ -92,6 +94,7 @@ export function watchMatch(a: WatchCorner, b: WatchCorner, rounds = 3, resume?: 
     config: { rounds },
     decks: [a.bot.deck ?? DEFAULT_DECK, b.bot.deck ?? DEFAULT_DECK],
     looks: [a.look, b.look],
+    perks: [a.perks ?? [], b.perks ?? []],
   });
   return {
     label: b.name,

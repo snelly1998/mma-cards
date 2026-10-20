@@ -8,7 +8,7 @@ import { PHASES } from "../engine";
 import type { DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
-import { LEVELS, STYLES, champion, completeManagedCard, cpuBuild, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
+import { LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
 import type { BoutResult, Circuit, CircuitFighter, Level, Method, Outcome, Style } from "./circuit";
 import { PURSE_BASE, money, purse } from "./gyms";
 import type { Attribute } from "./gyms";
@@ -262,10 +262,26 @@ export function gymBot(c: Circuit, f: GymFighter): Bot {
   return { ...STYLES[fighter(c, f.id)!.style].bot, deck: fightDeck(f.moves) };
 }
 
-/** The bot for whoever's in a corner: one of yours with their loadout, anyone else their style's. */
-export function cornerBot(g: GymSave, id: string): Bot {
+/**
+ * Whoever's in a corner, as they fight when nobody's playing them: one of yours with their loadout and perks, anyone
+ * else as the circuit fights them (see `cpuFighter`).
+ */
+export function corner(g: GymSave, id: string): { bot: Bot; perks: string[] } {
   const mine = rosterFighter(g, id);
-  return mine ? gymBot(g.circuit, mine) : STYLES[fighter(g.circuit, id)!.style].bot;
+  if (mine) return { bot: gymBot(g.circuit, mine), perks: mine.moves.perks };
+  const cpu = cpuFighter(g.circuit, fighter(g.circuit, id)!);
+  return { bot: cpu.bot, perks: cpu.perks };
+}
+
+/**
+ * What a fighter knows when you hire them: their style's moves, plus whatever they've learned and trained on the
+ * circuit and the perks they've picked (see `cpuMoves`), so a veteran comes as good as they are.
+ */
+export function hiredMoves(c: Circuit, f: CircuitFighter): Moves {
+  const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
+  // Learning costs XP; these were paid for on the circuit.
+  const taught = learned.reduce((m, id) => learn({ ...m, xp: 99 }, id, 3) ?? m, styleMoves(f.style));
+  return { ...taught, xp: 0, levels: { ...levels }, perks: [...perks] };
 }
 
 // ---------- Running the gym ----------
@@ -275,7 +291,7 @@ export function hire(g: GymSave, id: string): GymSave {
   if (cantHire(g, id)) return g;
   const f = fighter(g.circuit, id)!;
   const recruit: GymFighter = {
-    id, moves: styleMoves(f.style), points: 0, trained: { hp: 0, stamina: 0, head: 0, body: 0, legs: 0 },
+    id, moves: hiredMoves(g.circuit, f), points: 0, trained: { hp: 0, stamina: 0, head: 0, body: 0, legs: 0 },
     hired: g.circuit.held, wins: 0, losses: 0, draws: 0, earned: 0,
   };
   return { ...g, cash: g.cash - hireFee(g.circuit, id), roster: [...g.roster, recruit] };
@@ -411,8 +427,8 @@ export function recordBout(g: GymSave, fighterId: string, mode: BoutMode, r: { o
 export function simBout(g: GymSave, fighterId: string): GymSave {
   const bout = g.bouts?.find((b) => b.fighter === fighterId);
   if (!bout || bout.result) return g;
-  const corner = (id: string) => ({ bot: cornerBot(g, id), name: fighter(g.circuit, id)!.name, ...cpuBuild(fighter(g.circuit, id)!) });
-  const auto = autoFight([corner(fighterId), corner(bout.opponent)], (Math.random() * 0xffffffff) >>> 0, bout.rounds);
+  const side = (id: string) => ({ ...corner(g, id), name: fighter(g.circuit, id)!.name, ...cpuBuild(fighter(g.circuit, id)!) });
+  const auto = autoFight([side(fighterId), side(bout.opponent)], (Math.random() * 0xffffffff) >>> 0, bout.rounds);
   const outcome: Outcome = auto.winner === "draw" ? "draw" : auto.winner === 0 ? "win" : "loss";
   return recordBout(g, fighterId, "sim", { outcome, method: auto.method, round: auto.round, seconds: auto.seconds });
 }

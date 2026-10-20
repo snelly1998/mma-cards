@@ -12,7 +12,7 @@ import { cardName, countryFor, fromText, leagueName } from "../career/places";
 import type { Home } from "../career/places";
 import type { Sport } from "../career/sport";
 import { botMatch, watchMatch } from "../match/botMatch";
-import { boutProgress, cornerBot, deleteGym, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
+import { boutProgress, corner, deleteGym, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
 import type { GymBout, GymSave } from "../career/gymMode";
 import type { CircuitFighter } from "../career/circuit";
 import { GymHub, GymStart } from "./GymHub";
@@ -120,11 +120,12 @@ export function App() {
     if (!gym || !b || !mine || b.result) return;
     const [me, them] = [fighter(gym.circuit, b.fighter)!, fighter(gym.circuit, b.opponent)!];
     const resume = b.mode === mode ? b.state : undefined;
+    const [red, blue] = [corner(gym, b.fighter), corner(gym, b.opponent)];
     const m = mode === "fight"
-      ? botMatch(cornerBot(gym, b.opponent), them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them))
+      ? botMatch(blue.bot, them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them), mine.moves.perks, "mma", blue.perks)
       : watchMatch(
-          { bot: cornerBot(gym, b.fighter), name: me.name, build: cpuBuild(me), look: me.look },
-          { bot: cornerBot(gym, b.opponent), name: them.name, build: cpuBuild(them), look: them.look },
+          { ...red, name: me.name, build: cpuBuild(me), look: me.look },
+          { ...blue, name: them.name, build: cpuBuild(them), look: them.look },
           b.rounds,
           resume,
         );
