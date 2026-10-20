@@ -1,10 +1,10 @@
-// Rulesets: MMA (everything goes), and the single-sport careers' Boxing and Wrestling, each with the cards that are
+// Rulesets: MMA (everything goes), and the single-sport careers' Boxing, Wrestling and BJJ, each with the cards that are
 // legal under it and the deck its fighters bring. A card that isn't legal can't be played (see `cardUsable`).
 
 import { baseId } from "./cards";
 import type { DeckList } from "./cards";
 
-export type Ruleset = "mma" | "boxing" | "wrestling";
+export type Ruleset = "mma" | "boxing" | "wrestling" | "bjj";
 
 export interface RulesetSpec {
   label: string;
@@ -41,6 +41,20 @@ const WRESTLING_CARDS = [
 
 /** Wrestling: hold mount at the end of this many turns in a row (the turn you get there counts) and it's a pin. */
 export const PIN_COUNT = 3;
+const BJJ_CARDS = [
+  // Standing: takedowns, tie-ups, and rolling for the legs.
+  "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
+  "sprawl",
+  "step", "circle", "lunge",
+  // Clinch: trips, throws and the guillotine, no strikes.
+  "trip", "body_lock", "guillotine",
+  "defend_head", "defend_trip", "defend_pass",
+  "clinch_pass", "break",
+  // Ground: every submission and sweep, and no strikes at all.
+  "sub", "kimura", "heel_hook", "rear_naked_choke", "triangle_choke", "sweep",
+  "block", "sub_block", "block_getup", "block_pass",
+  "getup", "pass",
+];
 
 export const RULESETS: Record<Ruleset, RulesetSpec> = {
   mma: { label: "MMA", blurb: "Everything goes: strikes, takedowns, the clinch and the ground.", legal: null },
@@ -53,6 +67,11 @@ export const RULESETS: Record<Ruleset, RulesetSpec> = {
     label: "Wrestling",
     blurb: `Only takedowns on the feet, trips and the guillotine in the clinch, and no strikes on the ground. Hold mount for ${PIN_COUNT} turns and it's a pin.`,
     legal: new Set(WRESTLING_CARDS),
+  },
+  bjj: {
+    label: "BJJ",
+    blurb: "Submission grappling: takedowns, sweeps and submissions, and no strikes anywhere. Tap or be tapped.",
+    legal: new Set(BJJ_CARDS),
   },
 };
 
@@ -77,7 +96,7 @@ export function rulesetDeck(list: DeckList, ruleset: Ruleset): DeckList {
 
 const EMPTY = { attack: {}, defense: {}, movement: {} };
 
-/** What a boxer or a wrestler brings to a fight: the legal cards, in a mix that suits the sport. */
+/** What a boxer, a wrestler or a jiu-jitsu player brings to a fight: the legal cards, in a mix that suits the sport. */
 export const SPORT_DECKS: Record<Exclude<Ruleset, "mma">, DeckList> = {
   boxing: {
     standing: {
@@ -107,6 +126,23 @@ export const SPORT_DECKS: Record<Exclude<Ruleset, "mma">, DeckList> = {
       attack: { sub: 2, kimura: 2, sweep: 2, triangle_choke: 1, heel_hook: 1, rear_naked_choke: 1 },
       defense: { block: 2, sub_block: 3, block_getup: 2, block_pass: 2 },
       movement: { getup: 3, pass: 4 },
+    },
+  },
+  bjj: {
+    standing: {
+      attack: { takedown: 2, single_leg: 3, double_leg: 1, imanari_roll: 2, clinch: 3 },
+      defense: { sprawl: 6 },
+      movement: { step: 5, circle: 4, lunge: 2 },
+    },
+    clinch: {
+      attack: { trip: 3, body_lock: 1, guillotine: 3 },
+      defense: { defend_trip: 3, defend_head: 2, defend_pass: 2 },
+      movement: { clinch_pass: 3, break: 1 },
+    },
+    ground: {
+      attack: { sub: 3, kimura: 2, sweep: 3, triangle_choke: 2, heel_hook: 2, rear_naked_choke: 2 },
+      defense: { block: 1, sub_block: 4, block_getup: 2, block_pass: 2 },
+      movement: { getup: 1, pass: 5 },
     },
   },
 };

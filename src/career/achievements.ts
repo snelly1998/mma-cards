@@ -6,6 +6,7 @@ import { PLAYER, champion, levelRank, monthOf, rankOf } from "./circuit";
 import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { GYMS } from "./gyms";
+import { abcdGolds } from "./abcd";
 import { getCard, maxLevel } from "../engine";
 import { beltClasses, heldBelts } from "./store";
 import type { Career, FightResult, Notice } from "./store";
@@ -74,6 +75,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "gold", name: "Gold Medal", description: "Beat Joniel Cormes for Olympic gold.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "wrestling" },
   { id: "world_medal", name: "On the Podium", description: "Win a medal at the World Wrestling Championships.", xp: 2, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish >= 2) },
   { id: "world_champ", name: "World Champion", description: "Win gold at the World Wrestling Championships.", xp: 3, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish === 4) },
+  { id: "superfight", name: "Superfight", description: "Tap Rolles Royce.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "bjj" },
+  { id: "abcd_medal", name: "ABCD Podium", description: "Win a medal at the ABCD.", xp: 2, secret: true, done: (c) => (c.abcd?.results ?? []).some((r) => r.won >= 2) },
+  { id: "abcd_gold", name: "ABCD Champion", description: "Win the ABCD.", xp: 3, secret: true, done: (c) => abcdGolds(c.abcd) > 0 },
   { id: "star", name: "Star Power", description: "Reach 500 popularity.", xp: 2, done: (c) => c.popularity.score >= 500 },
 ];
 

@@ -98,4 +98,22 @@ export const wrestlerBot = styled(
   },
 );
 
+/**
+ * Jiu-jitsu: happy anywhere on the ground, on top or underneath, sweeping and hunting the tap. Only fights under BJJ
+ * rules (the BJJ ladder and the ABCD), with the BJJ deck, so it's not one of the circuit's styles.
+ */
+export const bjjBot = styled(
+  "BJJ",
+  KICKS,
+  { imanari_roll: 1, triangle_choke: 1, heel_hook: 1 },
+  { takedown: 6, trip: 6, clinch: 5, subFlat: 6, subPerDrain: 0.6, passToMount: 4, reversal: 5, escapeMount: 5, getupBottom: -3, getupMounted: 1 },
+  {
+    cards: {
+      single_leg: 1.5, imanari_roll: 1.5, clinch: 2, trip: 2.5, guillotine: 2, sub: 2, kimura: 1.5, triangle_choke: 2, heel_hook: 1.5, rear_naked_choke: 2.5, sweep: 2,
+      pass: 1.5, clinch_pass: 1, getup: -5, break: -4, sub_block: 1,
+    },
+    range: { adjacent: 1.5, two: 0.3, far: -1.5 },
+  },
+);
+
 export const STYLE_BOTS: Bot[] = [karateBot, boxerBot, muayThaiBot, wrestlerBot];
