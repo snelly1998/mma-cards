@@ -1,11 +1,11 @@
 import { Fragment, useState } from "react";
 import {
-  CALL_OUT_RANGE, CONTENDERS, cpuBuild, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
+  CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
-import { AREAS, GUARD_LABELS, PERKS, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
+import { AREAS, GUARD_LABELS, PERKS, PERK_INDEX, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
@@ -152,6 +152,21 @@ function grownStats(f: CircuitFighter): string[] {
   ];
 }
 
+/** What a CPU fighter has trained, learned and picked with their XP (see `cpuMoves`). */
+function TrainedMoves({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
+  const { learned, levels, perks } = cpuMoves(f, careerWins(circuit, f.id));
+  const at = (n: number) => Object.values(levels).filter((l) => l === n).length;
+  const trained = [at(3) && `${at(3)} at level 3`, at(2) && `${at(2)} at level 2`].filter(Boolean);
+  if (!trained.length && !learned.length && !perks.length) return null;
+  return (
+    <p>
+      {trained.length > 0 && <><span className="muted">Trained moves:</span> {trained.join(", ")}. </>}
+      {learned.length > 0 && <><span className="muted">Learned:</span> {learned.map((id) => getCard(id).name).join(", ")}. </>}
+      {perks.length > 0 && <><span className="muted">Perks:</span> {perks.map((p) => PERK_INDEX[p].name).join(", ")}.</>}
+    </p>
+  );
+}
+
 /** Before a fight: the opponent's style, how they win, what they like to throw and what stops it, and their habits. */
 function ScoutingReport({ career, id }: { career: Career; id: string }) {
   const { circuit } = career;
@@ -169,6 +184,7 @@ function ScoutingReport({ career, id }: { career: Career; id: string }) {
         {grownStats(f).map((s) => ` · ${s}`).join("")}
         {wins.size > 0 && <> · wins by {[...wins].map(([m, n]) => `${n} ${METHOD[m]}`).join(", ")}</>}
       </p>
+      <TrainedMoves circuit={circuit} f={f} />
       <p><span className="muted">Tells:</span> gives away their next move on about {Math.round(tellChance(f) * 100)}% of turns{tellChance(f) >= 0.4 ? " (sloppy)" : tellChance(f) <= 0.25 ? " (hard to read)" : ""}.</p>
       <p className="muted">Favourite shots, and the card that stops each one:</p>
       <ul>

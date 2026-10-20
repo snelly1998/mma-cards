@@ -1,7 +1,7 @@
 // A simple scoring bot: estimates where the opponent will end up and values commits accordingly.
 
 import {
-  attackArc, guardFor, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
+  attackArc, baseId, guardFor, attackOrigin, enumerateCommits, getCard, hexDistance, hexEquals, hexKey, isCardMove, isLocked, isRest,
   neighbours, onBoard, opponentOf,
 } from "../engine";
 import type { Area, AttackCard, Commit, DefenseCard, FighterId, GameState, Hex, MovementCard, MovePlay, Sweep, Target } from "../engine";
@@ -156,7 +156,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const mount = state.phase === "ground" && state.mount;
   const danger = submissionDanger(state, id);
 
-  const bias = (cardId: string) => style.cards[cardId] ?? 0;
+  // By the plain card: a trained or perked one (`jab@2~heavy_hands`) is still the card the style likes.
+  const bias = (cardId: string) => style.cards[baseId(cardId)] ?? 0;
   const rangeBonus = (h: Hex): number => {
     if (state.phase !== "standing" || me.downed || opp.downed) return 0;
     const d = hexDistance(h, opp.hex);

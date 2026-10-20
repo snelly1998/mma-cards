@@ -5,7 +5,7 @@
 import { heuristicBot } from "../src/ai";
 import { DEFAULT_CONFIG } from "../src/engine";
 import {
-  LEVELS, PLAYER, STYLES, ageOf, champion, cpuBuild, completeCard, divisionOf, fighter, monthLabel, monthOf, newCircuit, opponentIn,
+  LEVELS, PLAYER, STYLES, ageOf, champion, cpuFighter, completeCard, divisionOf, fighter, monthLabel, monthOf, newCircuit, opponentIn,
   levelRank, playerBout, promote, rankLabel, rankOf, recordOf, retiredAfter, signBout, titleEligible,
 } from "../src/career/circuit";
 import type { Circuit, FightCard, Level } from "../src/career/circuit";
@@ -67,7 +67,7 @@ for (let n = 0; n < fights && !c.over; n++) {
   if (c.interim) printCard(c, c.interim, " (in between)");
   const mine = playerBout(c)!;
   const them = fighter(c, opponentIn(mine, PLAYER))!;
-  const res = autoFight([{ bot: heuristicBot, name: "YOU", ...(gsp && GSP) }, { bot: STYLES[them.style].bot, name: them.name, ...cpuBuild(them) }], seed * 1000 + n, mine.rounds);
+  const res = autoFight([{ bot: heuristicBot, name: "YOU", ...(gsp && GSP) }, cpuFighter(c, them)], seed * 1000 + n, mine.rounds);
   t = performance.now();
   const outcome = res.winner === "draw" ? "draw" : res.winner === 0 ? "win" : "loss";
   streak = outcome === "win" ? streak + 1 : 0;
