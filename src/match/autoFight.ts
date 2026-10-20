@@ -1,7 +1,7 @@
 // Bot-vs-bot fights played out with nobody watching: the balance sim, and the career circuit's undercard.
 
 import { DEFAULT_CONFIG, DEFAULT_DECK, createGame, resolveTurn } from "../engine";
-import type { FighterId, GameState } from "../engine";
+import type { Area, FighterId, GameState } from "../engine";
 import { endTime } from "../engine/stats";
 import type { Bot } from "../ai";
 
@@ -12,6 +12,8 @@ export interface AutoFighter {
   health?: number;
   /** Max stamina; the default when unset. */
   stamina?: number;
+  /** Head / body / legs health; the defaults when unset. */
+  areas?: Record<Area, number>;
 }
 
 /** Play a whole fight between two bots and return the final state. */
@@ -24,6 +26,7 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
     decks: [a.bot.deck ?? DEFAULT_DECK, b.bot.deck ?? DEFAULT_DECK],
     health: [a.health ?? DEFAULT_CONFIG.maxHealth, b.health ?? DEFAULT_CONFIG.maxHealth],
     stamina: [a.stamina ?? DEFAULT_CONFIG.maxStamina, b.stamina ?? DEFAULT_CONFIG.maxStamina],
+    areas: [a.areas, b.areas],
   });
   while (state.winner === null) state = resolveTurn(state, [a.bot.choose(state, 0), b.bot.choose(state, 1)]);
   return state;
