@@ -15,6 +15,8 @@ import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
+import { EDGE, venueOf } from "./venue";
+import type { Venue } from "./venue";
 
 const SIZE = 34;
 /** The floor is squashed vertically by this much to tip it back into a 3/4 view; fighters stand upright on it. */
@@ -22,6 +24,9 @@ const TILT = 0.6;
 /** Height of the cage fence and thickness of the mat under it, in board units. */
 const FENCE_H = 46;
 const SLAB = 10;
+/** Heights of a boxing ring's ropes and corner posts, in board units. */
+const ROPES = [12, 22, 32];
+const RING_POST_H = 36;
 
 interface Props {
   state: GameState;
@@ -291,6 +296,17 @@ function cageCorners(radius: number): { x: number; y: number }[] {
   return Array.from({ length: 6 }, (_, i) => ({ x: r * Math.cos((Math.PI / 3) * i), y: r * Math.sin((Math.PI / 3) * i) }));
 }
 
+/**
+ * Corners of a square ring or wrestling mat around a board of `radius`, clockwise from the front right: wide enough
+ * for the board's outermost hexes left and right (their points) and front and back (their flat sides).
+ */
+function squareCorners(radius: number): { x: number; y: number }[] {
+  const across = (Math.sqrt(3) * radius + Math.sqrt(3) / 2) * SIZE;
+  const deep = (1.5 * radius + 1) * SIZE;
+  const hw = Math.max(across, deep) + 10;
+  return [{ x: hw, y: hw }, { x: -hw, y: hw }, { x: -hw, y: -hw }, { x: hw, y: -hw }];
+}
+
 const pts = (ps: { x: number; y: number }[]) => ps.map((q) => `${q.x},${q.y}`).join(" ");
 
 /** One side of the fence, from corner i to i + 1, standing on the tilted floor. */
@@ -316,6 +332,31 @@ function FencePost({ at }: { at: { x: number; y: number } }) {
   );
 }
 
+/** One side of the ring: three ropes between the posts. */
+function RopeSide({ a, b }: { a: { x: number; y: number }; b: { x: number; y: number } }) {
+  const [ax, ay, bx, by] = [a.x, a.y * TILT, b.x, b.y * TILT];
+  return (
+    <g>
+      {ROPES.map((h) => (
+        <line key={h} className="ring-rope" x1={ax} y1={ay - h} x2={bx} y2={by - h} />
+      ))}
+    </g>
+  );
+}
+
+/** A ring post, with its turnbuckle pads in the corner's colour: blue, red, or white for the neutral corners. */
+function RingPost({ at, corner }: { at: { x: number; y: number }; corner: "blue" | "red" | "neutral" }) {
+  const y = at.y * TILT;
+  return (
+    <g>
+      <rect className="ring-post" x={at.x - 2.5} y={y - RING_POST_H} width={5} height={RING_POST_H} rx={1} />
+      <rect className={`ring-pad ${corner}`} x={at.x - 4} y={y - RING_POST_H + 2} width={8} height={RING_POST_H - 6} rx={2} />
+    </g>
+  );
+}
+/** Blue's corner is the back left (where they start), red's the front right. */
+const ringCorner = (i: number) => (i === 2 ? "blue" : i === 0 ? "red" : "neutral");
+
 type Pt = { x: number; y: number };
 
 /** How far the door swings open, past square to the fence. */
@@ -325,8 +366,8 @@ const DOOR_OPEN_DEG = 100;
  * The cage door, in the front-left side of the fence (corners 2 to 3). It's hinged at its front end and swings
  * outward. Also the walkers' waypoints through it and where the referee stands to open it. All on the floor, untilted.
  */
-function cageDoor(corners: Pt[]) {
-  const [a, b] = [corners[2], corners[3]];
+function cageDoor(corners: Pt[], side: number) {
+  const [a, b] = [corners[side], corners[side + 1]];
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const along = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
   const m = Math.hypot(a.x + b.x, a.y + b.y);
@@ -480,15 +521,20 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
   const fx = effects ? attackEffects(state, effects.events) : [];
-  const corners = cageCorners(radius);
+  const venue: Venue = venueOf(state.config.ruleset);
+  // The cage is a hexagon; the ring and the wrestling mat are square.
+  const corners = venue === "cage" ? cageCorners(radius) : squareCorners(radius);
+  const n = corners.length;
   const cageR = corners[0].x;
-  const backY = corners[4].y * TILT;
+  const backY = Math.min(...corners.map((c) => c.y)) * TILT;
   const top = Math.min(backY - FENCE_H - 10, -1.5 * radius * SIZE * TILT - FIGURE_HEIGHT - 16);
-  const bottom = -backY + SLAB + 4;
+  const bottom = Math.max(...corners.map((c) => c.y)) * TILT + SLAB + 4;
   const viewBox = `${-cageR - 8} ${top} ${2 * cageR + 16} ${bottom - top}`;
   // Fence sides whose middle is behind the centre are drawn before the fighters; the rest in front of them.
-  const sides = corners.map((a, i) => ({ a, b: corners[(i + 1) % 6], back: a.y + corners[(i + 1) % 6].y < 0 }));
-  const door = cageDoor(corners);
+  const sides = corners.map((a, i) => ({ a, b: corners[(i + 1) % n], back: a.y + corners[(i + 1) % n].y < 0 }));
+  // The way in: the cage door in its front-left side, or through the ropes (or onto the mat) on the left.
+  const doorSide = venue === "cage" ? 2 : 1;
+  const door = cageDoor(corners, doorSide);
   const motion = !reducedMotion();
   // Walkouts: the referee opens the door, and each fighter comes out of the tunnel, through it, to their corner.
   const walkout = scene?.kind === "walkout" && motion ? scene : null;
@@ -507,12 +553,13 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     let delta = TUNNEL.angle - start;
     while (delta > Math.PI) delta -= 2 * Math.PI;
     while (delta <= -Math.PI) delta += 2 * Math.PI;
+    // Round the outside of each corner on the way (a square's corners stick out further than a hexagon's).
     const via = corners
-      .map((_, i) => (Math.PI / 3) * i)
-      .map((a) => ({ a, d: ((((a - start) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI }))
+      .map((c) => ({ a: Math.atan2(c.y, c.x), r: Math.max(out, Math.hypot(c.x, c.y) * 1.1) }))
+      .map(({ a, r }) => ({ a, r, d: ((((a - start) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI }))
       .filter(({ d }) => (delta > 0 ? d > 0.05 && d < delta - 0.05 : d < -0.05 && d > delta + 0.05))
       .sort((p, q) => Math.abs(p.d) - Math.abs(q.d))
-      .map(({ a }) => ({ x: out * Math.cos(a), y: out * Math.sin(a) }));
+      .map(({ a, r }) => ({ x: r * Math.cos(a), y: r * Math.sin(a) }));
     return [{ x: out * Math.cos(start), y: out * Math.sin(start) }, ...via];
   };
   const walkRoute = (f: FighterState): Route => route(tunnel, hexToPixel(f.hex, SIZE));
@@ -632,8 +679,10 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     return { x, y: y * TILT };
   };
   const moveStyle = (x: number, y: number, ms = MOVE_MS) => ({ transform: `translate(${x}px, ${y}px)`, transition: `transform ${ms}ms ease-in-out` });
-  // The winner goes up on the side of the cage nearest them.
-  const climbAt = scene?.kind === "celebrate" ? { x: Math.sign(screen(state.fighters[scene.winner].hex).x || 1) * cageR * 0.94, y: 0 } : null;
+  // The winner goes up on the side of the cage (or the ropes) nearest them; on a mat there's nothing to climb.
+  const climbAt = scene?.kind === "celebrate"
+    ? venue === "mat" ? screen(state.fighters[scene.winner].hex) : { x: Math.sign(screen(state.fighters[scene.winner].hex).x || 1) * cageR * 0.94, y: 0 }
+    : null;
   /** Which way a fighter faces, from where the two of them stand. */
   const facingOf = (f: FighterState): 1 | -1 => {
     const dx = hexToPixel(state.fighters[opponentOf(f.id)].hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
@@ -707,7 +756,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           : null;
     const stage =
       winner
-          ? { className: "climb", style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
+          ? { className: `climb ${venue === "mat" ? "flat" : ""}`, style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
           : { className: seated ? "sitting" : "", style: lower ? { transform: `translate(0px, ${lower}px)` } : {} };
     const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
     swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
@@ -758,7 +807,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             {f.downed
               ? "DOWN"
               : state.phase === "clinch"
-                ? state.top === f.id ? "DOMINANT" : "CAGED"
+                ? state.top === f.id ? "DOMINANT" : EDGE[venue].label
                 : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
           </text>
         )}
@@ -1096,7 +1145,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
 
 
   return (
-    <svg viewBox={viewBox} className="board">
+    <svg viewBox={viewBox} className={`board ${venue}`} data-sides={n}>
       <defs>
         {/* Direction of the strike: straights point outward from the attacker, sweeps travel along the arc */}
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
@@ -1136,6 +1185,13 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             </g>
           );
         })}
+        {venue === "mat" && (
+          // The wrestling circle painted on the mat, and the little one in the middle where they start.
+          <g pointerEvents="none">
+            <circle className="mat-circle" cx={0} cy={0} r={(1.5 * radius + 0.6) * SIZE} />
+            <circle className="mat-circle centre" cx={0} cy={0} r={SIZE * 0.9} />
+          </g>
+        )}
         {bloodSplatters(state).map((b) => (
           <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
         ))}
@@ -1176,8 +1232,10 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           </g>
         )}
       </g>
-      {sides.filter((s) => s.back).map((s, i) => <FencePanel key={`back-${i}`} a={s.a} b={s.b} />)}
-      {corners.filter((c) => c.y < -1).map((c, i) => <FencePost key={`bpost-${i}`} at={c} />)}
+      {venue === "cage" && sides.filter((s) => s.back).map((s, i) => <FencePanel key={`back-${i}`} a={s.a} b={s.b} />)}
+      {venue === "cage" && corners.filter((c) => c.y < -1).map((c, i) => <FencePost key={`bpost-${i}`} at={c} />)}
+      {venue === "ring" && sides.filter((s) => s.back).map((s, i) => <RopeSide key={`back-${i}`} a={s.a} b={s.b} />)}
+      {venue === "ring" && corners.map((c, i) => c.y < -1 && <RingPost key={`bpost-${i}`} at={c} corner={ringCorner(i)} />)}
       {plannedMoves.map((h, i) => {
         const { x, y } = screen(h);
         return (
@@ -1204,9 +1262,16 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
         .sort((a, b) => a.y - b.y)
         .map((a) => a.node)}
       {/* The near side of the cage, see-through, in front of everything on the mat */}
-      <g className="fence-front" pointerEvents="none">
+      {venue === "ring" && (
+        // The ring's near ropes and posts, in front of everyone in it.
+        <g className="ropes-front" pointerEvents="none">
+          {sides.map((s, i) => !s.back && <RopeSide key={`front-${i}`} a={s.a} b={s.b} />)}
+          {corners.map((c, i) => c.y >= -1 && <RingPost key={`fpost-${i}`} at={c} corner={ringCorner(i)} />)}
+        </g>
+      )}
+      {venue === "cage" && <g className="fence-front" pointerEvents="none">
         {sides.map((s, i) =>
-          s.back ? null : i === 2 ? (
+          s.back ? null : i === doorSide ? (
             // The door's side: fence either side of the doorway; the door itself goes on top, after anyone outside.
             <g key="front-door">
               <FencePanel a={s.a} b={door.hinge} />
@@ -1218,12 +1283,12 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           ),
         )}
         {corners.filter((c) => c.y >= -1).map((c, i) => <FencePost key={`fpost-${i}`} at={c} />)}
-      </g>
+      </g>}
       {walkout && state.fighters.map(outsideNode)}
       {teamScene && motion && team.map((t) => teamWalker(t, "outside"))}
       {ringScene && ringWalker("outside")}
       {exitWalker("outside")}
-      <CageDoor door={door} moves={doorMoves ?? {}} runKey={doorRunKey} />
+      {venue === "cage" && <CageDoor door={door} moves={doorMoves ?? {}} runKey={doorRunKey} />}
       {/* Replay labels float over the fighters' heads */}
       {fx.length > 0 && (
         <g key={`fxt-${effects!.key}`} className="fx" pointerEvents="none">

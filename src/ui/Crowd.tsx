@@ -8,6 +8,7 @@ import { getCard } from "../engine";
 import type { AttackCard, GameEvent, Phase } from "../engine";
 import { ATTACK_GAP_MS, MOVE_MS } from "./Board";
 import { LAYERS, paintArena, type Fan, type Seat } from "./arena";
+import type { Venue } from "./venue";
 import { setCrowdExcitement } from "./sound";
 
 const IDLE: Record<Phase, string[]> = {
@@ -136,6 +137,8 @@ interface Props {
   replay: { key: number; events: GameEvent[] } | null;
   /** No shouts while the fight is paused (tutorial reading, stats, rules) or over. */
   quiet?: boolean;
+  /** The cage or the ring, in an arena; or the wrestling mat, in a school gym. */
+  venue?: Venue;
 }
 
 /** Big moments: always get a shout and a call, and the stands go wild. */
@@ -150,7 +153,7 @@ function bobTiming(k: number) {
 type Rect = { left: number; top: number; right: number; bottom: number };
 const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
+export function Crowd({ phase, turn, walkers, replay, quiet, venue = "cage" }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLCanvasElement>(null);
   const fixturesRef = useRef<HTMLCanvasElement>(null);
@@ -197,10 +200,15 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
       const w = Math.round(wrap.width);
       const h = Math.round(wrap.height);
       if (!w || !h || !mat.width) return;
-      const r = mat.width / 2;
-      // The mat is a hexagon with corners left and right: its height is 2·r·sin 60° after the floor's squash.
-      const geometry = { cx: mat.left + r - wrap.left, cy: mat.top + mat.height / 2 - wrap.top, r, tilt: mat.height / (2 * r * Math.sin(Math.PI / 3)) };
-      const painted = paintArena(back, bl, fixtures, fl, w, h, geometry);
+      const half = mat.width / 2;
+      const cx = mat.left + half - wrap.left;
+      const cy = mat.top + mat.height / 2 - wrap.top;
+      // The cage's mat is a hexagon with corners left and right: its height is 2·r·sin 60° after the floor's squash.
+      // The ring and the wrestling mat are squares, side on: corners on the diagonals, as deep as they are wide.
+      const geometry = venue === "cage"
+        ? { cx, cy, r: half, tilt: mat.height / (2 * half * Math.sin(Math.PI / 3)), sides: 6 }
+        : { cx, cy, r: half * Math.SQRT2, tilt: mat.height / mat.width, sides: 4 };
+      const painted = paintArena(back, bl, fixtures, fl, w, h, geometry, venue === "mat" ? "gym" : "arena");
       fans.current = painted.fans;
       desk.current = painted.desk;
     };
@@ -214,7 +222,7 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
       ro.disconnect();
       clearTimeout(pending);
     };
-  }, []);
+  }, [venue]);
 
   /**
    * What a bubble mustn't cover, in arena coordinates: the mat, the fighters, the referee and his shout, the desk's
@@ -305,7 +313,9 @@ export function Crowd({ phase, turn, walkers, replay, quiet }: Props) {
       const r = big ?? rs[Math.floor(Math.random() * rs.length)];
       later(r?.at ?? MOVE_MS + 400, () => {
         if (quietRef.current && !big) return;
-        say(pick(r ? REACT[r.kind] : IDLE[phase]));
+        // No cage to get off in a ring or on a mat.
+        const idle = IDLE[phase].map((l) => (venue === "cage" ? l : l === "Get off the cage!" ? (venue === "ring" ? "Get off the ropes!" : "Back to the middle!") : l));
+        say(pick(r ? REACT[r.kind] : idle));
       });
     }
     if (big || hurt || --callIn.current <= 0) {

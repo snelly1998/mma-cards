@@ -3,6 +3,7 @@
 
 import { DEFENSES, getCard, guardFor } from "../engine";
 import type { AttackCard, FighterId, GameEvent, GameState } from "../engine";
+import { EDGE, venueOf } from "./venue";
 
 const TIPS_KEY = "mma-cards:coach-tips";
 
@@ -69,7 +70,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
       case "from mount":
         return "Ground and pound from mount crits. Pass escapes back to guard; Block covers the strikes.";
       case "pinned against the cage":
-        return `You're pinned on the cage, so their ${name} crit. Clinch Pass turns them onto the cage; Break Away gets you out.`;
+        return `You're pinned ${EDGE[venueOf(state.config.ruleset)].on}, so their ${name} crit. Clinch Pass turns them around; Break Away gets you out.`;
       case "a counter off the slip":
         return `They slipped your strike last turn, so their ${name} crit. A slip sets up a crit on the next turn.`;
       case "head movement leaves the body open":

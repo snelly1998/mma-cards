@@ -44,6 +44,7 @@ import { Spotlight } from "./Tutorial";
 import { LoadingScreen, Spinner, useScreenReady } from "./Loading";
 import { TUTORIALS, TUTORIAL_KINDS, TUTORIAL_START, actTip, lessonStart, prepareLesson } from "./lessons";
 import type { Tip, TutorialKind, TutorialState } from "./lessons";
+import { EDGE, venueOf } from "./venue";
 
 /** `?tutorial=advanced` opens that course; any other value (e.g. `?tutorial=1`) the basics. */
 function tutorialParam(p: URLSearchParams): TutorialKind | null {
@@ -79,7 +80,10 @@ export function App() {
     if (t) return tutorialMatch(t);
     const vs = params.get("vs");
     const bot = vs !== null ? TEST_BOTS[Number(vs)] : undefined;
-    return bot ? botMatch(bot, bot.name, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds, undefined, undefined, undefined, undefined, undefined, difficulty.tellChance) : null;
+    // `&rules=boxing` or `&rules=wrestling` fights it under that sport's rules (in the ring, or on the mat).
+    const rules = params.get("rules");
+    const ruleset = rules === "boxing" || rules === "wrestling" ? rules : "mma";
+    return bot ? botMatch(bot, bot.name, difficulty.botHealth, DEFAULT_CONFIG.maxHealth, rounds, undefined, undefined, undefined, undefined, undefined, difficulty.tellChance, undefined, ruleset) : null;
   });
   /** The saved career (undefined while IndexedDB is still loading), and the career bout being fought, if any. */
   const [career, setCareer] = useState<Career | null | undefined>(undefined);
@@ -909,11 +913,12 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     setOpponentReady(false);
   }
 
+  const venue = venueOf(view.config.ruleset);
   const phaseText =
     view.phase === "ground"
       ? `GROUND · ${view.top === PLAYER ? (view.mount ? "mount" : "top") : view.mount ? "mounted" : "bottom"}`
       : view.phase === "clinch"
-        ? `CLINCH · ${view.top === PLAYER ? "dominant" : "on the cage"}`
+        ? `CLINCH · ${view.top === PLAYER ? "dominant" : EDGE[venue].on}`
         : view.fighters[PLAYER].downed
           ? "STANDING · you're down"
           : "STANDING";
@@ -978,7 +983,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                   <span className="muted" data-tut={`guard-${f.id}`}>
                     {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                     {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
-                    {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : "on the cage"}`}
+                    {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : EDGE[venue].on}`}
                   </span>
                 </div>
                 <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" tut={`hp-${f.id}`} />
@@ -1009,7 +1014,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
 
       <div className="main">
         <div className="board-wrap" data-tut="board">
-          <Crowd phase={view.phase} turn={state.turn} walkers={scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart"} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
+          <Crowd venue={venue} phase={view.phase} turn={state.turn} walkers={scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart"} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
           <Board
             state={scene?.kind === "corner" || scene?.kind === "roundStart" ? state : view}
             scene={scene}

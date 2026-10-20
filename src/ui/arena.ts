@@ -1,7 +1,8 @@
-// Painting the arena around the cage: a lit floor, tiered stands in rings all the way round (fans behind the cage face
+// Painting the arena around the cage (or the boxing ring, whose stands are square like it): a lit floor, tiered stands in rings all the way round (fans behind the cage face
 // the camera, fans in front are seen from behind, watching the fight), with the commentary team sat in the front row at
 // the front right and the red-faced guy at his monitor at the back left, blending in with everyone else. Pure canvas
-// drawing; Crowd.tsx owns the layers and the behaviour.
+// drawing; Crowd.tsx owns the layers and the behaviour. Wrestling's different: a school gym, a wooden floor and a few
+// rows of bleachers up against a painted block wall.
 
 import { composeFace, faceLayers, lookPalette, mix, paint, randomLook } from "../sprites/face";
 import type { FaceLook, Grid } from "../sprites/face";
@@ -19,7 +20,14 @@ export interface CageGeometry {
   r: number;
   /** Vertical squash of the floor (screen y per floor unit). */
   tilt: number;
+  /** 6 for the cage's hexagon (corners left and right), 4 for a square ring or mat (corners on the diagonals). */
+  sides: number;
 }
+
+/** A packed arena, or a school gym's few rows of bleachers. */
+export type Hall = "arena" | "gym";
+/** Rows of bleachers in the gym. */
+const GYM_ROWS = 3;
 
 /** One fan: which layer (front = drawn over the cage) and the top-centre of their head. */
 export interface Fan {
@@ -109,14 +117,17 @@ function project(g: CageGeometry, x: number, y: number, rise = 0) {
   return { x: g.cx + x, y: g.cy + y * g.tilt - rise };
 }
 
-/** Points spaced about `step` apart around a hexagon of corner radius `rho` (same orientation as the mat). */
-function hexRing(rho: number, step: number, rand: () => number): { x: number; y: number }[] {
+/** The angle of corner `i` of the mat's outline: from +x for the hexagon, from the diagonal for a square. */
+const cornerAngle = (g: CageGeometry, i: number) => (2 * Math.PI * i) / g.sides + (g.sides === 4 ? Math.PI / 4 : 0);
+
+/** Points spaced about `step` apart around the mat's outline grown to corner radius `rho`. */
+function hexRing(g: CageGeometry, rho: number, step: number, rand: () => number): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i;
-    const b = (Math.PI / 3) * (i + 1);
+  for (let i = 0; i < g.sides; i++) {
+    const a = cornerAngle(g, i);
+    const b = cornerAngle(g, i + 1);
     const [ax, ay, bx, by] = [rho * Math.cos(a), rho * Math.sin(a), rho * Math.cos(b), rho * Math.sin(b)];
-    const n = Math.max(1, Math.round(rho / step));
+    const n = Math.max(1, Math.round((2 * rho * Math.sin(Math.PI / g.sides)) / step));
     for (let k = 0; k < n; k++) {
       const t = (k + 0.3 + rand() * 0.4) / n;
       out.push({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t });
@@ -127,8 +138,8 @@ function hexRing(rho: number, step: number, rand: () => number): { x: number; y:
 
 function hexPath(ctx: CanvasRenderingContext2D, g: CageGeometry, rho: number) {
   ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i;
+  for (let i = 0; i < g.sides; i++) {
+    const a = cornerAngle(g, i);
     const p = project(g, rho * Math.cos(a), rho * Math.sin(a));
     if (i) ctx.lineTo(p.x, p.y);
     else ctx.moveTo(p.x, p.y);
@@ -423,6 +434,116 @@ function paintTunnel(floor: CanvasRenderingContext2D, rails: CanvasRenderingCont
   }
 }
 
+// ---------- The school gym ----------
+
+/** Gym floor: varnished maple boards, a painted court line, all lit evenly. */
+function paintGymFloor(ctx: CanvasRenderingContext2D, g: CageGeometry, w: number, h: number, base: number) {
+  ctx.fillStyle = "#c79a5f";
+  ctx.fillRect(0, 0, w, h);
+  // Boards run left to right; their ends are staggered.
+  const board = Math.max(4, Math.round(base * 0.32));
+  for (let y = 0, row = 0; y < h; y += board, row++) {
+    ctx.fillStyle = row % 3 === 0 ? "rgba(120, 72, 30, 0.12)" : row % 3 === 1 ? "rgba(255, 230, 190, 0.08)" : "rgba(0, 0, 0, 0)";
+    ctx.fillRect(0, y, w, board);
+    ctx.fillStyle = "rgba(90, 52, 20, 0.28)";
+    ctx.fillRect(0, y, w, 1);
+    for (let x = ((row * 37) % 5) * base * 0.9; x < w; x += base * 4.5) ctx.fillRect(Math.round(x), y, 1, board);
+  }
+  // A basketball court's line, round the mat at a distance.
+  ctx.strokeStyle = "rgba(250, 250, 250, 0.55)";
+  ctx.lineWidth = Math.max(2, base * 0.12);
+  const lx = g.r * 1.7;
+  const ly = g.r * 1.15 * g.tilt;
+  ctx.strokeRect(Math.round(g.cx - lx), Math.round(g.cy - ly), Math.round(lx * 2), Math.round(ly * 2));
+  // Soft light from the high windows.
+  const glow = ctx.createRadialGradient(g.cx, g.cy, g.r * 0.3, g.cx, g.cy, Math.max(w, h));
+  glow.addColorStop(0, "rgba(255, 245, 225, 0.12)");
+  glow.addColorStop(1, "rgba(40, 25, 10, 0.25)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+}
+
+/**
+ * The back of the gym: a painted block wall with a stripe and championship banners, down to the top row of the
+ * bleachers, and the bleachers' benches under each row of fans in the back half (the rest sit on folding chairs).
+ */
+function paintGymStands(ctx: CanvasRenderingContext2D, g: CageGeometry, all: Slot[], floorR: number, base: number, w: number) {
+  const backRow = all.filter((f) => !f.front);
+  const wallFoot = Math.round(Math.min(g.cy - g.r * g.tilt * 1.3, ...backRow.map((f) => f.y - f.size * 1.5)));
+  if (wallFoot > 0) {
+    ctx.fillStyle = "#ddd5c4";
+    ctx.fillRect(0, 0, w, wallFoot);
+    const bh = Math.max(5, Math.round(base * 0.55));
+    const bw = bh * 2;
+    ctx.fillStyle = "rgba(60, 50, 35, 0.13)";
+    for (let y = wallFoot, row = 0; y > 0; y -= bh, row++) {
+      ctx.fillRect(0, y, w, 1);
+      for (let x = (row % 2) * (bw / 2); x < w; x += bw) ctx.fillRect(Math.round(x), y - bh, 1, bh);
+    }
+    // The school's stripe, and a dark baseboard where the wall meets the floor.
+    const stripe = Math.round(wallFoot * 0.55);
+    ctx.fillStyle = "#7a1f2b";
+    ctx.fillRect(0, stripe, w, Math.max(4, Math.round(base * 0.45)));
+    ctx.fillStyle = "#c9a13a";
+    ctx.fillRect(0, stripe + Math.max(4, Math.round(base * 0.45)), w, Math.max(1, Math.round(base * 0.1)));
+    ctx.fillStyle = "#4a3f33";
+    ctx.fillRect(0, wallFoot - Math.max(2, Math.round(base * 0.2)), w, Math.max(2, Math.round(base * 0.2)));
+    // Banners hung up high: last few years' state titles.
+    const bannerW = base * 2.2;
+    const bannerH = Math.min(stripe - 4, base * 3);
+    if (bannerH > base) {
+      const years = ["2019", "2021", "2022", "2024"];
+      const n = Math.max(1, Math.min(years.length, Math.floor(w / (bannerW * 3))));
+      ctx.textAlign = "center";
+      for (let i = 0; i < n; i++) {
+        const x = Math.round(((i + 0.5) * w) / n - bannerW / 2);
+        const y = 2;
+        ctx.fillStyle = i % 2 ? "#c9a13a" : "#7a1f2b";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + bannerW, y);
+        ctx.lineTo(x + bannerW, y + bannerH);
+        ctx.lineTo(x + bannerW / 2, y + bannerH * 0.82);
+        ctx.lineTo(x, y + bannerH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = i % 2 ? "#7a1f2b" : "#f3e6c4";
+        ctx.font = `800 ${Math.max(6, Math.round(base * 0.42))}px system-ui, sans-serif`;
+        ctx.fillText("STATE", x + bannerW / 2, y + bannerH * 0.3);
+        ctx.fillText("CHAMPS", x + bannerW / 2, y + bannerH * 0.48);
+        ctx.fillText(years[i], x + bannerW / 2, y + bannerH * 0.68);
+      }
+    }
+  }
+  // Benches: aluminium planks under each row behind the mat, following the row's rise.
+  for (let ring = 0; ring < GYM_ROWS; ring++) {
+    const rho = floorR * 1.06 + ring * base * 1.05;
+    const pts: Pt[] = [];
+    for (const p of hexRing(g, rho, base * 0.5, () => 0.5)) {
+      const depth = p.y / rho;
+      if (depth > 0.1) {
+        if (pts.length) drawBench(ctx, pts.splice(0), base);
+        continue;
+      }
+      const rise = ring * base * 0.55 * Math.max(0, 0.6 - depth);
+      const size = base * (0.9 + depth * 0.3);
+      pts.push({ x: g.cx + p.x, y: g.cy + p.y * g.tilt - rise - size * 0.05 });
+    }
+    if (pts.length) drawBench(ctx, pts, base);
+  }
+}
+
+function drawBench(ctx: CanvasRenderingContext2D, pts: Pt[], base: number) {
+  if (pts.length < 2) return;
+  for (const [color, dy, width] of [["#5d636c", base * 0.32, base * 0.3], ["#b5bbc4", 0, base * 0.22]] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    pts.forEach((q, k) => (k ? ctx.lineTo(q.x, q.y + dy) : ctx.moveTo(q.x, q.y + dy)));
+    ctx.stroke();
+  }
+}
+
 // ---------- The whole arena ----------
 
 interface Slot {
@@ -447,7 +568,7 @@ interface Slot {
  * sit in the front row at the front right, the monitor guy in the front row at the back left — the same size and
  * facing the same way as the fans around them. Returns every fan's seat and the commentators'.
  */
-export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElement[], fixtures: HTMLCanvasElement, frontLayers: HTMLCanvasElement[], w: number, h: number, g: CageGeometry): ArenaPaint {
+export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElement[], fixtures: HTMLCanvasElement, frontLayers: HTMLCanvasElement[], w: number, h: number, g: CageGeometry, hall: Hall = "arena"): ArenaPaint {
   for (const c of [back, ...backLayers, fixtures, ...frontLayers]) {
     c.width = w;
     c.height = h;
@@ -464,32 +585,36 @@ export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElemen
     return r.value;
   };
 
-  // The dark bowl, then the floor around the cage, lit from above, and the barrier wall at its edge.
-  ctx.fillStyle = "#0b0c0f";
-  ctx.fillRect(0, 0, w, h);
-  const floorR = g.r * 1.24;
-  const light = ctx.createRadialGradient(g.cx, g.cy, g.r * 0.4, g.cx, g.cy, floorR * 1.1);
-  light.addColorStop(0, "#2c3039");
-  light.addColorStop(1, "#15171c");
-  ctx.fillStyle = light;
-  hexPath(ctx, g, floorR);
-  ctx.fill();
-  ctx.strokeStyle = "#3a3e47";
-  ctx.lineWidth = Math.max(2, g.r * 0.012);
-  hexPath(ctx, g, floorR);
-  ctx.stroke();
-
+  const gym = hall === "gym";
   // Fan size follows the board's scale; nearer the camera (lower on screen) is bigger.
   const base = Math.max(12, g.r * 0.062);
+  const floorR = g.r * (gym ? 1.12 : 1.24);
+  if (gym) paintGymFloor(ctx, g, w, h, base);
+  else {
+    // The dark bowl, then the floor around the cage, lit from above, and the barrier wall at its edge.
+    ctx.fillStyle = "#0b0c0f";
+    ctx.fillRect(0, 0, w, h);
+    const light = ctx.createRadialGradient(g.cx, g.cy, g.r * 0.4, g.cx, g.cy, floorR * 1.1);
+    light.addColorStop(0, "#2c3039");
+    light.addColorStop(1, "#15171c");
+    ctx.fillStyle = light;
+    hexPath(ctx, g, floorR);
+    ctx.fill();
+    ctx.strokeStyle = "#3a3e47";
+    ctx.lineWidth = Math.max(2, g.r * 0.012);
+    hexPath(ctx, g, floorR);
+    ctx.stroke();
+  }
 
   // Rings of fans, from the barrier outward until they're off screen. Rows climb as they go back (up the screen)
   // and flatten out toward the front, so the front stands never rise into the cage.
   const { faces, backs } = fanSprites();
   const all: Slot[] = [];
-  for (let ring = 0; ring < 60; ring++) {
+  for (let ring = 0; ring < (gym ? GYM_ROWS : 60); ring++) {
     const rho = floorR * 1.06 + ring * base * 1.05;
     let visible = false;
-    for (const p of hexRing(rho, base * 1.0, rand)) {
+    // The gym's not full: a seat here and there's empty.
+    for (const p of hexRing(g, rho, base * 1.0, rand).filter(() => !gym || rand() < 0.6)) {
       const depth = p.y / rho; // -1 at the back, +1 at the front
       const rise = ring * base * 0.55 * Math.max(0, 0.6 - depth);
       const s = project(g, p.x, p.y, rise);
@@ -499,7 +624,8 @@ export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElemen
       const front = depth > 0.12;
       all.push({
         x: s.x, y: s.y, size, front, ring,
-        shade: Math.min(SHADES - 1, Math.floor(ring * 0.35 + (front ? 2 : 0))),
+        // The gym's lights are on everyone; the arena's are on the cage, and the stands fade back into the dark.
+        shade: Math.min(SHADES - 1, gym ? (front ? 1 : 0) : Math.floor(ring * 0.35 + (front ? 2 : 0))),
         sprite: Math.floor(rand() * faces.length),
         shirt: SHIRTS[Math.floor(rand() * SHIRTS.length)],
         style: ((r) => (r < 0.6 ? "plain" : r < 0.8 ? "stripe" : "logo"))(rand()) as ShirtStyle,
@@ -522,6 +648,7 @@ export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElemen
     return along > floorR * 0.9 && Math.abs(across) < tunnelHalf + pad;
   };
   for (let k = all.length - 1; k >= 0; k--) if (inTunnel(all[k], all[k].size * 0.7)) all.splice(k, 1);
+  if (gym) paintGymStands(ctx, g, all, floorR, base, w);
   paintTunnel(ctx, fx, g, floorR, tunnelDir, tunnelHalf, w, h);
 
   // Seat the regulars. The commentators: three neighbours in the front row, cage side, toward the front right.
@@ -531,7 +658,7 @@ export function paintArena(back: HTMLCanvasElement, backLayers: HTMLCanvasElemen
   // Best on the flat front edge, right of centre (a level row); if that's off screen, the diagonal front-right edge.
   const rho0 = floorR * 1.06;
   const frontRow = all.filter((f) => f.ring === 0 && f.front && onScreen(f)).sort((a, b) => a.x - b.x);
-  const flatAt = project(g, rho0 * 0.3, rho0 * Math.sin(Math.PI / 3));
+  const flatAt = project(g, rho0 * 0.3, rho0 * Math.cos(Math.PI / g.sides));
   const flat = nearest(frontRow.slice(1, -1), flatAt);
   const middle = flat && Math.hypot(flat.x - flatAt.x, flat.y - flatAt.y) < flat.size * 2
     ? flat
