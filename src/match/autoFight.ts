@@ -14,6 +14,8 @@ export interface AutoFighter {
   stamina?: number;
   /** Head / body / legs health; the defaults when unset. */
   areas?: Record<Area, number>;
+  /** Perks (see `PERKS`); their card effects are already in the bot's deck. */
+  perks?: string[];
 }
 
 /** Play a whole fight between two bots and return the final state. */
@@ -27,6 +29,7 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
     health: [a.health ?? DEFAULT_CONFIG.maxHealth, b.health ?? DEFAULT_CONFIG.maxHealth],
     stamina: [a.stamina ?? DEFAULT_CONFIG.maxStamina, b.stamina ?? DEFAULT_CONFIG.maxStamina],
     areas: [a.areas, b.areas],
+    perks: [a.perks, b.perks],
   });
   while (state.winner === null) state = resolveTurn(state, [a.bot.choose(state, 0), b.bot.choose(state, 1)]);
   return state;
