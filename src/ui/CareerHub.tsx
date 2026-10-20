@@ -888,7 +888,10 @@ function ContractsScreen({ career, onSign, onSignSport, onOpen, onHome }: { care
                 </button>
               </strong>
               <span className="muted">
-                {r.wins}-{r.losses}-{r.draws} · {f.health} health{r.streak >= 2 ? ` · won ${r.streak} straight` : ""} · {STYLES[f.style].blurb}
+                {r.wins}-{r.losses}-{r.draws} · {f.health} health · {STYLES[f.style].blurb}
+              </span>
+              <span className={`contract-streak ${r.streak >= TITLE_STREAK ? "hot" : ""}`}>
+                Win streak: {r.streak}{r.streak >= TITLE_STREAK ? " 🔥" : ""}
               </span>
               <span className="muted">Likes: {scout(STYLES[f.style].bot)?.favourites.map((x) => x.attack).join(", ")}</span>
               <button className="primary contract-sign" onClick={() => onSign(id)}>Sign to fight {f.name.split(" ")[0]}</button>
