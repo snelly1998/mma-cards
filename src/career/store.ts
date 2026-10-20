@@ -20,8 +20,8 @@ import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, toggle
 import type { Moves } from "./moves";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
-import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, bossFor, newSport, opponentFor, sportFights, sportLabel } from "./sport";
-import type { CareerPath, Sport, SportCareer } from "./sport";
+import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, bossFor, isWorldsYear, newSport, newWorlds, opponentFor, sportFights, sportLabel, worldsOpponent } from "./sport";
+import type { CareerPath, Sport, SportCareer, Worlds } from "./sport";
 import { AVERAGE, WEIGHT_CLASSES, weightClassOf, weightRange } from "../sprites/build";
 import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
 import type { Legend } from "./hallOfFame";
@@ -52,7 +52,7 @@ export interface Career {
    * and the fight waits on the hub for you to advance to it. (Older saves with neither can't be resumed and go down as
    * thrown in.)
    */
-  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing or wrestling match, against `sport.next`. */ sport?: Sport } | null;
+  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing or wrestling match, against `sport.next`. */ sport?: Sport; /** A world championships match, against `worlds.next`. */ worlds?: boolean } | null;
   /** Your gym, your money and your training points. */
   training: Training;
   /** Your XP, the moves you know and how far they're trained, and your loadout. */
@@ -77,6 +77,10 @@ export interface Career {
   weight?: Weight;
   /** Your fighters before this one, who retired in this world, oldest first (unset: none). */
   legends?: Legend[];
+  /** Wrestling starters: the World Wrestling Championships you're invited to, wrestling in, or went to last (unset: never invited). */
+  worlds?: Worlds | null;
+  /** Every world championships you wrestled, oldest first: `finish` is an index into `WORLDS_FINISH`. */
+  worldsResults?: { year: number; finish: number }[];
 }
 
 /**
@@ -115,6 +119,55 @@ export function activeSport(c: Career): SportCareer | null {
   return c.sport && !c.sport.over ? c.sport : null;
 }
 
+/** The year it is on the circuit's calendar, as of the last card held. */
+function yearNow(c: Career): number {
+  return Math.floor(monthOf(c.circuit, c.circuit.held) / 12);
+}
+
+/** The world championships you're wrestling in now, if you are. */
+export function activeWorlds(c: Career): Worlds | null {
+  return c.worlds && c.worlds.entered && !c.worlds.over ? c.worlds : null;
+}
+
+/** The world championships invitation waiting on an answer: it stands for the year it's for. */
+export function worldsInvite(c: Career): Worlds | null {
+  const w = c.worlds;
+  return w && !w.entered && !w.over && w.year === yearNow(c) && !c.circuit.over ? w : null;
+}
+
+/** Started out wrestling, and it's a world championships year: the invitation comes, once a year. */
+function withWorldsInvite(c: Career): Career {
+  if (c.path !== "wrestling" || c.circuit.over) return c;
+  const year = yearNow(c);
+  if (!isWorldsYear(year) || c.worlds?.year === year || activeWorlds(c)) return c;
+  const worlds = newWorlds(c.sport?.seed ?? 0, year);
+  const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
+  const text = `${c.name}, you're invited to the ${year} World Wrestling Championships: sixteen of the best wrestlers on the planet, one bracket, wrestling rules. The first rounds are regional and national champions; by the final it's the unicorns, the best there are. ${money(WORLDS_ROUNDS[0].prize)} for every round you win, and ${money(WORLDS_ROUNDS[WORLDS_ROUNDS.length - 1].prize)} with the gold. It takes the place of your next fight${champ ? ", and it counts as a turn without defending your belt" : ""}. The invitation stands until the end of the year.`;
+  return { ...c, worlds, notices: [...c.notices, { from: "World Wrestling", text, action: "worlds" }] };
+}
+
+/** Say yes to the world championships: they take your next fight's place (the cards go on without you), and then it's the bracket. */
+export function enterWorlds(c: Career): Career {
+  const w = worldsInvite(c);
+  if (!w || c.inFight) return c;
+  const passed = sitOutFight(c, true);
+  return { ...passed, worlds: { ...w, entered: true }, notices: passed.notices.filter((n) => n.action !== "worlds") };
+}
+
+/** Turn the world championships down: maybe in four years. */
+export function declineWorlds(c: Career): Career {
+  const w = worldsInvite(c);
+  if (!w) return c;
+  return { ...c, worlds: { ...w, over: "declined" }, notices: c.notices.filter((n) => n.action !== "worlds") };
+}
+
+/** Step on the mat for your next world championships match. */
+export function signWorldsMatch(c: Career): Career {
+  const w = activeWorlds(c);
+  if (!w || c.inFight) return c;
+  return { ...c, inFight: { opponentId: w.next.id, opponent: w.next.name, title: w.round === WORLDS_ROUNDS.length - 1, signed: true, worlds: true } };
+}
+
 /** The fight the mic's for. */
 export interface Mic {
   level: Level;
@@ -130,7 +183,7 @@ export const CROWD_POP = 3;
 
 /** The mic only comes out for a finish: a KO or a submission you won. */
 export function earnsMic(r: { outcome: Outcome; method: Method }): boolean {
-  return r.outcome === "win" && (r.method === "KO" || r.method === "submission");
+  return r.outcome === "win" && (r.method === "KO" || r.method === "submission" || r.method === "pin");
 }
 /** A fight against the one you called out counts this many times over for popularity, win or lose. */
 export const RIVAL_POP = 2;
@@ -139,7 +192,7 @@ export interface Notice {
   from: string;
   text: string;
   /** A notice you can act on, not just dismiss: a league's contract offer (`level`), or a sponsor's (`sponsor`). */
-  action?: "sign" | "sponsor";
+  action?: "sign" | "sponsor" | "worlds";
   level?: Level;
   sponsor?: string;
 }
@@ -158,6 +211,8 @@ export interface FightRecord {
   level?: Level;
   /** A boxing or wrestling match, not MMA (its `level` is the amateurs', for its purse and popularity). */
   sport?: Sport;
+  /** A world championships match: the round it was in. */
+  worlds?: string;
   /** When it was (months counted from year 0), and the weight class (unset on fights from before weight classes). */
   month?: number;
   weightClass?: number;
@@ -564,6 +619,7 @@ export function dismissNotice(c: Career, index: number): Career {
 
 /** Sign to fight `opponentId` on the next card: the card in between is fought now, yours when you advance to it. */
 export function signFight(c: Career, opponentId: string): Career {
+  if (activeWorlds(c)) return c;
   const circuit = signBout(c.circuit, opponentId);
   const aged = aging(c, c.training, circuit);
   return {
@@ -578,7 +634,7 @@ export function signFight(c: Career, opponentId: string): Career {
 /** Sign for your next boxing or wrestling match: the cards in between are fought now, and time moves on as for MMA. */
 export function signSportFight(c: Career): Career {
   const sport = activeSport(c);
-  if (!sport || c.inFight || c.circuit.over) return c;
+  if (!sport || c.inFight || c.circuit.over || activeWorlds(c)) return c;
   const circuit = signBout(c.circuit, null);
   const aged = aging(c, c.training, circuit);
   const { next } = sport;
@@ -595,8 +651,8 @@ export function signSportFight(c: Career): Career {
  * Sit the next fight out: the cards a fight would take are held without you, and you still get your fight camp (the gym's
  * training points, for its fee). A champion who sits out `STRIP_AFTER` turns in a row is stripped of the belt.
  */
-export function sitOutFight(c: Career): Career {
-  if (c.inFight || c.circuit.over) return c;
+export function sitOutFight(c: Career, worlds = false): Career {
+  if (c.inFight || c.circuit.over || activeWorlds(c)) return c;
   const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
   const circuit = sitOut(c.circuit, c.popularity.score);
   const fc = camp(c.training);
@@ -607,7 +663,9 @@ export function sitOutFight(c: Career): Career {
       from: "Coach Davis",
       text: fc.droppedFrom
         ? `${GYMS[fc.droppedFrom].name} let you go: you couldn't cover their ${money(GYMS[fc.droppedFrom].fee)} fee. We'll do your camp here instead, free of charge: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`
-        : `No fight this time, but no days off either. Your camp at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`,
+        : worlds
+          ? `The World Championships it is. We'll get you ready at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}. Spend them before the first round.`
+          : `No fight this time, but no days off either. Your camp at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`,
     },
   ];
   if (champ && champion(circuit) !== PLAYER) {
@@ -616,7 +674,7 @@ export function sitOutFight(c: Career): Career {
     news.push({ from: league, text: `You've sat out ${circuit.idle} turns in a row, ${c.name}. Defend the belt next time or we'll strip you of it.` });
   }
   // The weight classes you've left go on too.
-  return caughtUp(awardAchievements({
+  return withWorldsInvite(caughtUp(awardAchievements({
     ...c,
     circuit,
     training: aged.training,
@@ -627,7 +685,7 @@ export function sitOutFight(c: Career): Career {
       ...(circuit.away ? [] : retirementNews(c, circuit)),
       ...aged.notices,
     ],
-  }));
+  })));
 }
 
 /** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */
@@ -806,7 +864,11 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
-  const after = caughtUp(before.inFight?.sport && activeSport(before) ? recordSportResult(before, r) : recordResult(before, r));
+  const after = withWorldsInvite(caughtUp(
+    before.inFight?.worlds && activeWorlds(before) ? recordWorldsResult(before, r)
+      : before.inFight?.sport && activeSport(before) ? recordSportResult(before, r)
+      : recordResult(before, r),
+  ));
   // No finish, no mic: the fight still counts on every sponsor deal.
   return after.mic ? after : settleFight(after, null);
 }
@@ -941,6 +1003,64 @@ function recordSportResult(before: Career, r: FightResult): Career {
     inFight: null,
   }, r);
   return after;
+}
+
+/** What each round of the world championships counts as, for popularity: regional hopefuls up to the very top. */
+const WORLDS_LEVEL: Level[] = ["regional", "snellator", "two", "uhc"];
+
+/**
+ * A world championships match on the record: no time passes between rounds (the cards were held when you entered).
+ * Win and it's the next round, with its prize money in the bank; lose (or draw: the bracket needs a winner, and the
+ * judges give it to them) and you're out. Win the final and it's gold. No mic, and no purse or camp: just the prizes.
+ */
+function recordWorldsResult(before: Career, r: FightResult): Career {
+  const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
+  const w = c.worlds!;
+  const spec = WORLDS_ROUNDS[w.round];
+  const final = w.round === WORLDS_ROUNDS.length - 1;
+  const won = r.outcome === "win";
+  const prize = won ? spec.prize : 0;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: final, at: Date.now(), level: "amateur", sport: "wrestling", worlds: spec.label, month: monthOf(c.circuit, c.circuit.held) }, ...c.history];
+  const streak = winStreak({ ...c, history });
+  // The fans remember the wins, not the exits.
+  const popularity = addPopularity(c.popularity, Math.max(0, popularityGain(WORLDS_LEVEL[w.round], r.outcome, r.method, final, streak)));
+  const news: Notice[] = [];
+  let worlds: Worlds;
+  let results = c.worldsResults ?? [];
+  if (won && !final) {
+    const next = worldsOpponent(c.sport?.seed ?? 0, w.year, w.round + 1);
+    worlds = { ...w, round: w.round + 1, next };
+    const up = WORLDS_ROUNDS[w.round + 1];
+    news.push({ from: "World Wrestling", text: `${r.opponent} is out, and ${money(prize)} is yours. ${up.label}: ${next.name}, ${up.tier.toLowerCase()} level${up.tier === "Unicorn" ? ", the best there is" : ""}, ${up.rounds} rounds.` });
+  } else {
+    const finish = won ? WORLDS_FINISH.length - 1 : w.round;
+    worlds = { ...w, over: won ? "gold" : "out" };
+    results = [...results, { year: w.year, finish }];
+    news.push({
+      from: "World Wrestling",
+      text: won
+        ? `WORLD CHAMPION! ${c.name} beats ${r.opponent} for the ${w.year} gold medal, and ${money(prize)} with it. There's nobody left on the mat to beat. See you in ${w.year + 4}.`
+        : `${r.opponent} ends your ${w.year} World Championships: ${WORLDS_FINISH[finish]}${finish >= 2 ? " medal" : ""}. ${finish >= 2 ? "You're going home with hardware." : "Back to work."} The next ones are in ${w.year + 4}.`,
+    });
+  }
+  return awardAchievements({
+    ...c,
+    popularity,
+    training: { ...c.training, cash: c.training.cash + prize },
+    moves: won ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
+    payday: { show: 0, win: prize, bonus: 0, gym: c.training.gym, fee: 0, points: 0 },
+    notices: [...c.notices, ...news],
+    worlds,
+    worldsResults: results,
+    mic: null,
+    wins: c.wins + (won ? 1 : 0),
+    losses: c.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: c.draws + (r.outcome === "draw" ? 1 : 0),
+    history,
+    totals: r.mine ? addStats(c.totals, r.mine) : c.totals,
+    against: r.theirs ? addStats(c.against, r.theirs) : c.against,
+    inFight: null,
+  }, r);
 }
 
 /**

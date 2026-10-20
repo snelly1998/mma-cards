@@ -115,7 +115,7 @@ function reactions(events: GameEvent[]): { at: number; kind: keyof typeof REACT;
       case "gameOver":
         out.push({
           at: MOVE_MS + i * ATTACK_GAP_MS + 300,
-          kind: e.reason === "KO" ? "ko" : e.reason === "submission" ? "sub" : "decision",
+          kind: e.reason === "KO" ? "ko" : e.reason === "submission" || e.reason === "pin" ? "sub" : "decision",
           count: 3,
         });
         break;

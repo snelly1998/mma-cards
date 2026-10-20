@@ -17,7 +17,8 @@ import type { Contract } from "./contracts";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
-export type Method = "KO" | "submission" | "decision" | "towel";
+/** How a fight ended. A pin only happens under wrestling rules. */
+export type Method = "KO" | "submission" | "pin" | "decision" | "towel";
 
 export type Style = "karate" | "boxer" | "muayThai" | "wrestler";
 

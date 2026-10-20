@@ -192,3 +192,68 @@ export function sportDeck(m: Moves, sport: Sport): DeckList {
 export function sportLabel(sport: Sport): string {
   return RULESETS[sport].label;
 }
+
+// ---------- The World Wrestling Championships ----------
+// Start out wrestling and the world championships invite you every four years, wherever your career's got to: a
+// sixteen-wrestler bracket under wrestling rules, from regional hopefuls in the first round up to the unicorns, the
+// best on the planet, in the final.
+
+/** Held every this-many years (in the years divisible by it: 2028, 2032...). */
+export const WORLDS_EVERY = 4;
+
+export function isWorldsYear(year: number): boolean {
+  return year % WORLDS_EVERY === 0;
+}
+
+/** Each round of the bracket: what it's called, who's in it, and what winning it pays. */
+export const WORLDS_ROUNDS: { label: string; tier: string; health: [number, number]; tell: number; rounds: 3 | 5; prize: number }[] = [
+  { label: "Round of 16", tier: "Regional", health: [34, 44], tell: 0.35, rounds: 3, prize: 10_000 },
+  { label: "Quarterfinal", tier: "National", health: [48, 58], tell: 0.24, rounds: 3, prize: 25_000 },
+  { label: "Semifinal", tier: "Elite", health: [64, 74], tell: 0.12, rounds: 3, prize: 60_000 },
+  { label: "Final", tier: "Unicorn", health: [88, 98], tell: 0.03, rounds: 5, prize: 250_000 },
+];
+
+/** Who goes home with what, by the round you went out in (or all four won). */
+export const WORLDS_FINISH = ["out in the round of 16", "out in the quarterfinals", "bronze", "silver", "gold"];
+
+/** The unicorns: once a generation, and somehow four of them at once. One's waiting in every final. */
+const UNICORNS = ["Abdulrashid Sadulazer", "Kyle Snydor", "Hassan Yazdanpaw", "Taha Akgulo", "Jordan Burrowz", "Buvaisar Saitievski"];
+
+export interface WorldsOpponent extends SportOpponent {
+  /** How good they are: Regional, National, Elite or Unicorn. */
+  tier: string;
+}
+
+/** A world championships you've been invited to, are wrestling in, or have been to. */
+export interface Worlds {
+  year: number;
+  /** The round you're on (an index into `WORLDS_ROUNDS`), or the one you went out in. */
+  round: number;
+  next: WorldsOpponent;
+  /** You said yes to the invitation (the championships take the place of a fight on the circuit). */
+  entered: boolean;
+  /** Null while the invitation stands or you're still in it: then declined, out, or gold. */
+  over: "declined" | "out" | "gold" | null;
+}
+
+/** Your opponent in round `round` of the `year` championships. */
+export function worldsOpponent(seed: number, year: number, round: number): WorldsOpponent {
+  let s = (seed ^ Math.imul(year + 1, 0x85ebca6b) ^ Math.imul(round + 1, 0x9e3779b1)) >>> 0;
+  const next = () => {
+    const r = nextRandom(s);
+    s = r.state;
+    return r.value;
+  };
+  const spec = WORLDS_ROUNDS[round];
+  const final = round === WORLDS_ROUNDS.length - 1;
+  const pick = <T,>(xs: T[]) => xs[Math.floor(next() * xs.length)];
+  const name = final ? pick(UNICORNS) : `${pick(FIRST)} ${pick(LAST)}`;
+  const style = STYLES.wrestler;
+  const between = ([lo, hi]: [number, number]) => lo + Math.floor(next() * (hi - lo + 1));
+  const look = { ...randomLook(s).look, height: between(style.height), weight: between(style.weight) };
+  return { id: `worlds-${year}-${round}`, name, look, health: between(spec.health), tell: spec.tell, rounds: spec.rounds, tier: spec.tier, ...(final && { boss: true }) };
+}
+
+export function newWorlds(seed: number, year: number): Worlds {
+  return { year, round: 0, next: worldsOpponent(seed, year, 0), entered: false, over: null };
+}

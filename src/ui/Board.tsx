@@ -13,7 +13,7 @@ import {
 import type { Scene } from "./fightNight";
 import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
-import { attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
+import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 import { EDGE, venueOf } from "./venue";
 import type { Venue } from "./venue";
@@ -808,7 +808,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               ? "DOWN"
               : state.phase === "clinch"
                 ? state.top === f.id ? "DOMINANT" : EDGE[venue].label
-                : state.top === f.id ? (state.mount ? "MOUNT" : "TOP") : "BOTTOM"}
+                : state.top === f.id ? (state.mount ? (state.pin?.by === f.id ? `PIN ${state.pin.count}/${PIN_COUNT}` : "MOUNT") : "TOP") : "BOTTOM"}
           </text>
         )}
         {f.guard && !decision && (
