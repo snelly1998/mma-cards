@@ -7,6 +7,7 @@ import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { GYMS } from "./gyms";
 import { abcdGolds } from "./abcd";
+import { awardNicknames } from "./nicknames";
 import { getCard, maxLevel } from "../engine";
 import { beltClasses, heldBelts } from "./store";
 import type { Career, FightResult, Notice } from "./store";
@@ -66,6 +67,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   // Training
   { id: "apex", name: "Big Leagues", description: "Train at Kinda Top Team or better.", xp: 1, done: (c) => GYMS[c.training.gym].tier >= 3 },
   { id: "jww", name: "Lab Rat", description: "Train at the Baltic Avenue Laboratory Co-operative.", xp: 2, done: (c) => c.training.gym === "jww" },
+  { id: "summit", name: "Top Shelf", description: "Train at the Hexagon Performance Institute.", xp: 2, done: (c) => c.training.gym === "summit" },
   { id: "student", name: "Student of the Game", description: "Learn 5 new moves.", xp: 1, done: (c) => c.moves.known.filter((id) => id in MOVE_TIERS).length >= 5 },
   { id: "mastered", name: "Mastered", description: "Train an attack or defense to level 3.", xp: 1, done: (c) => c.moves.known.some((id) => maxLevel(getCard(id)) >= 3 && levelOf(c.moves, id) >= 3) },
   // The fans
@@ -83,8 +85,9 @@ export const ACHIEVEMENTS: Achievement[] = [
 
 export const ACHIEVEMENT_INDEX: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
 
-/** The career with every achievement it's newly reached marked, its XP paid, and a notice saying so. */
-export function awardAchievements(c: Career, fight?: FightResult): Career {
+/** The career with every achievement it's newly reached marked, its XP paid, and a notice saying so; and any nickname it's earned. */
+export function awardAchievements(before: Career, fight?: FightResult): Career {
+  const c = awardNicknames(before, fight);
   const earned = ACHIEVEMENTS.filter((a) => !(a.id in c.achievements) && a.done(c, fight));
   if (!earned.length) return c;
   const xp = earned.reduce((n, a) => n + a.xp, 0);

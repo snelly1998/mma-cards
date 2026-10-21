@@ -9,6 +9,7 @@ import { AREAS, GUARD_LABELS, PERKS, PERK_INDEX, PHASES, getCard, maxLevel, perk
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
+import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
 import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
@@ -382,6 +383,7 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
             <div className="tape-fighter">
               <FighterPreview look={me.look} height={110} />
               <strong><Flag country={countryOf(career, PLAYER)} /> {career.name}</strong>
+              {nicknameOf(career) && <span className="nickname">“{nicknameOf(career)}”</span>}
             </div>
             <span className="tape-vs">VS</span>
             <div className="tape-fighter">
@@ -691,9 +693,12 @@ function MoveSummary({ open, onToggle, children }: { open: boolean; onToggle: ()
   );
 }
 
+/** The three parts of the Moves screen. */
+type MovesView = "loadout" | "learn" | "perks";
+
 /**
- * The Moves screen: XP to spend, your loadout pile by pile (copies of each card, and training one up a level), and the
- * moves you could learn, locked behind a better gym where yours can't teach them.
+ * The Moves screen: XP to spend, then one of three views: your loadout phase by phase (copies of each card, and training
+ * one up a level), the moves you could learn (those your gym can't teach yet tucked away below), and your perks.
  */
 function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   career: Career;
@@ -709,24 +714,56 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   const nextSlot = PERK_SLOTS_AT.find((n) => career.wins < n);
   const tier = GYMS[career.training.gym].tier;
   const short = shortPiles(m);
-  const learnable = Object.keys(MOVE_TIERS).filter((id) => !m.known.includes(id));
+  const learnable = Object.keys(MOVE_TIERS)
+    .filter((id) => !m.known.includes(id))
+    .sort((a, b) => MOVE_TIERS[a] - MOVE_TIERS[b] || PHASES.indexOf(pileOf(a).phase) - PHASES.indexOf(pileOf(b).phase));
+  const teachable = learnable.filter((id) => MOVE_TIERS[id] <= tier);
+  const locked = learnable.filter((id) => MOVE_TIERS[id] > tier);
+  const [view, setView] = useState<MovesView>("loadout");
+  const [phase, setPhase] = useState<Phase>(short[0]?.phase ?? "standing");
+  const [showLocked, setShowLocked] = useState(false);
   // The move whose details are open (one at a time).
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
+
+  const learnRow = (id: string) => {
+    const card = getCard(id);
+    const isLocked = MOVE_TIERS[id] > tier;
+    const why = cantLearn(m, id, tier);
+    return (
+      <div key={id} className={`move-row learn ${isLocked ? "locked" : ""}`}>
+        <MoveSummary open={open === id} onToggle={() => toggle(id)}>
+          <span><strong>{card.name}</strong> <span className="muted details-caret">{open === id ? "▴" : "▾"}</span></span>
+          <span className="muted">
+            {PHASE_LABEL[card.phase]} {card.kind} · {card.stamina}⚡ · {card.kind === "defense" ? `guards ${GUARD_LABELS[card.guard]}` : brief(card)}
+          </span>
+        </MoveSummary>
+        <div className="move-actions">
+          {isLocked ? (
+            <span className="muted gym-tag">🔒 {TIER_GYM[MOVE_TIERS[id]]}</span>
+          ) : (
+            <button className={`small ${!why && !midFight ? "spend" : ""}`} disabled={!!why || midFight} title={why ?? undefined} onClick={() => onLearn(id)}>Learn · {moveCost(id)} XP</button>
+          )}
+        </div>
+        {open === id && <MoveDetails id={id} level={1} />}
+      </div>
+    );
+  };
+
   return (
     <>
       <div className="screen-head"><h2>Moves</h2></div>
-      <div className="career-tiles training-tiles">
-        <div className="tile"><span className="muted">XP</span><strong>{m.xp}</strong></div>
-        <div className="tile"><span className="muted">Moves known</span><strong>{m.known.length}</strong></div>
+      <div className="moves-summary">
+        <div className={`moves-xp ${m.xp > 0 ? "has" : ""}`}><strong>{m.xp}</strong><span>XP to spend</span></div>
+        <div className="muted moves-summary-text">
+          {midFight
+            ? "Your fight's already under way: changes here count from your next one."
+            : m.xp > 0
+              ? "Learn a new move, or train one you know up a level. Basic moves cost 1 XP; advanced ones 2 or 3."
+              : "Every win is 1 XP, and achievements (on your Profile) pay more."}
+          <span>{m.known.length} moves known · {m.perks.length}/{slots} perks</span>
+        </div>
       </div>
-      <p className="muted train-hint">
-        {midFight
-          ? "Your fight's already under way: changes here count from your next one."
-          : m.xp > 0
-            ? `${m.xp} XP to spend on learning moves or training them up a level. Basic moves cost 1 XP; advanced ones cost 2 or 3.`
-            : "Every win is 1 XP, and achievements (on your Profile) pay more: learn a move, or train one up a level."}
-      </p>
       {activeSport(career) && (
         <p className="muted screen-note">
           {sportLabel(activeSport(career)!.sport)} rules: only the legal cards in your loadout come with you ({RULESETS[activeSport(career)!.sport].blurb.split(".")[0].toLowerCase()}), and each pile is topped back up from the legal moves you know. Everything you learn still counts once you switch to MMA.
@@ -738,33 +775,21 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
         </p>
       )}
 
-      <h3>Perks <span className="muted">{m.perks.length}/{slots}</span></h3>
-      <p className="muted train-hint">
-        {slots === 0
-          ? `Your first perk slot opens at ${PERK_SLOTS_AT[0]} wins. Every perk gives something and costs something.`
-          : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${nextSlot ? ` Another slot opens at ${nextSlot} wins.` : ""}`}
-      </p>
-      <div className="gyms">
-        {PERKS.map((p) => {
-          const on = m.perks.includes(p.id);
-          const full = !on && m.perks.length >= slots;
-          return (
-            <div key={p.id} className={`gym learn-row ${!on && slots === 0 ? "locked" : ""}`}>
-              <div className="move-text">
-                <span><strong>{p.name}</strong>{on && <span className="muted"> ✓ on</span>}</span>
-                <span className="muted">+ {p.gives} · − {p.costs}</span>
-              </div>
-              <button className="small" disabled={midFight || full} title={full ? (slots === 0 ? `Opens at ${PERK_SLOTS_AT[0]} wins` : "Your perk slots are full: take one off first") : undefined} onClick={() => onPerk(p.id)}>
-                {on ? "Remove" : "Pick"}
-              </button>
-            </div>
-          );
-        })}
+      <div className="card-tabs moves-tabs">
+        <button className={`card-tab ${view === "loadout" ? "active" : ""}`} onClick={() => setView("loadout")}>Loadout{short.length > 0 && " ⚠️"}</button>
+        <button className={`card-tab ${view === "learn" ? "active" : ""}`} onClick={() => setView("learn")}>Learn <span className="muted">{teachable.length}</span></button>
+        <button className={`card-tab ${view === "perks" ? "active" : ""}`} onClick={() => setView("perks")}>Perks <span className="muted">{m.perks.length}/{slots}</span></button>
       </div>
 
-      {PHASES.map((phase) => (
-        <Fragment key={phase}>
-          <h3>{PHASE_LABEL[phase]}</h3>
+      {view === "loadout" && (
+        <>
+          <div className="phase-chips">
+            {PHASES.map((p) => (
+              <button key={p} className={`phase-chip ${phase === p ? "on" : ""}`} onClick={() => setPhase(p)}>
+                {PHASE_LABEL[p]}{short.some((s) => s.phase === p) && " ⚠️"}
+              </button>
+            ))}
+          </div>
           {KINDS.map((kind) => {
             const ids = m.known.filter((id) => { const p = pileOf(id); return p.phase === phase && p.kind === kind; });
             const total = pileTotal(m.deck, phase, kind);
@@ -787,18 +812,20 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
                         <span><strong>{card.name}</strong> {max > 1 && <Pips level={level} max={max} />} <span className="muted details-caret">{open === id ? "▴" : "▾"}</span></span>
                         <span className="muted">
                           {card.stamina}⚡ · {card.kind === "defense" ? `guards ${GUARD_LABELS[card.guard]}` : brief(card)}
-                          {level < max && <> · next: {levelPerk(id, level + 1)}</>}
+                          {level < max && <> · <span className="next-level">next: {levelPerk(id, level + 1)}</span></>}
                         </span>
                       </MoveSummary>
-                      {level < max && (
-                        <button className="small" disabled={!!why || midFight} title={why ?? `Level ${level + 1}: ${levelPerk(id, level + 1)}`} onClick={() => onLevel(id)}>
-                          Train ↑ · {moveCost(id)} XP
-                        </button>
-                      )}
-                      <div className="copies">
-                        <button className="small" disabled={n <= 0 || midFight} onClick={() => onCopies(id, n - 1)} aria-label={`One fewer ${card.name}`}>−</button>
-                        <span>{n}</span>
-                        <button className="small" disabled={n >= MAX_COPIES || total >= size || midFight} onClick={() => onCopies(id, n + 1)} aria-label={`One more ${card.name}`}>+</button>
+                      <div className="move-actions">
+                        {level < max ? (
+                          <button className={`small ${!why && !midFight ? "spend" : ""}`} disabled={!!why || midFight} title={why ?? `Level ${level + 1}: ${levelPerk(id, level + 1)}`} onClick={() => onLevel(id)}>
+                            Train ↑ · {moveCost(id)} XP
+                          </button>
+                        ) : max > 1 ? <span className="maxed">Maxed</span> : null}
+                        <div className="copies" title="Copies in your loadout">
+                          <button className="small" disabled={n <= 0 || midFight} onClick={() => onCopies(id, n - 1)} aria-label={`One fewer ${card.name}`}>−</button>
+                          <span>×{n}</span>
+                          <button className="small" disabled={n >= MAX_COPIES || total >= size || midFight} onClick={() => onCopies(id, n + 1)} aria-label={`One more ${card.name}`}>+</button>
+                        </div>
                       </div>
                       {open === id && <MoveDetails id={id} level={level} />}
                     </div>
@@ -807,36 +834,49 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
               </div>
             );
           })}
-        </Fragment>
-      ))}
+        </>
+      )}
 
-      {learnable.length > 0 && (
+      {view === "learn" && (
         <>
-          <h3>Learn</h3>
-          <div className="gyms">
-            {learnable
-              .sort((a, b) => MOVE_TIERS[a] - MOVE_TIERS[b] || PHASES.indexOf(pileOf(a).phase) - PHASES.indexOf(pileOf(b).phase))
-              .map((id) => {
-                const card = getCard(id);
-                const locked = MOVE_TIERS[id] > tier;
-                const why = cantLearn(m, id, tier);
-                return (
-                  <div key={id} className={`gym learn-row ${locked ? "locked" : ""}`}>
-                    <MoveSummary open={open === id} onToggle={() => toggle(id)}>
-                      <span><strong>{card.name}</strong> <span className="muted details-caret">{open === id ? "▴" : "▾"}</span></span>
-                      <span className="muted">
-                        {PHASE_LABEL[card.phase]} {card.kind} · {card.stamina}⚡ · {card.kind === "defense" ? `guards ${GUARD_LABELS[card.guard]}` : brief(card)}
-                      </span>
-                    </MoveSummary>
-                    {locked ? (
-                      <span className="muted gym-tag">🔒 {TIER_GYM[MOVE_TIERS[id]]}</span>
-                    ) : (
-                      <button className="small" disabled={!!why || midFight} title={why ?? undefined} onClick={() => onLearn(id)}>Learn · {moveCost(id)} XP</button>
-                    )}
-                    {open === id && <MoveDetails id={id} level={1} />}
+          {teachable.length > 0
+            ? <div className="move-pile">{teachable.map(learnRow)}</div>
+            : <p className="muted train-hint">You've learned everything {GYMS[career.training.gym].name} can teach.{locked.length > 0 && " A better gym (on the Gym tab) teaches more."}</p>}
+          {locked.length > 0 && (
+            <>
+              <button className="link locked-toggle" onClick={() => setShowLocked((s) => !s)}>
+                {showLocked ? "▴" : "▾"} {locked.length} move{locked.length > 1 ? "s" : ""} need a better gym
+              </button>
+              {showLocked && <div className="move-pile">{locked.map(learnRow)}</div>}
+            </>
+          )}
+        </>
+      )}
+
+      {view === "perks" && (
+        <>
+          <p className="muted train-hint">
+            {slots === 0
+              ? `Your first perk slot opens at ${PERK_SLOTS_AT[0]} wins. Every perk gives something and costs something.`
+              : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${nextSlot ? ` Another slot opens at ${nextSlot} wins.` : ""}`}
+          </p>
+          <div className="perk-grid">
+            {PERKS.map((p) => {
+              const on = m.perks.includes(p.id);
+              const full = !on && m.perks.length >= slots;
+              return (
+                <div key={p.id} className={`perk ${on ? "on" : ""} ${!on && slots === 0 ? "locked" : ""}`}>
+                  <div className="perk-head">
+                    <strong>{p.name}</strong>
+                    <button className="small" disabled={midFight || full} title={full ? (slots === 0 ? `Opens at ${PERK_SLOTS_AT[0]} wins` : "Your perk slots are full: take one off first") : undefined} onClick={() => onPerk(p.id)}>
+                      {on ? "Remove" : "Pick"}
+                    </button>
                   </div>
-                );
-              })}
+                  <span className="perk-gives">+ {p.gives}</span>
+                  <span className="perk-costs">− {p.costs}</span>
+                </div>
+              );
+            })}
           </div>
         </>
       )}
@@ -1361,7 +1401,36 @@ function RankingsScreen({ career, level, onLevel, onOpen, view, onView, weight, 
 }
 
 /** The Profile screen: your look, your trained numbers, your career in numbers, every fight, and retiring. */
-function ProfileScreen({ career, onChangeLook, onRetire, onWipe }: { career: Career; onChangeLook: (look: FaceLook) => void; onRetire: () => void; onWipe: () => void }) {
+/** The nicknames you've earned, to go by one (or none), and the ones still out there. */
+function NicknamePicker({ career, onNickname }: { career: Career; onNickname: (id: string | null) => void }) {
+  const earned = earnedNicknames(career);
+  const locked = NICKNAMES.filter((n) => !earned.includes(n.id));
+  const [showLocked, setShowLocked] = useState(false);
+  return (
+    <>
+      <h3>Nickname</h3>
+      <p className="muted train-hint">The announcer calls you by it on the way to the cage. The fans hand out more as your career goes.</p>
+      <div className="nicknames">
+        <button className={`nickname-chip ${!career.nickname ? "on" : ""}`} onClick={() => onNickname(null)}>None</button>
+        {earned.map((id) => (
+          <button key={id} className={`nickname-chip ${career.nickname === id ? "on" : ""}`} onClick={() => onNickname(id)}>“{nicknameText(career, id)}”</button>
+        ))}
+      </div>
+      {locked.length > 0 && (
+        <button className="link locked-toggle" onClick={() => setShowLocked((v) => !v)}>
+          {showLocked ? "▴" : "▾"} {locked.length} more to earn
+        </button>
+      )}
+      {showLocked && (
+        <div className="nicknames locked">
+          {locked.map((n) => <span key={n.id} className="nickname-chip">🔒 {n.how}</span>)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ProfileScreen({ career, onChangeLook, onNickname, onRetire, onWipe }: { career: Career; onChangeLook: (look: FaceLook) => void; onNickname: (id: string | null) => void; onRetire: () => void; onWipe: () => void }) {
   const { circuit, history, totals, against } = career;
   const records = playerRecords(career);
   const me = recordOf(circuit, PLAYER);
@@ -1370,9 +1439,10 @@ function ProfileScreen({ career, onChangeLook, onRetire, onWipe }: { career: Car
   const { sport } = career;
   return (
     <>
-      <div className="screen-head"><h2><Flag country={career.home?.country} scale={2} /> {career.name}</h2></div>
+      <div className="screen-head"><h2><Flag country={career.home?.country} scale={2} /> {withNickname(career.name, nicknameOf(career))}</h2></div>
       {career.home && <div className="muted screen-note">Representing {career.home.country} · fighting out of {career.home.region} · {GYMS[career.training.gym].name}</div>}
       <ChangeLook career={career} onSave={onChangeLook} />
+      <NicknamePicker career={career} onNickname={onNickname} />
       <h3>Build</h3>
       <div className="train-attrs">
         {ATTRIBUTES.map((a) => (
@@ -1559,7 +1629,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1582,6 +1652,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
   /** Throw the whole world away and start again. */
   onWipe: () => void;
   onChangeLook: (look: FaceLook) => void;
+  onNickname: (id: string | null) => void;
   /** Move to another weight class (an index into `WEIGHT_CLASSES`). */
   onChangeWeight: (to: number) => void;
   onJoinGym: (id: GymId) => void;
@@ -1709,6 +1780,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
         <FighterPreview look={career.look} height={56} />
         <div className="career-status-text">
           <strong><Flag country={career.home?.country} /> {career.name}{heldBelts(career).length > 0 && ` ${"🏆".repeat(heldBelts(career).length)}`}</strong>
+          {nicknameOf(career) && <span className="nickname">“{nicknameOf(career)}”</span>}
           <span className="muted">
             {sport ? `${sport.wins}-${sport.losses}-${sport.draws} ${sportLabel(sport.sport).toLowerCase()}${sport.streak >= 2 ? ` · won ${sport.streak} straight` : ""} · age ${ageOf(circuit)}` : <>{me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}</>}
           </span>
@@ -1892,7 +1964,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
           ) : (
             <RankingsScreen career={ranked} level={rankingsLevel} onLevel={setRankingsLevel} onOpen={open} view={rankingsView} onView={setRankingsView} weight={rankingsWeight} onWeight={setRankingsWeight} world={[career.circuit, ...Object.values(weight.away)]} />
           ))}
-        {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onRetire={onRetire} onWipe={onWipe} />}
+        {tab === "profile" && <ProfileScreen career={career} onChangeLook={onChangeLook} onNickname={onNickname} onRetire={onRetire} onWipe={onWipe} />}
       </div>
     </div>
   );
