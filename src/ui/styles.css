@@ -82,7 +82,8 @@ footer a:hover { text-decoration: underline; }
 .fighter .guard-label { font-size: 9px; fill: #fff; opacity: 0.9; paint-order: stroke; stroke: #0f1114; stroke-width: 3px; }
 
 /* ---------- Arena: tilted mat inside a hexagonal cage ---------- */
-.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
+/* polygon.mat, not .mat: on a wrestling or BJJ mat the board <svg> carries the class too, and its stroke would outline every bit of text on it */
+polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 .mat-edge { fill: #121418; stroke: #0b0c0f; stroke-width: 1; }
 .floor-ring { stroke-width: 4; fill-opacity: 0.22; pointer-events: none; }
 .floor-ring.f0 { stroke: var(--p0); fill: var(--p0); }
