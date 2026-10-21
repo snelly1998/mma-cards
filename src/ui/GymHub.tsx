@@ -7,7 +7,7 @@ import { ATTRIBUTES, money } from "../career/gyms";
 import type { Attribute } from "../career/gyms";
 import { KINDS, MAX_COPIES, MOVE_TIERS, cantLevel, levelOf as moveLevel, levelPerk, moveCost, pileOf, pileSize, pileTotal } from "../career/moves";
 import {
-  CUT, GYM_LEVELS, ROSTER_MAX, activeAt, bookCard, cantHire, cantTeach, dismissGymNotice, fighterBuild, gymLevel, hire, hireFee, purseOf, release,
+  CUTS, GYM_LEVELS, cutOf, raiseCut, ROSTER_MAX, activeAt, bookCard, cantHire, cantTeach, dismissGymNotice, fighterBuild, gymLevel, hire, hireFee, purseOf, release,
   rosterFighter, setGymCopies, sharpen, simAll, simBout, standing, teach, trainFighter, upgrade,
 } from "../career/gymMode";
 import type { BoutMode, GymBout, GymFighter, GymSave } from "../career/gymMode";
@@ -46,7 +46,7 @@ export function GymStart({ onStart }: { onStart: (name: string, home: Home) => v
           </select>
           {country && region && (
             <span className="muted career-league">
-              Your fighters come from the {leagueName({ country, region })} and every league above it. Hire up to {ROSTER_MAX}, and take {CUT * 100}% of every purse.
+              Your fighters come from the {leagueName({ country, region })} and every league above it. Hire up to {ROSTER_MAX}, and take {CUTS[0].cut * 100}% of every purse to start, up to {CUTS[CUTS.length - 1].cut * 100}%.
             </span>
           )}
           <button className="primary" type="submit" disabled={!ready}>Open the doors</button>
@@ -107,7 +107,7 @@ export function GymHub({ gym: g, onChange, onBout, onClose, onExit }: {
   const badge: Partial<Record<Tab, string>> = {
     ...(points + xp > 0 && { fighters: String(points + xp) }),
     ...(g.roster.length < ROSTER_MAX && !g.bouts && { scout: String(ROSTER_MAX - g.roster.length) }),
-    ...(GYM_LEVELS[g.level + 1] && g.cash >= GYM_LEVELS[g.level + 1].cost && { gym: "↑" }),
+    ...(((GYM_LEVELS[g.level + 1] && g.cash >= GYM_LEVELS[g.level + 1].cost) || (CUTS[(g.cutLevel ?? 0) + 1] && g.cash >= CUTS[(g.cutLevel ?? 0) + 1].cost)) && { gym: "↑" }),
   };
   return (
     <div className="career">
@@ -462,9 +462,31 @@ function Upgrades({ g, onChange, onClose }: { g: GymSave; onChange: (g: GymSave)
       <div className="screen-head"><h2>Gym</h2></div>
       <div className="career-tiles training-tiles">
         <div className="tile"><span className="muted">Cash</span><strong>{money(g.cash)}</strong></div>
-        <div className="tile"><span className="muted">Your cut</span><strong>{CUT * 100}% of every purse</strong></div>
+        <div className="tile"><span className="muted">Your cut</span><strong>{Math.round(cutOf(g) * 100)}% of every purse</strong></div>
         <div className="tile"><span className="muted">Earned</span><strong>{money(g.history.reduce((n, h) => n + h.cut, 0))}</strong></div>
       </div>
+      <h3>Your cut</h3>
+      <div className="gyms">
+        {CUTS.map((c, i) => {
+          const at = g.cutLevel ?? 0;
+          return (
+            <div key={c.name} className={`gym ${i === at ? "mine" : ""} ${i > at + 1 ? "locked" : ""}`}>
+              <div className="gym-text">
+                <strong>{c.name}</strong>
+                <span className="muted">{Math.round(c.cut * 100)}% of every purse your fighters earn</span>
+              </div>
+              {i === at ? <span className="gym-tag">Your cut</span>
+                : i < at ? <span className="muted gym-tag">✓</span>
+                : i === at + 1 ? (
+                  <button className="small" disabled={g.cash < c.cost} title={g.cash < c.cost ? `You need ${money(c.cost - g.cash)} more` : undefined} onClick={() => window.confirm(`Raise your cut to ${Math.round(c.cut * 100)}% for ${money(c.cost)}?`) && onChange(raiseCut(g))}>
+                    Raise {money(c.cost)}
+                  </button>
+                ) : <span className="muted gym-tag">{money(c.cost)}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <h3>Your gym</h3>
       <div className="gyms">
         {GYM_LEVELS.map((l, i) => (
           <div key={l.name} className={`gym ${i === g.level ? "mine" : ""} ${i > g.level + 1 ? "locked" : ""}`}>
