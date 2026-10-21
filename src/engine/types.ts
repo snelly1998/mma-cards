@@ -223,6 +223,8 @@ export interface GameState {
   top: FighterId | null;
   /** Ground only: the top fighter has passed to mount (ground and pound crits, the bottom fighter can't submit). */
   mount: boolean;
+  /** Wrestling: who's held mount, and for how many turns' ends in a row (see `PIN_COUNT`). Unset when nobody is. */
+  pin?: { by: FighterId; count: number };
   fighters: [FighterState, FighterState];
   rngState: number;
   winner: FighterId | "draw" | null;
@@ -275,5 +277,7 @@ export type GameEvent =
   | { type: "pinned"; fighter: FighterId; hexes: [Hex, Hex] }
   /** `was`: the position just before it changed, so a replay can show what happened there first (a getup comes last). */
   | { type: "phaseChange"; phase: Phase; reason: string; was?: { phase: Phase; top: FighterId | null; mount: boolean } }
+  /** Wrestling: the referee's count on a fighter holding mount (a pin at `PIN_COUNT`). */
+  | { type: "pinCount"; fighter: FighterId; count: number }
   /** `decision`: the judges' scorecards, when it went the distance. */
   | { type: "gameOver"; winner: FighterId | "draw"; reason: string; decision?: Decision };

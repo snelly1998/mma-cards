@@ -3,6 +3,7 @@
 import { getCard } from "./cards";
 import { drawUpTo } from "./deck";
 import { GAS_TANK_REST, MARATHON_REGEN, NEVER_TAP_RESIST } from "./perks";
+import { PIN_COUNT } from "./rulesets";
 import { judgeFight } from "./judges";
 import type { Decision } from "./judges";
 import { roundOf, startHexes, totalTurns } from "./game";
@@ -534,12 +535,20 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   // Boxing: down at the start of the turn and still down at the end of it, and that's the count. Counted out: a KO.
   const countedOut = ([0, 1] as FighterId[]).map((id) => state.config.ruleset === "boxing" && input.fighters[id].downed && f[id].downed);
   const dead = [f[0].health <= 0 || countedOut[0], f[1].health <= 0 || countedOut[1]];
+  // Wrestling: the referee counts every turn that ends with someone holding mount. Lose it and the count starts over.
+  if (state.config.ruleset === "wrestling" && state.phase === "ground" && state.mount && state.top !== null) {
+    const count = state.pin?.by === state.top ? state.pin.count + 1 : 1;
+    state.pin = { by: state.top, count };
+    events.push({ type: "pinCount", fighter: state.top, count });
+  } else delete state.pin;
+  const pinned = state.pin && state.pin.count >= PIN_COUNT ? state.pin.by : null;
   let reason = "";
   let decision: Decision | undefined;
   if (dead[0] && dead[1]) (state.winner = "draw"), (reason = "KO");
   else if (dead[0]) (state.winner = 1), (reason = "KO");
   else if (dead[1]) (state.winner = 0), (reason = "KO");
   else if (submittedBy.length === 1) (state.winner = submittedBy[0]), (reason = "submission");
+  else if (pinned !== null) (state.winner = pinned), (reason = "pin");
   else if (state.turn >= totalTurns(state.config)) {
     // To the judges, who score every round from the whole log (this turn's events included).
     const judged = judgeFight({ ...state, log: [...state.log, ...events] }, state.rngState);
@@ -566,6 +575,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     };
     // Between rounds: back to their corners standing, body areas recover some, debuffs clear. Overall health doesn't.
     changePhase("standing", "round");
+    delete state.pin;
     const starts = startHexes(state.config);
     for (const me of f) {
       me.hex = starts[me.id];

@@ -52,12 +52,19 @@ sim/sports.ts     boxing and wrestling bot-vs-bot: every fight ends, no illegal 
 
 A new career picks a path (`src/career/sport.ts`). **MMA (Classic)** starts in the amateurs. **Boxing** (punches only, the clinch
 and dirty boxing allowed, no ground; no hitting a downed fighter, and staying down a turn is a count-out KO) and **Wrestling**
-(only takedowns standing, trips in the clinch, no strikes on the ground) start on a ladder of opponents outside the circuit, each
+(only takedowns standing, trips in the clinch, no strikes on the ground; hold mount at the end of 3 turns in a row and it's a
+pin, `PIN_COUNT`) start on a ladder of opponents outside the circuit, each
 tougher than the last, while the cards go on without you (`Circuit.away`). Purses, XP, gyms and time work as in MMA; your loadout
 fights with only its legal cards, topped up from the legal moves you know. A loss sends you to MMA: the amateurs if it was one of
 your first 3 fights, the regionals (prospect's deal) after that. 3 wins in a row earns a standing regional offer. 10 boxing wins
 and the next opponent is Money Maywezzer; 10 wrestling wins and it's a gold medal match with Joniel Cormes (both 5 rounds,
 60 health). Beat either for $1,000,000, the belt or the gold, a secret achievement, and a move to the regionals.
+
+Start out wrestling and every 4 years (2028, 2032...) the **World Wrestling Championships** invite you, wherever your career
+has got to (`Career.worlds`). Entering takes your next fight's place; then it's a 4-round bracket under wrestling rules, back to
+back, from a regional-level opponent in the round of 16 up to a "unicorn" (88-98 health, almost no tells, 5 rounds) in the
+final. Each round won pays its prize ($10k, $25k, $60k, $250k for gold); a loss or a draw puts you out, with bronze for the
+semis and silver for the final.
 
 ```
 ```

@@ -6,6 +6,7 @@ import { PLAYER, champion, levelRank, monthOf, rankOf } from "./circuit";
 import type { Level } from "./circuit";
 import { MOVE_TIERS, levelOf } from "./moves";
 import { GYMS } from "./gyms";
+import { abcdGolds } from "./abcd";
 import { getCard, maxLevel } from "../engine";
 import { beltClasses, heldBelts } from "./store";
 import type { Career, FightResult, Notice } from "./store";
@@ -22,7 +23,7 @@ export interface Achievement {
 }
 
 const wins = (c: Career) => c.history.filter((h) => h.outcome === "win");
-const finishes = (c: Career) => wins(c).filter((h) => h.method === "KO" || h.method === "submission").length;
+const finishes = (c: Career) => wins(c).filter((h) => h.method === "KO" || h.method === "submission" || h.method === "pin").length;
 /** Wins in a row, up to your latest fight. */
 export function winStreak(c: Career): number {
   const i = c.history.findIndex((h) => h.outcome !== "win");
@@ -70,7 +71,13 @@ export const ACHIEVEMENTS: Achievement[] = [
   // The fans
   { id: "fan_favourite", name: "Fan Favourite", description: "Reach 30 popularity.", xp: 1, done: (c) => c.popularity.score >= 30 },
   { id: "money", name: "Money Fight", description: "Beat Money Maywezzer.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "boxing" },
+  { id: "pound_for_pound", name: "Pound for Pound", description: "Beat Money Maywezzer in a superfight.", xp: 3, secret: true, done: (c) => c.superfights?.maywezzer === "win" },
   { id: "gold", name: "Gold Medal", description: "Beat Joniel Cormes for Olympic gold.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "wrestling" },
+  { id: "world_medal", name: "On the Podium", description: "Win a medal at the World Wrestling Championships.", xp: 2, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish >= 2) },
+  { id: "world_champ", name: "World Champion", description: "Win gold at the World Wrestling Championships.", xp: 3, secret: true, done: (c) => (c.worldsResults ?? []).some((r) => r.finish === 4) },
+  { id: "superfight", name: "Superfight", description: "Tap Rolles Royce.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "bjj" },
+  { id: "abcd_medal", name: "ABCD Podium", description: "Win a medal at the ABCD.", xp: 2, secret: true, done: (c) => (c.abcd?.results ?? []).some((r) => r.won >= 2) },
+  { id: "abcd_gold", name: "ABCD Champion", description: "Win the ABCD.", xp: 3, secret: true, done: (c) => abcdGolds(c.abcd) > 0 },
   { id: "star", name: "Star Power", description: "Reach 500 popularity.", xp: 2, done: (c) => c.popularity.score >= 500 },
 ];
 

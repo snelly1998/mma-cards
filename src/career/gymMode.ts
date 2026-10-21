@@ -491,7 +491,7 @@ function finishCard(g: GymSave): GymSave {
     const cut = Math.round((p.show + (outcome === "win" ? p.win : 0)) * cutOf(g));
     cash += cut;
     history.push({ card, fighter: me.name, opponent: fighter(g.circuit, opp)!.name, level: b.level, title: b.title, outcome, method: b.result.method, cut });
-    const how = b.result.method === "KO" ? "by KO" : b.result.method === "submission" ? "by submission" : b.result.method === "towel" ? "(towel)" : "on the cards";
+    const how = b.result.method === "KO" ? "by KO" : b.result.method === "submission" ? "by submission" : b.result.method === "pin" ? "by pin" : b.result.method === "towel" ? "(towel)" : "on the cards";
     lines.push(`${me.name} ${outcome === "win" ? `beat ${fighter(g.circuit, opp)!.name} ${how}` : outcome === "loss" ? `lost to ${fighter(g.circuit, opp)!.name} ${how}` : `drew with ${fighter(g.circuit, opp)!.name}`}${b.title && outcome === "win" ? " 🏆" : ""}: your cut ${money(cut)}.`);
     const xp = outcome === "win" ? lvl.xpWin : lvl.xpOther;
     return {

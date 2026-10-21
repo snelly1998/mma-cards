@@ -66,7 +66,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "history", label: "History", icon: "📜" },
 ];
 
-const METHOD = { KO: "KO", submission: "Submission", decision: "Decision", towel: "Towel" } as const;
+const METHOD = { KO: "KO", submission: "Submission", pin: "Pin", decision: "Decision", towel: "Towel" } as const;
 const MODE_LABEL: Record<BoutMode, string> = { fight: "you fought it", watch: "you watched", sim: "played out" };
 const PHASE_LABEL: Record<Phase, string> = { standing: "Standing", clinch: "Clinch", ground: "Ground" };
 const KIND_LABEL: Record<CardKind, string> = { attack: "Attacks", defense: "Defenses", movement: "Movement" };

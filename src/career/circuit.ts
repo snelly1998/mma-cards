@@ -17,7 +17,8 @@ import type { Contract } from "./contracts";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
-export type Method = "KO" | "submission" | "decision" | "towel";
+/** How a fight ended. A pin only happens under wrestling rules. */
+export type Method = "KO" | "submission" | "pin" | "decision" | "towel";
 
 export type Style = "karate" | "boxer" | "muayThai" | "wrestler";
 
@@ -1329,6 +1330,18 @@ export function sitOut(c: Circuit, popularity = 0): Circuit {
   let next: Circuit = { ...played, card: null, last: card, held: card.number, idle };
   if (!next.away && idle >= STRIP_AFTER && champion(next) === PLAYER) next = strip(next);
   next = retirements(withBids(next, popularity));
+  if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
+  return withOffers(next);
+}
+
+/**
+ * The card you signed out of (with `signBout(c, null, true)`) held without you while you fight somewhere else: nothing
+ * on your record or your contract, and it doesn't count as a turn sat out either.
+ */
+export function completeCardWithout(c: Circuit, popularity = 0): Circuit {
+  if (!c.card) return c;
+  const { circuit: played, card } = playOut(c, c.card);
+  let next: Circuit = retirements(withBids({ ...played, card: null, last: card, held: card.number }, popularity));
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
   return withOffers(next);
 }
