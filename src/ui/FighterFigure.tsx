@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { FighterState, GameConfig } from "../engine";
-import { BODY_H, BODY_W, ELBOW, FEET, HEAD_ROWS, JOINTS, LIMBS, type LimbKind } from "../sprites/body";
+import { BODY_H, BODY_W, ELBOW, FEET, HEAD_ROWS, JOINTS, kitLimbs, type LimbKind } from "../sprites/body";
 import { buildScale } from "../sprites/build";
 import { CAPE_H, CAPE_W } from "../sprites/flags";
 import type { Grid } from "../sprites/face";
@@ -101,7 +101,8 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
               {side === "rear" && sprites.rearForearm && limbs.rearForearm ? (
                 <image href={sprites.rearForearm} x={-3} y={-1} width={6} height={limbs.rearForearm.length} />
               ) : (
-                <image href={sprites.forearm} x={-3} y={-1} width={6} height={limbs.forearm.length} />
+                // Boxing gloves come out wider than the arm.
+                <image href={sprites.forearm} x={-limbs.forearm[0].length / 2} y={-1} width={limbs.forearm[0].length} height={limbs.forearm.length} />
               )}
             </g>
           </g>
@@ -179,7 +180,8 @@ interface Props {
   leanMs?: number;
 }
 
-/** A fighter in their corner's kit, in guard between strikes. */
+/** A fighter in their corner's colours and their sport's kit, in guard between strikes. */
 export function FighterFigure({ fighter, config, pose, asleep, ...rest }: Props) {
-  return <Figure sprites={fighterSprites(fighter, CORNER_COLORS[fighter.id], asleep)} limbs={LIMBS} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
+  const kit = config.ruleset ?? "mma";
+  return <Figure sprites={fighterSprites(fighter, CORNER_COLORS[fighter.id], asleep, kit)} limbs={kitLimbs(kit)} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
 }

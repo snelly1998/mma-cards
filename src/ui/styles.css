@@ -102,6 +102,8 @@ footer a:hover { text-decoration: underline; }
 .ring-pad.blue { fill: #2f6fe0; }
 .ring-pad.red { fill: #d63a3a; }
 .ropes-front { opacity: 0.85; }
+/* The board itself carries the venue's class: keep the mat's paint off it, or every bit of text inherits a thick dark stroke. */
+.board.mat { fill: initial; stroke: none; }
 .board.mat .mat { fill: #2a5499; stroke: #1b3768; }
 .board.mat .mat-edge { fill: #1b3768; stroke: #10213f; }
 .mat-circle { fill: none; stroke: #f2f4f8; stroke-width: 3; opacity: 0.85; }
@@ -586,6 +588,7 @@ div.train-attr { background: var(--panel); border: 1px solid var(--border); bord
 .career-paths { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .career-paths .difficulty { width: auto; }
 .fighter-preview { display: block; overflow: visible; }
+.fighter-preview.torso-preview { overflow: hidden; }
 .fighter-preview .preview-shadow { fill: var(--p0); fill-opacity: 0.25; stroke: var(--p0); stroke-width: 1.5; }
 .look-picker { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .look-picker fieldset { border: none; margin: 0; padding: 0; width: 100%; }
