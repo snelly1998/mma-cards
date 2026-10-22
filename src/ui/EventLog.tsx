@@ -144,6 +144,10 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
           : e.reason === "they're down"
             ? `${s.who(e.fighter)} ${s.v(e.fighter, "holds", "hold")} back the ${card(e.card)} — ${s.who(other(e.fighter))} ${s.v(other(e.fighter), "is", "are")} already down.`
           : `${s.Whose(e.fighter)} ${card(e.card)} never gets off.`;
+    case "perkProc":
+      return e.perk === "cage_grabber"
+        ? `${s.who(e.fighter)} ${s.v(e.fighter, "grabs", "grab")} a handful of ${edge.label === "CAGED" ? "fence" : edge.label === "ROPES" ? "rope" : "singlet"} and ${s.v(e.fighter, "stuffs", "stuff")} the takedown! The referee didn't see a thing.`
+        : `${s.who(e.fighter)} ${s.v(e.fighter, "fingers", "finger")} ${s.whom(other(e.fighter))} in the eye with the Jab — that's a stun!`;
     case "getupBlocked":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "tries", "try")} to scramble up but ${s.v(e.fighter, "gets", "get")} pinned back down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;
     case "passBlocked":
