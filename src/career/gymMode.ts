@@ -8,19 +8,26 @@ import { PHASES } from "../engine";
 import type { DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
-import { LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
+import { CPU_GYM_TIER, LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
 import type { BoutResult, Circuit, CircuitFighter, Level, Method, Outcome, Style } from "./circuit";
 import { PURSE_BASE, money, purse } from "./gyms";
 import type { Attribute } from "./gyms";
-import { KINDS, MAX_COPIES, STARTER_MOVES, cantLearn, fightDeck, learn, levelUp, normalizeMoves, pileSize, setCopies } from "./moves";
+import { KINDS, MAX_COPIES, MOVE_TIERS, STARTER_MOVES, cantLearn, fightDeck, learn, levelUp, normalizeMoves, pileSize, setCopies } from "./moves";
 import type { Moves } from "./moves";
 import { leagueName, theLeague } from "./places";
 import type { Home } from "./places";
 
 /** How many fighters a gym can have at once. */
 export const ROSTER_MAX = 3;
-/** Your cut of every purse your fighters earn: show money and win bonus. */
-export const CUT = 0.25;
+/**
+ * Your cut of every purse your fighters earn (show money and win bonus): 10% to start, and each step up the ladder,
+ * bought on its own like a gym upgrade, takes more of it, up to 20%.
+ */
+export const CUTS: { cut: number; cost: number; name: string }[] = [
+  { cut: 0.1, cost: 0, name: "Standard deal" },
+  { cut: 0.15, cost: 750, name: "Better contracts" },
+  { cut: 0.2, cost: 3_000, name: "Top manager" },
+];
 /** What you open with. */
 export const START_CASH = 1_500;
 
@@ -41,10 +48,10 @@ export interface GymLevel {
 /** Every step up buys one or two things at a time: a tier of moves, more XP, or more training. */
 export const GYM_LEVELS: GymLevel[] = [
   { name: "Garage gym", cost: 0, tier: 1, xpWin: 1, xpOther: 0, points: 1, blurb: "Two bags, one mat, and a space heater." },
-  { name: "Warehouse gym", cost: 2_000, tier: 2, xpWin: 1, xpOther: 0, points: 1, blurb: "Room for a cage. Coaches who can teach the harder stuff." },
-  { name: "Training centre", cost: 8_000, tier: 2, xpWin: 2, xpOther: 1, points: 2, blurb: "Film study, sparring partners, a strength coach: twice the XP and training." },
-  { name: "Performance institute", cost: 30_000, tier: 3, xpWin: 2, xpOther: 1, points: 2, blurb: "Ice baths and black belts. Every move in the game is taught here." },
-  { name: "Fight factory", cost: 100_000, tier: 3, xpWin: 3, xpOther: 1, points: 3, blurb: "Where champions are made. The most XP and training money can buy." },
+  { name: "Warehouse gym", cost: 1_000, tier: 2, xpWin: 1, xpOther: 0, points: 1, blurb: "Room for a cage. Coaches who can teach the harder stuff." },
+  { name: "Training centre", cost: 5_000, tier: 2, xpWin: 2, xpOther: 1, points: 2, blurb: "Film study, sparring partners, a strength coach: twice the XP and training." },
+  { name: "Performance institute", cost: 20_000, tier: 3, xpWin: 2, xpOther: 1, points: 2, blurb: "Ice baths and black belts. Every move in the game is taught here." },
+  { name: "Fight factory", cost: 75_000, tier: 3, xpWin: 3, xpOther: 1, points: 3, blurb: "Where champions are made. The most XP and training money can buy." },
 ];
 
 /** One of your fighters: who they are on the circuit, the moves you've taught them, and what they've done for you. */
@@ -109,6 +116,8 @@ export interface GymSave {
   cash: number;
   /** Index into `GYM_LEVELS`. */
   level: number;
+  /** Index into `CUTS` (unset on gyms from before cuts were upgraded: the first). */
+  cutLevel?: number;
   roster: GymFighter[];
   /** Your fighters' bouts on the card you've booked, or null between cards. */
   bouts: GymBout[] | null;
@@ -187,7 +196,7 @@ export function newGym(name: string, home: Home): GymSave {
     name, home, circuit, cash: START_CASH, level: 0, roster: [], bouts: null, history: [],
     notices: [{
       from: "Coach Davis",
-      text: `So you're running ${name} now. Here's how it works: hire up to ${ROSTER_MAX} fighters from any league (the amateurs come cheap), and every card they're on, you can work their corner and fight it yourself, watch, or let it play out. You take ${CUT * 100}% of every purse. Put it into the gym and your fighters learn harder moves, earn more XP and train harder.`,
+      text: `So you're running ${name} now. Here's how it works: hire up to ${ROSTER_MAX} fighters from any league (the amateurs come cheap), and every card they're on, you can work their corner and fight it yourself, watch, or let it play out. You take ${CUTS[0].cut * 100}% of every purse to start, up to ${CUTS[CUTS.length - 1].cut * 100}% as you build up your contracts. Put it into the gym and your fighters learn harder moves, earn more XP and train harder.`,
     }],
   };
 }
@@ -229,15 +238,20 @@ export function cantHire(g: GymSave, id: string): string | null {
   return null;
 }
 
-/** A fighter's moves when you hire them: the basics, plus everything their style's deck fights with, in its mix. */
-export function styleMoves(style: Style): Moves {
-  const source = STYLES[style].bot.deck!;
-  const fromStyle = PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(source[p][k])));
-  const known = [...new Set([...STARTER_MOVES, ...fromStyle])];
+/**
+ * A fighter's moves when you hire them: the basics, plus any moves they've `learned`, in their style's mix. The advanced
+ * moves their style is known for (a karateka's spinning kicks) wait until they learn them.
+ */
+export function styleMoves(style: Style, learned: string[] = []): Moves {
+  const known = [...new Set([...STARTER_MOVES, ...learned])];
+  // Their style's mix of what they know: the advanced moves it fights with wait until they're learned.
   const deck = {} as DeckList;
   for (const phase of PHASES) {
     deck[phase] = {} as DeckList[Phase];
-    for (const kind of KINDS) deck[phase][kind] = scaledPile(source[phase][kind], pileSize(phase, kind));
+    for (const kind of KINDS) {
+      const pile = STYLES[style].bot.deck![phase][kind];
+      deck[phase][kind] = scaledPile(Object.fromEntries(Object.entries(pile).filter(([id]) => known.includes(id))), pileSize(phase, kind));
+    }
   }
   return { xp: 0, known, levels: {}, deck, perks: [] };
 }
@@ -274,14 +288,18 @@ export function corner(g: GymSave, id: string): { bot: Bot; perks: string[] } {
 }
 
 /**
- * What a fighter knows when you hire them: their style's moves, plus whatever they've learned and trained on the
- * circuit and the perks they've picked (see `cpuMoves`), so a veteran comes as good as they are.
+ * What a fighter knows when you hire them: the basics in their style's mix, plus whatever they've learned and trained
+ * on the circuit and the perks they've picked (see `cpuMoves`). Their style's advanced moves come only as far as their
+ * league's gyms teach: an amateur gets the basics and a tier 1 move or two, a regional fighter the tier 2 moves too, and
+ * the national leagues everything.
  */
 export function hiredMoves(c: Circuit, f: CircuitFighter): Moves {
   const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
-  // Learning costs XP; these were paid for on the circuit.
-  const taught = learned.reduce((m, id) => learn({ ...m, xp: 99 }, id, 3) ?? m, styleMoves(f.style));
-  return { ...taught, xp: 0, levels: { ...levels }, perks: [...perks] };
+  // Of the advanced moves their style fights with, only the ones their league's gyms teach (`CPU_GYM_TIER`).
+  const deck = STYLES[f.style].bot.deck!;
+  const style = PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(deck[p][k]))).filter((id) => (MOVE_TIERS[id] ?? 0) <= CPU_GYM_TIER[f.level]);
+  const moves = styleMoves(f.style, [...style, ...learned]);
+  return { ...moves, levels: Object.fromEntries(Object.entries(levels).filter(([id]) => moves.known.includes(id))), perks: [...perks] };
 }
 
 // ---------- Running the gym ----------
@@ -304,6 +322,19 @@ export function release(g: GymSave, id: string): GymSave {
 }
 
 /** Upgrade to the next gym level, if you can afford it. */
+/** Your cut of every purse now. */
+export function cutOf(g: GymSave): number {
+  return CUTS[g.cutLevel ?? 0].cut;
+}
+
+/** Take a bigger cut: the next step on `CUTS`, if you can afford it. */
+export function raiseCut(g: GymSave): GymSave {
+  const at = g.cutLevel ?? 0;
+  const next = CUTS[at + 1];
+  if (!next || g.cash < next.cost) return g;
+  return { ...g, cash: g.cash - next.cost, cutLevel: at + 1 };
+}
+
 export function upgrade(g: GymSave): GymSave {
   const next = GYM_LEVELS[g.level + 1];
   if (!next || g.cash < next.cost) return g;
@@ -440,7 +471,7 @@ export function simAll(g: GymSave): GymSave {
 
 /**
  * The card's done: the rest of it is fought, and each of your fighters gets their purse (show money, and the same again
- * for a win), of which you take `CUT`; XP and training points by your gym's level; and their record with you.
+ * for a win), of which you take your cut (see `CUTS`); XP and training points by your gym's level; and their record with you.
  */
 function finishCard(g: GymSave): GymSave {
   const bouts = g.bouts ?? [];
@@ -457,7 +488,7 @@ function finishCard(g: GymSave): GymSave {
     const opp = opponentIn({ red: b.fighter, blue: b.opponent }, f.id);
     const outcome: Outcome = b.result.winner === "draw" ? "draw" : b.result.winner === f.id ? "win" : "loss";
     const p = purse(recordOf(g.circuit, f.id, b.level).wins, b.level);
-    const cut = Math.round((p.show + (outcome === "win" ? p.win : 0)) * CUT);
+    const cut = Math.round((p.show + (outcome === "win" ? p.win : 0)) * cutOf(g));
     cash += cut;
     history.push({ card, fighter: me.name, opponent: fighter(g.circuit, opp)!.name, level: b.level, title: b.title, outcome, method: b.result.method, cut });
     const how = b.result.method === "KO" ? "by KO" : b.result.method === "submission" ? "by submission" : b.result.method === "pin" ? "by pin" : b.result.method === "towel" ? "(towel)" : "on the cards";
@@ -504,5 +535,5 @@ export function standing(g: GymSave, id: string): string {
 export function purseOf(g: GymSave, id: string): { show: number; cut: number } {
   const level = levelOf(g.circuit, id);
   const p = purse(recordOf(g.circuit, id, level).wins, level);
-  return { show: p.show, cut: Math.round((p.show + p.win) * CUT) };
+  return { show: p.show, cut: Math.round((p.show + p.win) * cutOf(g)) };
 }

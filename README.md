@@ -77,7 +77,7 @@ their league's base purse, more for winners, contenders and champions) and book 
 of them on it, each matched with the nearest-ranked fighter who isn't a gym-mate, and leaves their bouts to you. Fight each one
 yourself (your fighter's build and loadout against the opponent's style bot), watch it (`watchMatch`: both corners are bots,
 and the fight screen plays the turns itself, with a skip to the end), or let it play out. Once they're all done the rest of
-the card is fought (`completeManagedCard`) and you take 25% of every purse. Upgrade the gym (`GYM_LEVELS`) to teach harder
+the card is fought (`completeManagedCard`) and you take a cut of every purse: 10% to start, raised to 15% and then 20% (`CUTS`). Upgrade the gym (`GYM_LEVELS`) to teach harder
 moves, earn more XP a fight, and get more training points (+1 health, stamina or an area, with potential raised to match).
 `npm run sim:gym 40` plays a gym out with every bout left to play out.
 
