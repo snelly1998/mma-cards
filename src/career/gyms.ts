@@ -25,8 +25,8 @@ export interface Gym {
 /**
  * Cheapest first. Each step up buys one thing at a time, so nobody gets strong too fast: Parachute Box opens the tier 2
  * moves for an amateur's budget, the Academy adds a second training point, Kinda Top Team the tier 3 moves, and the
- * Co-operative a third point, priced for the national leagues, the Institute a fourth, priced for a UHC star,
- * and Dagestan a fifth, for a champion who can afford it.
+ * Co-operative a third point, priced for the national leagues. Three points is the most any gym gives: the Institute
+ * (priced for a UHC star) and Dagestan (for a champion who can afford it) buy extra perk slots instead (see `GYM_PERK_SLOTS`).
  * Joining is cheap; the per-fight fee is what costs you. Ids are the old gyms', so saves still find them.
  */
 export const GYMS: Record<GymId, Gym> = {
@@ -35,8 +35,8 @@ export const GYMS: Record<GymId, Gym> = {
   aka: { id: "aka", name: "African Karate Academy", signUp: 1_000, fee: 1_500, points: 2, tier: 2, blurb: "Hard floors, harder sensei. Twice the work, and you feel every bit of it." },
   apex: { id: "apex", name: "Kinda Top Team", signUp: 5_000, fee: 5_000, points: 2, tier: 3, blurb: "Where the pros train. Most of them. Some of the time." },
   jww: { id: "jww", name: "Baltic Avenue Laboratory Co-operative", signUp: 15_000, fee: 20_000, points: 3, tier: 3, blurb: "Cheap rent, expensive science. Everyone owns a share, nobody owns a clipboard." },
-  summit: { id: "summit", name: "The Hexagon Performance Institute", signUp: 50_000, fee: 150_000, points: 4, tier: 3, blurb: "The league's own facility. Cryo chambers, sleep pods, and a man whose only job is your hydration." },
-  dagestan: { id: "dagestan", name: "Dagestan", signUp: 100_000, fee: 500_000, points: 5, tier: 3, blurb: "A mountain, a mat, and a coach who wrestles bears. Nobody leaves until somebody's been taken down." },
+  summit: { id: "summit", name: "The Hexagon Performance Institute", signUp: 50_000, fee: 150_000, points: 3, tier: 3, blurb: "The league's own facility. Cryo chambers, sleep pods, and a man whose only job is your hydration." },
+  dagestan: { id: "dagestan", name: "Dagestan", signUp: 100_000, fee: 500_000, points: 3, tier: 3, blurb: "A mountain, a mat, and a coach who wrestles bears. Nobody leaves until somebody's been taken down." },
 };
 
 /** Where every new fighter starts, and where you end up when you can't pay. */
