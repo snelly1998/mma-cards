@@ -211,10 +211,10 @@ export function cpuXp(f: CircuitFighter, wins: number): number {
 
 /** The perks each style picks, one for each slot their wins open (the same `PERK_SLOTS_AT` as yours). */
 export const PERK_PLAN: Record<Style, string[]> = {
-  karate: ["iron_chin", "fast_kicks"],
-  boxer: ["heavy_hands", "counter_puncher"],
-  muayThai: ["never_tap", "gas_tank"],
-  wrestler: ["heavy_hands", "gas_tank"],
+  karate: ["iron_chin", "fast_kicks", "eye_pokes", "cage_grabber"],
+  boxer: ["heavy_hands", "counter_puncher", "eye_pokes", "iron_chin"],
+  muayThai: ["never_tap", "gas_tank", "cage_grabber", "iron_chin"],
+  wrestler: ["heavy_hands", "gas_tank", "submission_ace", "iron_chin"],
 };
 
 /** Every win someone has, in every league. */

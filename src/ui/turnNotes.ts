@@ -84,6 +84,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
     const beat = events.slice(0, events.indexOf(stunned)).reverse().find((e) => e.type === "attackLanded" && e.fighter === opp);
     const theirs = beat?.type === "attackLanded" ? card(beat.card) : null;
     const mine = card(stunned.card);
+    if (find("perkProc", (e) => e.fighter === opp && e.perk === "eye_pokes")) return `Their Eye Pokes Jab caught you in the eye and cancelled your slower ${mine.name}. It's a 25% chance on every clean Jab.`;
     return theirs
       ? `Their ${theirs.name} (speed ${theirs.speed}) landed before your ${mine.name} (speed ${mine.speed}) and cancelled it. When both attack, the faster clean hit wins.`
       : `Your ${mine.name} was beaten to the punch: the faster clean hit cancels slower attacks.`;
@@ -104,6 +105,8 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
       ? `Your ${c.name} missed: they moved out of its path.${cost}${c.width === 1 ? " Straight shots cover one hex; wide ones (hooks, kicks) are harder to escape." : ""}`
       : `Your ${c.name} missed: they weren't in its path.${cost} Check the arc on the board before you commit.`;
   }
+  if (find("perkProc", (e) => e.fighter === opp && e.perk === "cage_grabber"))
+    return `They grabbed the fence and stuffed your takedown (Cage Grabber: 25% with their back on the cage). Shoot in open space instead.`;
   const blocked = find("attackBlocked", (e) => e.fighter === me);
   if (blocked) {
     const c = card(blocked.card);
@@ -115,6 +118,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
   if (broken) return `Your ${broken.area} hit 0: ${AREA_DEBUFF[broken.area]}`;
 
   // You defended, but could have done better.
+  if (find("perkProc", (e) => e.fighter === me && e.perk === "cage_grabber")) return `Cage Grabber: a hand on the fence stuffed their takedown.`;
   const iBlocked = find("attackBlocked", (e) => e.fighter === opp);
   if (iBlocked)
     return `Your guard was already up, so it only blocked (half damage). Played the same turn as their strike, it counters instead: no damage, and they get hurt.`;

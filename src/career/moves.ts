@@ -65,7 +65,7 @@ export interface Moves {
 }
 
 /** Career wins that open each perk slot. */
-export const PERK_SLOTS_AT = [5, 10];
+export const PERK_SLOTS_AT = [5, 10, 15, 20];
 
 export function perkSlots(wins: number): number {
   return PERK_SLOTS_AT.filter((n) => wins >= n).length;
