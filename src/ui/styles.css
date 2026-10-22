@@ -122,48 +122,48 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 @keyframes fig-bounce { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-1.3px) rotate(1.2deg); } }
 /* One slot per strike in the turn (a fighter can throw more than one); each reads its target from --toN / --lungeN / --tiltN.
    A strike (--windN above 0) draws back first, snaps through a little past the target, holds, then settles back; a
-   block or a reel just goes there and back. The lunge tips the whole fighter from the feet: into a punch, away from a kick. */
+   block or a reel just goes there and back. The striking arm or leg stretches out (--reachN) to get there. The lunge tips the whole fighter from the feet: into a punch, away from a kick. */
 @keyframes limb-0 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to0)) * var(--wind0, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to0) + (var(--to0) - var(--rest)) * var(--wind0, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to0)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to0)) * var(--wind0, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to0) + (var(--to0) - var(--rest)) * var(--wind0, 0) * 0.3)) scaleY(var(--reach0, 1)); }
+  46%, 58% { transform: rotate(var(--to0)) scaleY(var(--reach0, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes limb-1 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to1)) * var(--wind1, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to1) + (var(--to1) - var(--rest)) * var(--wind1, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to1)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to1)) * var(--wind1, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to1) + (var(--to1) - var(--rest)) * var(--wind1, 0) * 0.3)) scaleY(var(--reach1, 1)); }
+  46%, 58% { transform: rotate(var(--to1)) scaleY(var(--reach1, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes limb-2 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to2)) * var(--wind2, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to2) + (var(--to2) - var(--rest)) * var(--wind2, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to2)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to2)) * var(--wind2, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to2) + (var(--to2) - var(--rest)) * var(--wind2, 0) * 0.3)) scaleY(var(--reach2, 1)); }
+  46%, 58% { transform: rotate(var(--to2)) scaleY(var(--reach2, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes limb-3 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to3)) * var(--wind3, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to3) + (var(--to3) - var(--rest)) * var(--wind3, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to3)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to3)) * var(--wind3, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to3) + (var(--to3) - var(--rest)) * var(--wind3, 0) * 0.3)) scaleY(var(--reach3, 1)); }
+  46%, 58% { transform: rotate(var(--to3)) scaleY(var(--reach3, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes limb-4 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to4)) * var(--wind4, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to4) + (var(--to4) - var(--rest)) * var(--wind4, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to4)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to4)) * var(--wind4, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to4) + (var(--to4) - var(--rest)) * var(--wind4, 0) * 0.3)) scaleY(var(--reach4, 1)); }
+  46%, 58% { transform: rotate(var(--to4)) scaleY(var(--reach4, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes limb-5 {
-  0% { transform: rotate(var(--rest)); animation-timing-function: ease-in-out; }
-  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to5)) * var(--wind5, 0))); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  38% { transform: rotate(calc(var(--to5) + (var(--to5) - var(--rest)) * var(--wind5, 0) * 0.3)); }
-  46%, 58% { transform: rotate(var(--to5)); animation-timing-function: ease-in-out; }
-  100% { transform: rotate(var(--rest)); }
+  0% { transform: rotate(var(--rest)) scaleY(1); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to5)) * var(--wind5, 0))) scaleY(1); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to5) + (var(--to5) - var(--rest)) * var(--wind5, 0) * 0.3)) scaleY(var(--reach5, 1)); }
+  46%, 58% { transform: rotate(var(--to5)) scaleY(var(--reach5, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(1); }
 }
 @keyframes lunge-0 {
   0% { transform: none; animation-timing-function: ease-in-out; }

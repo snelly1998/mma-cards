@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, SVGProps } from "react";
 import { ANNOUNCER_LIMBS, ANNOUNCER_WATCH_ARM, REF_LIMBS, RING_LIMBS } from "../sprites/body";
-import { Figure, FighterFigure, FIGURE_HEIGHT, STRIKE_WINDUP, type Swing } from "./FighterFigure";
+import { Figure, FighterFigure, FIGURE_HEIGHT, SPRITE_PX, STRIKE_WINDUP, type Swing } from "./FighterFigure";
 import { announcerSprites, coachSprites, refereeSprites, ringGirlSprites } from "./PixelFace";
 import { capeUrl, flagUrl } from "./Flag";
 import { CORNER_COLORS } from "./FighterFigure";
@@ -11,7 +11,7 @@ import {
   TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { GUARD, GUARD_POSES, MOUNT_POSE, REEL, strikePose } from "./poses";
+import { GUARD, GUARD_POSES, MOUNT_POSE, REEL, strikePose, strikeReach, type Pose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
@@ -102,6 +102,10 @@ function Glide({ x, y, ms, delayMs = 0, animate = true, steps = false, children,
     </g>
   );
 }
+
+/** Sprite px out from a fighter's middle to the face and gloves a strike lands on, and the closest a strike steps them in to. */
+const TARGET_DEPTH = 9;
+const MIN_GAP = 22;
 
 /** Footwork: how far a step carries a fighter, and how high it lifts them. */
 const STEP_PX = 22;
@@ -704,6 +708,16 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     ? venue === "mat" ? screen(state.fighters[scene.winner].hex) : { x: Math.sign(screen(state.fighters[scene.winner].hex).x || 1) * cageR * 0.94, y: 0 }
     : null;
   /** Which way a fighter faces, from where the two of them stand. */
+  /**
+   * On the feet, a strike steps in as far as it takes for the fist or foot to land on them (their face and guard stand
+   * about TARGET_DEPTH out from their middle), never past them.
+   */
+  const stepIn = (f: FighterState, pose: Partial<Pose>): Partial<Pose> => {
+    if (state.phase !== "standing" || f.downed) return pose;
+    const gap = Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x) / SPRITE_PX;
+    const lunge = Math.min(Math.max(pose.lunge ?? 0, gap - TARGET_DEPTH - strikeReach(pose).x), Math.max(0, gap - MIN_GAP));
+    return { ...pose, lunge };
+  };
   const facingOf = (f: FighterState): 1 | -1 => {
     const dx = hexToPixel(state.fighters[opponentOf(f.id)].hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
     return Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : f.id === 0 ? 1 : -1;
@@ -779,7 +793,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           ? { className: `climb ${venue === "mat" ? "flat" : ""}`, style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
           : { className: seated ? "sitting" : "", style: lower ? { transform: `translate(0px, ${lower}px)` } : {} };
     // Grapples get no wind-up: they shoot or reach straight in.
-    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 90, ms: 520, windup: a.grapple ? 0 : STRIKE_WINDUP }));
+    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: a.grapple ? strikePose(a.card) : stepIn(f, strikePose(a.card)), delayMs: a.delayMs - 90, ms: 520, windup: a.grapple ? 0 : STRIKE_WINDUP }));
     swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
     swings.push(...reelSwings(fx.filter((a) => a.hitFighter === f.id && !a.defense), lying));
     const grappleStyle = grappleAnim && {

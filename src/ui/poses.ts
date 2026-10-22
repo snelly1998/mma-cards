@@ -1,4 +1,5 @@
 import { getCard, type GuardKind } from "../engine";
+import { ELBOW, FEET, JOINTS } from "../sprites/body";
 
 /**
  * Fighter poses as joint angles in degrees. 0 hangs straight down; positive swings toward the rear (-x), negative
@@ -15,8 +16,10 @@ export interface Pose {
   lunge: number;
   /** Degrees the whole fighter tips from the feet as it swings: into a punch when positive, away (a kick, a reel) when negative. */
   tilt?: number;
+  /** Stretch the striking arm or leg this much at full extension, cartoon style: the rear hand's long way round and a high kick get there. */
+  reach?: number;
 }
-export type Joint = Exclude<keyof Pose, "lunge" | "tilt">;
+export type Joint = Exclude<keyof Pose, "lunge" | "tilt" | "reach">;
 
 /** Elbows out, gloves up beside the head: a cartoon "put 'em up". */
 export const GUARD: Pose = { rearUpper: 65, rearFore: 115, leadUpper: -65, leadFore: -115, rearLeg: 6, leadLeg: -6, lunge: 0 };
@@ -24,16 +27,16 @@ export const GUARD: Pose = { rearUpper: 65, rearFore: 115, leadUpper: -65, leadF
 /** The extreme of each strike; limbs it doesn't mention stay in guard. */
 const STRIKES: Record<string, Partial<Pose>> = {
   jab: { leadUpper: -95, leadFore: 0, lunge: 3, tilt: 3 },
-  cross: { rearUpper: -92, rearFore: 0, lunge: 6, tilt: 7 },
-  body_straight: { rearUpper: -72, rearFore: -5, lunge: 6, tilt: 10 },
-  hook: { rearUpper: -98, rearFore: -38, lunge: 7, tilt: 8 },
-  body_hook: { rearUpper: -60, rearFore: -60, lunge: 4, tilt: 9 },
-  uppercut: { rearUpper: -20, rearFore: -150, lunge: 4, tilt: 4 },
-  overhand: { rearUpper: -150, rearFore: -30, lunge: 6, tilt: 12 },
+  cross: { rearUpper: -92, rearFore: 0, lunge: 6, tilt: 7, reach: 1.3 },
+  body_straight: { rearUpper: -72, rearFore: -5, lunge: 6, tilt: 10, reach: 1.3 },
+  hook: { rearUpper: -98, rearFore: -38, lunge: 7, tilt: 8, reach: 1.3 },
+  body_hook: { rearUpper: -60, rearFore: -60, lunge: 4, tilt: 9, reach: 1.3 },
+  uppercut: { rearUpper: -45, rearFore: -125, lunge: 4, tilt: 4, reach: 1.3 },
+  overhand: { rearUpper: -135, rearFore: -30, lunge: 6, tilt: 12, reach: 1.3 },
   push_kick: { leadLeg: -88, lunge: 2, tilt: -8 },
   leg_kick: { leadLeg: -55, lunge: 2, tilt: -5 },
-  body_kick: { leadLeg: -88, lunge: 2, tilt: -9 },
-  head_kick: { leadLeg: -122, lunge: 2, tilt: -14 },
+  body_kick: { leadLeg: -95, lunge: 2, tilt: -9, reach: 1.35 },
+  head_kick: { leadLeg: -145, lunge: 2, tilt: -10, reach: 2.2 },
   // Grapples: the level change and the lunge come from the board's shot animation; the arms wrap the legs.
   takedown: { leadUpper: -80, leadFore: -35, rearUpper: -72, rearFore: -40, lunge: 0 },
   // A collar tie: step in and reach up, hands to the back of their head.
@@ -91,4 +94,33 @@ export function strikePose(cardId: string): Partial<Pose> {
   if (STRIKES[cardId]) return STRIKES[cardId];
   const card = getCard(cardId);
   return (card.kind === "attack" && card.strike && BY_STRIKE[card.strike]) || { lunge: 6 };
+}
+
+/** Limb lengths from joint to fist or foot, in sprite pixels. */
+const FOREARM = 8;
+const LEG = 12;
+
+/**
+ * Where a strike's fists and lead foot end up at full extension, in sprite pixels from the feet (+x toward the
+ * opponent, -y up), before any lunge: so the board can step a fighter in far enough for it to land.
+ */
+export function strikeReach(strike: Partial<Pose>): { x: number; y: number } {
+  const p = { ...GUARD, ...strike };
+  const rad = (d: number) => (d * Math.PI) / 180;
+  // A limb hung from (x, y) at `angle` (0 straight down, negative swung toward +x), `len` long.
+  const along = (x: number, y: number, angle: number, len: number) => ({ x: x - len * Math.sin(rad(angle)), y: y + len * Math.cos(rad(angle)) });
+  const fist = (side: "lead" | "rear") => {
+    const s = JOINTS[`${side}Shoulder`];
+    const upper = p[`${side}Upper`];
+    const elbow = along(s.x - FEET.x, s.y - FEET.y, upper, ELBOW * (p.reach ?? 1));
+    return along(elbow.x, elbow.y, upper + p[`${side}Fore`], FOREARM * (p.reach ?? 1));
+  };
+  const hip = JOINTS.leadHip;
+  const ends = [fist("lead"), fist("rear"), along(hip.x - FEET.x, hip.y - FEET.y, p.leadLeg, LEG * (p.reach ?? 1))];
+  // Only the limbs the strike swings count.
+  const swung = [strike.leadUpper !== undefined || strike.leadFore !== undefined, strike.rearUpper !== undefined || strike.rearFore !== undefined, strike.leadLeg !== undefined];
+  const t = rad(p.tilt ?? 0);
+  // Tipped from the feet with the whole body.
+  const tipped = ends.filter((_, i) => swung[i]).map((e) => ({ x: e.x * Math.cos(t) - e.y * Math.sin(t), y: e.x * Math.sin(t) + e.y * Math.cos(t) }));
+  return tipped.reduce((a, b) => (b.x > a.x ? b : a), { x: 0, y: 0 });
 }

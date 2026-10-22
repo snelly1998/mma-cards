@@ -46,6 +46,8 @@ function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
     if (to === undefined) return;
     style[`--to${i}`] = `${to}deg`;
     if (s.windup) style[`--wind${i}`] = String(s.windup);
+    // The stretch goes on the limb's root joint, so the whole arm or leg stretches along its length.
+    if ((joint === "leadLeg" || joint === "leadUpper" || joint === "rearUpper") && s.pose.reach) style[`--reach${i}`] = String(s.pose.reach);
     anims.push(`limb-${i} ${s.ms ?? SWING_MS}ms ease-out ${s.delayMs}ms`);
   });
   if (anims.length) style.animation = anims.join(", ");
