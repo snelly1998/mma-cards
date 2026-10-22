@@ -9,7 +9,7 @@ import { GYMS } from "./gyms";
 import { abcdGolds } from "./abcd";
 import { awardNicknames } from "./nicknames";
 import { getCard, maxLevel } from "../engine";
-import { beltClasses, heldBelts } from "./store";
+import { beltClasses, fitPerks, heldBelts } from "./store";
 import type { Career, FightResult, Notice } from "./store";
 
 export interface Achievement {
@@ -86,9 +86,12 @@ export const ACHIEVEMENTS: Achievement[] = [
 
 export const ACHIEVEMENT_INDEX: Record<string, Achievement> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
 
-/** The career with every achievement it's newly reached marked, its XP paid, and a notice saying so; and any nickname it's earned. */
+/**
+ * The career with every achievement it's newly reached marked, its XP paid, and a notice saying so; and any nickname it's
+ * earned, and its perks cut back to its slots if its gym's changed (this runs after everything that can change either).
+ */
 export function awardAchievements(before: Career, fight?: FightResult): Career {
-  const c = awardNicknames(before, fight);
+  const c = awardNicknames(fitPerks(before), fight);
   const earned = ACHIEVEMENTS.filter((a) => !(a.id in c.achievements) && a.done(c, fight));
   if (!earned.length) return c;
   const xp = earned.reduce((n, a) => n + a.xp, 0);
