@@ -45,6 +45,8 @@ export const karateBot = styled(
       break: 3, getup: 3, sprawl: 1, head_movement: 0.5,
     },
     range: { adjacent: -0.2, two: 1, far: -0.5 },
+    // Hurt: get out of the pocket and keep them off with kicks from range.
+    hurt: { cards: { push_kick: 1, side_kick: 1, jab: 0.5 }, range: { adjacent: -1.2, two: 0.8, far: 0.4 }, attack: 1 },
   },
 );
 
@@ -65,6 +67,8 @@ export const boxerBot = styled(
       head_movement: 1, high_guard: 0.5, sprawl: 0.8,
     },
     range: { adjacent: 1.2, two: -0.2, far: -1 },
+    // Hurt: tie them up and lean on them to ride it out, dirty boxing inside instead of breaking away.
+    hurt: { cards: { clinch: 4, clinch_punch: 1, break: -3 }, range: { adjacent: 0.5, two: 0, far: -0.5 }, attack: 0.4 },
   },
 );
 
@@ -80,6 +84,8 @@ export const muayThaiBot = styled(
       calf_kick: 1.2, knee: 2.5, elbow: 2.5, thai_plum: 2.5, clinch_pass: 1, break: -3, getup: 3, check: 1, defend_pass: 0.5,
     },
     range: { adjacent: 0.5, two: 1, far: -1 },
+    // Hurt: grab the plum and work knees rather than trade kicks.
+    hurt: { cards: { clinch: 2, thai_plum: 1, knee: 1 }, range: { adjacent: 0.5, two: 0, far: -0.5 }, attack: 0.5 },
   },
 );
 
@@ -95,6 +101,8 @@ export const wrestlerBot = styled(
       getup: -5, break: -4, block_getup: 2,
     },
     range: { adjacent: 1.5, two: 0.3, far: -1.5 },
+    // Hurt: shoot or tie up, anything to stop the striking.
+    hurt: { cards: { takedown: 3, single_leg: 3, double_leg: 3, clinch: 2.5, trip: 2 }, range: { adjacent: 1.2, two: 0, far: -1.2 }, attack: 1 },
   },
 );
 
@@ -113,6 +121,8 @@ export const bjjBot = styled(
       pass: 1.5, clinch_pass: 1, getup: -5, break: -4, sub_block: 1,
     },
     range: { adjacent: 1.5, two: 0.3, far: -1.5 },
+    // Hurt: pull it to the mat any way it can, where the striking stops.
+    hurt: { cards: { single_leg: 2, imanari_roll: 2, clinch: 2, trip: 1.5, guillotine: 1 }, range: { adjacent: 1, two: 0, far: -1 }, attack: 0.8 },
   },
 );
 

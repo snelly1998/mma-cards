@@ -86,6 +86,12 @@ export interface BotStyle {
   cards: Record<string, number>;
   /** Standing: bonus for ending the turn touching, two hexes away, or further. */
   range: { adjacent: number; two: number; far: number };
+  /**
+   * How it fights once hurt, faded in from half health to full at 20%: extra card bonuses and range leanings, and a
+   * flat bonus on attacking (it offsets `leadPush`, so a hurt fighter keeps throwing). A style with one drops the plain
+   * bot's low-health retreat, so a grappler can shoot or tie up instead of backing off.
+   */
+  hurt?: { cards: Record<string, number>; range: { adjacent: number; two: number; far: number }; attack: number };
 }
 
 export const NO_STYLE: BotStyle = { cards: {}, range: { adjacent: 0, two: 0, far: 0 } };
@@ -160,13 +166,17 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
   const danger = submissionDanger(state, id);
   // Wrestling: under mount the referee's counting, so getting out matters more every turn; on top, so does staying there.
   const pinStake = state.config.ruleset === "wrestling" && mount ? ((state.pin?.count ?? 0) + 1) / PIN_COUNT : 0;
+  // 0 above half health, 1 at 20% and below: how much the style's hurt game plan has taken over.
+  const hurt = style.hurt ? Math.min(1, Math.max(0, (0.5 - hpRatio) / 0.3)) : 0;
+  const hurtPlan = style.hurt;
 
   // By the plain card: a trained or perked one (`jab@2~heavy_hands`) is still the card the style likes.
-  const bias = (cardId: string) => style.cards[baseId(cardId)] ?? 0;
+  const bias = (cardId: string) => (style.cards[baseId(cardId)] ?? 0) + hurt * (hurtPlan?.cards[baseId(cardId)] ?? 0);
   const rangeBonus = (h: Hex): number => {
     if (state.phase !== "standing" || me.downed || opp.downed) return 0;
     const d = hexDistance(h, opp.hex);
-    return d === 1 ? style.range.adjacent : d === 2 ? style.range.two : style.range.far;
+    const pick = (r: BotStyle["range"]) => (d === 1 ? r.adjacent : d === 2 ? r.two : r.far);
+    return pick(style.range) + (hurtPlan ? hurt * pick(hurtPlan.range) : 0);
   };
   const endHex = (plays: MovePlay[]): Hex => {
     let h = me.hex;
@@ -251,7 +261,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       const extra = !commit.move ? 0 : wastedRest ? -0.1 : scoreMove(commit.move) * 0.6 + 0.2;
       // Push harder when ahead on health; hang back when badly behind.
       const styled = bias(card.id) * pHit + rangeBonus(origin);
-      return ev + extra + styled + (hpRatio - opp.health / opp.maxHealth) * W.leadPush - danger * W.dangerAttack;
+      const hurtPush = hurtPlan ? hurt * hurtPlan.attack : 0;
+      return ev + extra + styled + (hpRatio - opp.health / opp.maxHealth) * W.leadPush + hurtPush - danger * W.dangerAttack;
     }
     case "moveDefend": {
       const def = getCard(me.hand.defense[commit.defenseIndex]) as DefenseCard;
@@ -271,7 +282,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       };
       let s = scores[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
-      if (state.phase === "standing" && !me.downed) s += endDist === 1 ? (hpRatio > 0.4 ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
+      if (state.phase === "standing" && !me.downed) s += endDist === 1 ? (hpRatio > 0.4 || hurtPlan ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
       return s + scoreMove(commit.move) + bias(def.id) + rangeBonus(endHex([commit.move]));
     }
     case "doubleMove": {
@@ -287,7 +298,7 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         if (opp.downed) s += endDist === 1 ? 0.8 : -0.4; // get over them before they stand
         else if (startDist === 1 && endDist > 1) s += W.leavePocket; // leaving the pocket dodges an attack
         s += endDist === 1 ? W.endAdjacent : endDist === 2 ? W.endTwo : W.endFar;
-        if (hpRatio < 0.3 && endDist >= 2) s += 0.8;
+        if (hpRatio < 0.3 && endDist >= 2 && !hurtPlan) s += 0.8;
       }
       return s + rangeBonus(endHex(commit.moves));
     }
