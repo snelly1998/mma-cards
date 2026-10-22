@@ -1,6 +1,6 @@
 // Fighting-style bots: the heuristic bot with its weights nudged, a per-card style layered on top, and a deck with
 // the cards that don't fit the style taken out and a few signature career moves put in.
-// Balanced with `npm run sim:styles`: each style wins 47-52% of its fights against the other three.
+// Balanced with `npm run sim:styles`: each style wins 47-52% of its fights against the others.
 
 import { DEFAULT_DECK, getCard, withoutCards } from "../engine";
 import type { DeckList } from "../engine";
@@ -126,4 +126,23 @@ export const bjjBot = styled(
   },
 );
 
-export const STYLE_BOTS: Bot[] = [karateBot, boxerBot, muayThaiBot, wrestlerBot];
+/**
+ * Jiu-jitsu in the cage: drags it to the mat and hunts the tap. Brings no ground and pound at all, so on top it passes to
+ * mount for the choke instead; on its back it's happy to sweep or submit from guard.
+ */
+export const bjjMmaBot = styled(
+  "Jiu-Jitsu",
+  [...KICKS, "gnp"],
+  { kimura: 2, triangle_choke: 1, sweep: 1, guillotine: 1 },
+  { takedown: 6, trip: 6, clinch: 5, subFlat: 6, subPerDrain: 0.6, passToMount: 4, reversal: 5, escapeMount: 5, getupBottom: -1, getupMounted: 2 },
+  {
+    cards: {
+      single_leg: 1.5, takedown: 1.5, clinch: 2, trip: 2.5, guillotine: 2, sub: 2.5, kimura: 2, triangle_choke: 2.5, heel_hook: 1.5, rear_naked_choke: 3, sweep: 2,
+      gnp: -3, ground_elbows: -3, pass: 1.5, clinch_pass: 1, getup: -3, break: -4, sub_block: 1,
+    },
+    range: { adjacent: 1.2, two: 0.3, far: -1.2 },
+    hurt: { cards: { takedown: 2, single_leg: 2, clinch: 2, trip: 1.5, guillotine: 1 }, range: { adjacent: 1, two: 0, far: -1 }, attack: 0.8 },
+  },
+);
+
+export const STYLE_BOTS: Bot[] = [karateBot, boxerBot, muayThaiBot, wrestlerBot, bjjMmaBot];

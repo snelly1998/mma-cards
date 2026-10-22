@@ -535,7 +535,7 @@ export function retireInto(old: Career, name: string, look: FaceLook, age: numbe
     achievements: Object.keys(old.achievements).length,
     ended: old.circuit.over ?? "quit",
   };
-  const who = { id, name: old.name, look: old.look, style: old.path === "boxing" ? "boxer" as const : "wrestler" as const, health: buildOf(old.training).health, country: old.home?.country };
+  const who = { id, name: old.name, look: old.look, style: old.path === "boxing" ? "boxer" as const : old.path === "bjj" ? "bjj" as const : "wrestler" as const, health: buildOf(old.training).health, country: old.home?.country };
   // Every weight class: retired from the one you're in, and from every other you've fought in (giving up any belt kept there).
   const w = weightOf(old);
   const fought = (k: Circuit) => LEVELS.some((l) => PLAYER in k.divisions[l].records);
