@@ -14,7 +14,7 @@ import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, a
 import type { MicChoice } from "../career/store";
 import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
-import { KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
+import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel } from "../career/sport";
@@ -627,6 +627,7 @@ function GymScreen({ career, midFight, onJoinGym, onTrain }: {
                 <strong>{g.name}</strong>
                 <span className="muted">
                   {g.signUp ? `${money(g.signUp)} to join · ${money(g.fee)} a fight` : "Free"} · +{g.points} point{g.points > 1 ? "s" : ""} a fight
+                  {GYM_PERK_SLOTS[g.id] && <> · <span className="perk-slot-tag">+{GYM_PERK_SLOTS[g.id]} perk slot{GYM_PERK_SLOTS[g.id]! > 1 ? "s" : ""}</span></>}
                 </span>
                 <span className="muted">{g.blurb}</span>
               </div>
@@ -710,8 +711,17 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   onPerk: (id: string) => void;
 }) {
   const m = career.moves;
-  const slots = perkSlots(career.wins);
+  const slots = perkSlots(career.wins, career.training.gym);
   const nextSlot = PERK_SLOTS_AT.find((n) => career.wins < n);
+  const gymSlots = GYM_PERK_SLOTS[career.training.gym] ?? 0;
+  // Where the next slot comes from: a win milestone, or a better gym.
+  const moreSlots = nextSlot
+    ? ` Another slot opens at ${nextSlot} wins.`
+    : gymSlots === 0
+      ? ` Train at ${GYMS.summit.name} for a third slot, or ${GYMS.dagestan.name} for a third and a fourth.`
+      : gymSlots === 1
+        ? ` ${GYMS.dagestan.name} gives you a fourth.`
+        : "";
   const tier = GYMS[career.training.gym].tier;
   const short = shortPiles(m);
   const learnable = Object.keys(MOVE_TIERS)
@@ -858,7 +868,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
           <p className="muted train-hint">
             {slots === 0
               ? `Your first perk slot opens at ${PERK_SLOTS_AT[0]} wins. Every perk gives something and costs something.`
-              : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${nextSlot ? ` Another slot opens at ${nextSlot} wins.` : ""}`}
+              : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${moreSlots}${gymSlots ? ` ${gymSlots === 1 ? "One slot comes" : "Two slots come"} from ${GYMS[career.training.gym].name}: leave and ${gymSlots === 1 ? "it goes" : "they go"}.` : ""}`}
           </p>
           <div className="perk-grid">
             {PERKS.map((p) => {

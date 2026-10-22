@@ -4,6 +4,7 @@
 
 import { CARD_INDEX, DEFAULT_DECK, PERK_INDEX, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel, perkedId } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
+import type { GymId } from "./gyms";
 
 export const XP_PER_WIN = 1;
 /** The most copies of one card a pile can hold. */
@@ -60,22 +61,25 @@ export interface Moves {
   levels: Record<string, number>;
   /** Your loadout: copies of each known card, by the pile it goes in (plain ids; `fightDeck` adds the levels). */
   deck: DeckList;
-  /** The perks you've picked (see `PERKS`), at most one per slot your wins have opened. */
+  /** The perks you've picked (see `PERKS`), at most one per slot you have open (see `perkSlots`). */
   perks: string[];
 }
 
-/** Career wins that open each perk slot. */
+/** Career wins that open your first perk slots. */
 export const PERK_SLOTS_AT = [5, 10];
+/** The slots past those, open for as long as you train at the best gyms: the Institute a third, Dagestan a fourth. */
+export const GYM_PERK_SLOTS: Partial<Record<GymId, number>> = { summit: 1, dagestan: 2 };
 
-export function perkSlots(wins: number): number {
-  return PERK_SLOTS_AT.filter((n) => wins >= n).length;
+/** How many perks you can have on: a slot for each win milestone reached, and your gym's. */
+export function perkSlots(wins: number, gym: GymId): number {
+  return PERK_SLOTS_AT.filter((n) => wins >= n).length + (GYM_PERK_SLOTS[gym] ?? 0);
 }
 
 /** Turn a perk on or off; null if it's already on or there's no open slot for it. */
-export function togglePerk(m: Moves, id: string, wins: number): Moves | null {
+export function togglePerk(m: Moves, id: string, slots: number): Moves | null {
   if (!PERK_INDEX[id]) return null;
   if (m.perks.includes(id)) return { ...m, perks: m.perks.filter((p) => p !== id) };
-  if (m.perks.length >= perkSlots(wins)) return null;
+  if (m.perks.length >= slots) return null;
   return { ...m, perks: [...m.perks, id] };
 }
 
