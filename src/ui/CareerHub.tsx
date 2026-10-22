@@ -75,7 +75,7 @@ export function CareerStart({ world, onStart, onCancel }: {
         }}
       >
         <div className="career-create-fighter">
-          <FighterPreview look={look} />
+          <FighterPreview look={look} kit={path} />
           <span className="muted">What's your fight name?</span>
           <input className="name-input" autoFocus maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" spellCheck={false} />
           {taken && <span className="error">Someone on the circuit already goes by that name.</span>}
@@ -140,7 +140,7 @@ function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLoo
   if (!open)
     return (
       <div className="career-look">
-        <FighterPreview look={career.look} height={110} />
+        <FighterPreview look={career.look} height={110} kit={activeSport(career)?.sport} />
         <div className="career-build">
           <span className="muted">{formatHeight(career.look.height ?? AVERAGE.height)}</span>
           <span className="muted">{formatWeight(career.look.weight ?? AVERAGE.weight)} · {division(career.look.weight ?? AVERAGE.weight)}</span>
@@ -151,7 +151,7 @@ function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLoo
   return (
     <div className="career-create">
       <div className="career-create-fighter">
-        <FighterPreview look={look} />
+        <FighterPreview look={look} kit={activeSport(career)?.sport} />
         <div className="row">
           <button className="primary" onClick={() => { onSave(look); setOpen(false); }}>Save look</button>
           <button onClick={() => setOpen(false)}>Cancel</button>
@@ -1787,7 +1787,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
       )}
 
       <div className="career-status">
-        <FighterPreview look={career.look} height={56} />
+        <FighterPreview look={career.look} height={56} kit={activeSport(career)?.sport} />
         <div className="career-status-text">
           <strong><Flag country={career.home?.country} /> {career.name}{heldBelts(career).length > 0 && ` ${"🏆".repeat(heldBelts(career).length)}`}</strong>
           {nicknameOf(career) && <span className="nickname">“{nicknameOf(career)}”</span>}

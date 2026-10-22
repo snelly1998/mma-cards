@@ -1,15 +1,16 @@
 /**
- * Full-body fighters: the face's head on a torso in shorts, with arms (upper arm + gloved forearm) and legs as
+ * Full-body fighters: the face's head on a torso in their sport's kit, with arms (upper arm + forearm) and legs as
  * separate sprites so they can swing from their joints. Extra palette keys on top of face.ts:
  *
- *   C shorts   c shorts shadow   G glove   g glove shadow   L glove shine
+ *   u muscle crease   C kit   c kit shadow   F kit highlight   T trim   E waistband
+ *   G glove   g glove shadow   L glove shine   Q boots
  * and for the referee's uniform:
  *   K shirt    k shirt seam      W badge   P trousers       p trouser crease   Q shoes   N latex glove   n its shadow
  *
  * All coordinates are sprite pixels; the fighter stands with its feet at FEET and faces +x (the lead side).
  */
 
-import { faceLayers, lookPalette, mix, paint, type FaceDamage, type FaceLook, type Grid } from "./face";
+import { faceLayers, lookKit, lookPalette, mix, paint, SKIN_TONES, TRIM_COLORS, type BodyTattoo, type FaceDamage, type FaceLook, type Grid, type ShortsStyle } from "./face";
 
 export const BODY_W = 32;
 export const BODY_H = 44;
@@ -28,96 +29,206 @@ export const ELBOW = 9;
 /** The face grid's rows kept for the head and neck; the torso replaces its shoulders. */
 export const HEAD_ROWS = 29;
 
-const TORSO: Grid = [
-  ...Array<string>(29).fill(""),
-  "........ooSSSSSSSSSSSSoo",
-  ".......oSSSSSSSSSSSSSSSSo",
-  "......oSSSSSSSSSSSSSSSSSSo",
-  "......oSSSSSSSSSSSSSSSSSSo",
-  "......oSSssssssSSssssssSSo",
-  ".......oSSSSSSSsSSSSSSSSo",
-  ".......oSSSSSSSsSSSSSSSSo",
-  ".......oSSSSSsssssSSSSSSo",
-  "........oSSSSSSsSSSSSSSo",
-  "........occccccccccccccco",
-  ".......oCCCCCCCCCCCCCCCCo",
-  ".......oCCCCCCCCCCCCCCCCo",
-  ".......oCCCCCCCccCCCCCCCo",
-  ".......oCCCCCCCooCCCCCCCo",
+/** What a fighter wears: MMA shorts and open-fingered gloves, boxing trunks, gloves and boots, a wrestling singlet, a BJJ rash guard. */
+export type Kit = "mma" | "boxing" | "wrestling" | "bjj";
+
+const BLANK_HEAD = Array<string>(29).fill("");
+
+/** Shorts with a waistband, under a chest and abs lit from the front left. */
+const SHORTS: Grid = [
+  "........oEEEEEEEEEEEEEEo",
+  ".......oTCCCCCCCCCCCCCcTo",
+  ".......oTCCCCCCCCCCCCCcTo",
+  ".......oTCCCCCCccCCCCCcTo",
+  ".......oTCCCCCCooCCCCCcTo",
   ".......oooooooo..oooooooo",
 ];
 
+const BARE_CHEST: Grid = [
+  "........oohSSSSSSSSSSsoo",
+  ".......ohhSSSSSSSSSSSSsso",
+  "......ohSShhhhhSShhhhhSsso",
+  "......ohSSSSSSSuuSSSSSSSso",
+  "......osSuuuuuuSSuuuuuusso",
+  ".......osSSShhSuuhhSSSsso",
+  ".......osuSSSSSuuSSSSSuso",
+  ".......osSSSuuuuuuuuSSsso",
+  "........osSShhSuuhhSSsso",
+];
+
+const TORSOS: Record<Kit, Grid> = {
+  mma: [...BLANK_HEAD, ...BARE_CHEST, ...SHORTS],
+  // Longer trunks: the legs carry them down past the thigh.
+  boxing: [...BLANK_HEAD, ...BARE_CHEST, ...SHORTS],
+  // Straps over the shoulders, scooped at the chest, trim panels down the sides, and all the way down the thighs.
+  wrestling: [
+    ...BLANK_HEAD,
+    "........oohCCSSSSSSCCsoo",
+    ".......ohhCCSSSSSSSSCCsso",
+    "......ohSSCCSSSSSSSSCCSsso",
+    "......ohSSCCCCSSSSCCCCSsso",
+    "......osTCFFCCCCCCCCFFCTso",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    "........oTCCCCCCCCCCCcTo",
+    "........oTCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCccCCCCCcTo",
+    ".......oTCCCCCCooCCCCCcTo",
+    ".......oooooooo..oooooooo",
+  ],
+  // A rash guard to the waist, a V at the collar and trim down the sides, over shorts.
+  bjj: [
+    ...BLANK_HEAD,
+    "........ooCCCSSSSSSCCCoo",
+    ".......oFFCCCCSSSSCCCCcco",
+    "......oFFCCCCCCTTCCCCCCcco",
+    "......oFCCFFFCCCCCCFFFCcco",
+    "......oFCCCCCCCCCCCCCCCcco",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    ".......oTCCCCCCCCCCCCCcTo",
+    "........oTTTTTTTTTTTTTTo",
+    ...SHORTS,
+  ],
+};
+
 /** Limb sprites hang straight down from their pivot, which sits at (width / 2, 0). */
-export const LIMBS = {
-  upperArm: [
-    ".oSSo.",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    "oSSSso",
-    ".oSSo.",
-  ],
-  forearm: [
-    ".oSso.",
-    ".oSso.",
-    ".oSso.",
-    ".oSso.",
-    ".oSso.",
-    "oGGGgo",
-    "oGLGgo",
-    "oGGGgo",
-    "oGGGgo",
-    ".oooo.",
-  ],
-  /** Drawn in front of the body, so the top is a shorts leg that covers the join when it kicks. */
-  leg: [
-    "oCCCCco",
-    "oCCCCco",
-    "ooooooo",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSso.",
-    ".oSSsoo",
-    ".oSSSSo",
-    ".oooooo",
-  ],
-} satisfies Record<string, Grid>;
+const UPPER_ARM: Grid = [".ohSo.", "ohhSso", "ohSSso", "osSSso", "oShSso", "oShSso", "oSSSso", "oSSsso", ".oSso.", ".oSso."];
+const SLEEVE_ARM: Grid = [".oFCo.", "oFCCco", "oFCCco", "oTTTTo", "oShSso", "oShSso", "oSSSso", "oSSsso", ".oSso.", ".oSso."];
+const BARE_HAND: Grid = [".oSso.", ".oSso.", ".oSso.", ".oSso.", ".oSso.", "oSSSso", "ohSSso", "oSSsso", ".oooo."];
+
+const LIMB_SETS: Record<Kit, { upperArm: Grid; forearm: Grid; leg: Grid }> = {
+  mma: {
+    upperArm: UPPER_ARM,
+    // Open-fingered: a strap at the wrist, padding over the knuckles, fingers underneath.
+    forearm: [".oSso.", ".oSso.", ".oSso.", ".oSso.", "oTTTTo", "oGGGgo", "oGLGgo", "oGGGgo", "oSoSso", ".oooo."],
+    /** Drawn in front of the body, so the top is a shorts leg that covers the join when it kicks. */
+    leg: ["oTCCCco", "oTCCCco", "ooooooo", ".ohSso.", ".ohSso.", ".oSSso.", ".ohSso.", ".oSSso.", "oSSSso.", "oSSsso.", ".oSSsoo", ".oSSSSo", ".oooooo"],
+  },
+  boxing: {
+    upperArm: UPPER_ARM,
+    // Big, round gloves with a cuff.
+    forearm: ["..oSso..", "..oSso..", "..oSso..", ".oTTTTo.", "oGGGGGgo", "oGLLGGgo", "oGLGGGgo", "oGGGGGgo", "oGGGGggo", ".oggggo.", "..oooo.."],
+    leg: ["oTCCCco", "oTCCCco", "oTCCCco", "ooooooo", ".ohSso.", ".oSSso.", ".ohSso.", "oTTTTo.", "oQQQQo.", ".oQQQo.", ".oQQQoo", ".oQQQQo", ".oooooo"],
+  },
+  wrestling: {
+    upperArm: UPPER_ARM,
+    forearm: BARE_HAND,
+    leg: ["oTCCCco", "oTCCCco", "oTCCCco", "ooooooo", ".ohSso.", ".oSSso.", ".ohSso.", ".oGGgo.", ".oGLgo.", ".oGLgo.", ".oGGgoo", ".oEEEEo", ".oooooo"],
+  },
+  bjj: {
+    upperArm: SLEEVE_ARM,
+    forearm: BARE_HAND,
+    leg: ["oTCCCco", "oTCCCco", "oTCCCco", "ooooooo", ".ohSso.", ".oSSso.", ".ohSso.", ".oSSso.", "oSSSso.", "oSSsso.", ".oSSsoo", ".oSSSSo", ".oooooo"],
+  },
+};
+
+/** The MMA kit's limbs: the size every other figure's limbs are drawn to. */
+export const LIMBS = LIMB_SETS.mma;
 export type LimbKind = keyof typeof LIMBS;
 
-/** A corner colour (blue / red) dresses the shorts and gloves. */
+/** The limb grids for a kit, for the figure to size them by. */
+export function kitLimbs(kit: Kit = "mma"): Record<LimbKind, Grid> {
+  return LIMB_SETS[kit];
+}
+
+/** Body ink, as `t` over skin only, so a singlet or rash guard covers what it would. */
+const BODY_INK: Record<Exclude<BodyTattoo, "none">, { torso?: Grid; upperArm?: Grid; forearm?: Grid }> = {
+  // A piece across the top of the chest, collarbone to collarbone.
+  chest: {
+    torso: [...BLANK_HEAD, "", "..........tt........tt", "..........ttt.tttt.ttt", "...........tttttttttt", "..............tttt"],
+  },
+  // Inked from shoulder to wrist.
+  sleeve: {
+    upperArm: ["", "..tt", ".t..t", "..tt.", ".t.t", "..t.t", ".tt", "..t.t", "..tt", "..t"],
+    forearm: [".t.", "..t", ".tt", "..t"],
+  },
+  // Points over the shoulder cap and down onto the chest.
+  tribal: {
+    upperArm: ["..t", ".ttt", ".t.t", "..t", "...t"],
+    torso: [...BLANK_HEAD, ".........t..........t", "........tt..........tt", ".........t..........t"],
+  },
+  // Script down the lead side of the ribs.
+  ribs: {
+    torso: [...BLANK_HEAD, "", "", "", "", ".....................t", "....................tt", ".....................t", "....................t.", "...................tt"],
+  },
+};
+
+const SKIN_KEYS = new Set(["S", "s", "h", "u"]);
+
+/** `g` with `ink`'s `t` pixels laid over its skin. */
+function inked(g: Grid, ink: Grid | undefined): Grid {
+  if (!ink) return g;
+  return g.map((row, y) => [...row].map((c, x) => (ink[y]?.[x] === "t" && SKIN_KEYS.has(c) ? "t" : c)).join(""));
+}
+
+/** Flames licking up from the hem: trim over the bottom rows of the shorts. */
+const FLAMES: Grid = [...BLANK_HEAD, ...Array<string>(10).fill(""), "..........T...T....T...T", ".........TT.TTT..TTT.TT"];
+/** And the legs of the shorts, which cover the bottom of the torso's. */
+const FLAME_LEG: Grid = ["oTCTTCo", "oTTTTTo"];
+
+/** Shorts styles that re-dress a grid's trim: flames lay theirs over the kit. */
+function styled(g: Grid, shorts: ShortsStyle, kit: Kit, kind: "torso" | LimbKind): Grid {
+  if (shorts !== "flames" || kit === "wrestling" || kind === "upperArm" || kind === "forearm") return g;
+  if (kind === "leg") return [...FLAME_LEG, ...g.slice(2)];
+  return g.map((row, y) => [...row].map((c, x) => (FLAMES[y]?.[x] === "T" && c === "C" ? "T" : c)).join(""));
+}
+
+/** A corner colour (blue / red) dresses the kit and gloves; the trim and how much of it shows come from the look. */
 function kitPalette(look: FaceLook, corner: string): Record<string, string> {
+  const { shorts, trim } = lookKit(look);
+  const t = TRIM_COLORS[trim];
+  const skin = SKIN_TONES[look.skin];
   return {
     ...lookPalette(look),
+    u: mix(skin.s, "#2b1a12", 0.3),
     C: mix(corner, "#000000", 0.15),
     c: mix(corner, "#000000", 0.45),
+    F: mix(corner, "#ffffff", 0.2),
+    // Plain shorts keep the trim to the waistband, in a darker shade of the kit.
+    T: shorts === "plain" ? mix(corner, "#000000", 0.15) : t,
+    E: shorts === "plain" ? mix(corner, "#000000", 0.4) : shorts === "band" ? t : mix(corner, "#000000", 0.4),
     G: corner,
     g: mix(corner, "#000000", 0.35),
     L: mix(corner, "#ffffff", 0.45),
+    Q: "#1c1c22",
   };
+}
+
+/** Bands and flames take the stripe off the side of the shorts; a band trims the hem of the legs instead. */
+function trimmed(g: Grid, look: FaceLook, kind: "torso" | LimbKind, kit: Kit): Grid {
+  const { shorts } = lookKit(look);
+  if (shorts === "stripe" || shorts === "plain" || kit === "wrestling" || kit === "bjj" || kind === "upperArm" || kind === "forearm") return g;
+  return g.map((row, y) => (kind === "leg" && shorts === "band" && y === 1 ? "oTTTTTo" : row.includes("C") ? row.replaceAll("T", "C") : row));
 }
 
 function autoShadeSkin(g: Grid): Grid {
   return g.map((row) => [...row].map((c, x) => (c === "S" && (row[x + 1] === "o" || row[x + 1] === ".") ? "s" : c)).join(""));
 }
 
-const SHADED_TORSO = autoShadeSkin(TORSO);
-
-/** Head, torso and shorts (no limbs), BODY_W × BODY_H. */
-export function composeBody(look: FaceLook, damage: FaceDamage, corner: string, asleep = false): (string | null)[][] {
-  const head = faceLayers(look, damage, asleep).map((g) => g.slice(0, HEAD_ROWS));
-  return paint([...head, SHADED_TORSO], kitPalette(look, corner), BODY_W, BODY_H);
+function torsoGrid(look: FaceLook, kit: Kit): Grid {
+  const { bodyTattoo, shorts } = lookKit(look);
+  const ink = bodyTattoo === "none" ? undefined : BODY_INK[bodyTattoo].torso;
+  return inked(styled(trimmed(autoShadeSkin(TORSOS[kit]), look, "torso", kit), shorts, kit, "torso"), ink);
 }
 
-export function composeLimb(kind: LimbKind, look: FaceLook, corner: string): (string | null)[][] {
-  const g = LIMBS[kind];
+function limbGrid(kind: LimbKind, look: FaceLook, kit: Kit): Grid {
+  const { bodyTattoo, shorts } = lookKit(look);
+  const ink = kind === "leg" || bodyTattoo === "none" ? undefined : BODY_INK[bodyTattoo][kind];
+  return inked(styled(trimmed(autoShadeSkin(LIMB_SETS[kit][kind]), look, kind, kit), shorts, kit, kind), ink);
+}
+
+/** Head, torso and kit (no limbs), BODY_W × BODY_H. */
+export function composeBody(look: FaceLook, damage: FaceDamage, corner: string, asleep = false, kit: Kit = "mma"): (string | null)[][] {
+  const head = faceLayers(look, damage, asleep).map((g) => g.slice(0, HEAD_ROWS));
+  return paint([...head, torsoGrid(look, kit)], kitPalette(look, corner), BODY_W, BODY_H);
+}
+
+export function composeLimb(kind: LimbKind, look: FaceLook, corner: string, kit: Kit = "mma"): (string | null)[][] {
+  const g = limbGrid(kind, look, kit);
   return paint([g], kitPalette(look, corner), g[0].length, g.length);
 }
 

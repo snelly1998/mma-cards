@@ -1,5 +1,5 @@
-import { composeFace, faceDamage, FACE_SIZE, type FaceDamage, type FaceLook } from "../sprites/face";
-import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb, composeRingBody, composeRingLimb } from "../sprites/body";
+import { composeFace, faceDamage, FACE_SIZE, lookKit, type FaceDamage, type FaceLook } from "../sprites/face";
+import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb, composeRingBody, composeRingLimb, type Kit } from "../sprites/body";
 import type { FighterState } from "../engine";
 
 const cache = new Map<string, string>();
@@ -42,19 +42,20 @@ export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0, asleep = fal
   return gridDataUrl(`face/${lookKey(look)}/${damage}${asleep ? "/asleep" : ""}`, () => composeFace(look, damage, asleep));
 }
 
-/** The pieces of a fighter's full-body sprite, in their corner's colours; `asleep` shuts their eyes (choked out). */
-export function fighterSprites(f: FighterState, corner: string, asleep = false) {
-  return lookSprites(f.look, corner, headDamage(f), asleep);
+/** The pieces of a fighter's full-body sprite, in their corner's colours and their sport's kit; `asleep` shuts their eyes (choked out). */
+export function fighterSprites(f: FighterState, corner: string, asleep = false, kit: Kit = "mma") {
+  return lookSprites(f.look, corner, headDamage(f), asleep, kit);
 }
 
 /** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter). */
-export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false) {
-  const key = `${lookKey(look)}/${corner}`;
+export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false, kit: Kit = "mma") {
+  const { bodyTattoo, shorts, trim } = lookKit(look);
+  const key = `${lookKey(look)}/${bodyTattoo}/${shorts}/${trim}/${kit}/${corner}`;
   return {
-    body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep)),
-    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner)),
-    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner)),
-    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner)),
+    body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep, kit)),
+    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner, kit)),
+    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner, kit)),
+    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner, kit)),
   };
 }
 
