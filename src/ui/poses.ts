@@ -13,35 +13,37 @@ export interface Pose {
   leadLeg: number;
   /** How far the whole fighter steps in, in sprite pixels. */
   lunge: number;
+  /** Degrees the whole fighter tips from the feet as it swings: into a punch when positive, away (a kick, a reel) when negative. */
+  tilt?: number;
 }
-export type Joint = Exclude<keyof Pose, "lunge">;
+export type Joint = Exclude<keyof Pose, "lunge" | "tilt">;
 
 /** Elbows out, gloves up beside the head: a cartoon "put 'em up". */
 export const GUARD: Pose = { rearUpper: 65, rearFore: 115, leadUpper: -65, leadFore: -115, rearLeg: 6, leadLeg: -6, lunge: 0 };
 
 /** The extreme of each strike; limbs it doesn't mention stay in guard. */
 const STRIKES: Record<string, Partial<Pose>> = {
-  jab: { leadUpper: -95, leadFore: 0, lunge: 3 },
-  cross: { rearUpper: -92, rearFore: 0, lunge: 6 },
-  body_straight: { rearUpper: -72, rearFore: -5, lunge: 6 },
-  hook: { rearUpper: -98, rearFore: -38, lunge: 7 },
-  body_hook: { rearUpper: -60, rearFore: -60, lunge: 4 },
-  uppercut: { rearUpper: -20, rearFore: -150, lunge: 4 },
-  overhand: { rearUpper: -150, rearFore: -30, lunge: 6 },
-  push_kick: { leadLeg: -88, lunge: 2 },
-  leg_kick: { leadLeg: -55, lunge: 2 },
-  body_kick: { leadLeg: -88, lunge: 2 },
-  head_kick: { leadLeg: -122, lunge: 2 },
+  jab: { leadUpper: -95, leadFore: 0, lunge: 3, tilt: 3 },
+  cross: { rearUpper: -92, rearFore: 0, lunge: 6, tilt: 7 },
+  body_straight: { rearUpper: -72, rearFore: -5, lunge: 6, tilt: 10 },
+  hook: { rearUpper: -98, rearFore: -38, lunge: 7, tilt: 8 },
+  body_hook: { rearUpper: -60, rearFore: -60, lunge: 4, tilt: 9 },
+  uppercut: { rearUpper: -20, rearFore: -150, lunge: 4, tilt: 4 },
+  overhand: { rearUpper: -150, rearFore: -30, lunge: 6, tilt: 12 },
+  push_kick: { leadLeg: -88, lunge: 2, tilt: -8 },
+  leg_kick: { leadLeg: -55, lunge: 2, tilt: -5 },
+  body_kick: { leadLeg: -88, lunge: 2, tilt: -9 },
+  head_kick: { leadLeg: -122, lunge: 2, tilt: -14 },
   // Grapples: the level change and the lunge come from the board's shot animation; the arms wrap the legs.
   takedown: { leadUpper: -80, leadFore: -35, rearUpper: -72, rearFore: -40, lunge: 0 },
   // A collar tie: step in and reach up, hands to the back of their head.
   clinch: { leadUpper: -118, leadFore: -30, rearUpper: -108, rearFore: -42, lunge: 14 },
   clinch_punch: { rearUpper: -45, rearFore: -130, lunge: 2 },
-  elbow: { leadUpper: -120, leadFore: -150, lunge: 3 },
-  knee: { leadLeg: -75, leadUpper: -110, leadFore: -40, lunge: 3 },
+  elbow: { leadUpper: -120, leadFore: -150, lunge: 3, tilt: 6 },
+  knee: { leadLeg: -75, leadUpper: -110, leadFore: -40, lunge: 3, tilt: 5 },
   foot_stomp: { leadLeg: -25, lunge: 3 },
   trip: { leadLeg: -55, leadUpper: -95, leadFore: -60, rearUpper: -80, rearFore: -70, lunge: 3 },
-  gnp: { leadUpper: -45, leadFore: -10, lunge: 4 },
+  gnp: { leadUpper: -45, leadFore: -10, lunge: 4, tilt: 8 },
   sub: { leadUpper: -80, leadFore: -90, rearUpper: -80, rearFore: -60, lunge: 6 },
 };
 
@@ -77,6 +79,9 @@ export const GUARD_POSES: Record<GuardKind, Partial<Pose>> = {
   getup: { leadUpper: -70, leadFore: -15, rearUpper: -60, rearFore: -20 },
   pass: { leadUpper: -85, leadFore: -30, rearUpper: -75, rearFore: -35 },
 };
+
+/** Rocked by a clean shot: the guard knocked open and the head snapped back. */
+export const REEL: Partial<Pose> = { leadUpper: -40, leadFore: -70, rearUpper: 85, rearFore: 70 };
 
 /** Mounted: sat up tall on their chest, knees out either side. */
 export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 62, leadLeg: -62 };

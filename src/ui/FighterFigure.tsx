@@ -20,7 +20,12 @@ export interface Swing {
   delayMs: number;
   /** How long the whole swing takes, there and back; strikes default to SWING_MS. */
   ms?: number;
+  /** Draw back this fraction of the swing the other way first, then snap through and past it: a strike's wind-up. */
+  windup?: number;
 }
+
+/** How far a strike draws back before it's thrown (see Swing.windup). */
+export const STRIKE_WINDUP = 0.22;
 
 const SWING_MS = 420;
 /** Up to this many swings per fighter per turn get their own animation slot (see limb-N keyframes). */
@@ -40,6 +45,7 @@ function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
     const to = s.pose[joint];
     if (to === undefined) return;
     style[`--to${i}`] = `${to}deg`;
+    if (s.windup) style[`--wind${i}`] = String(s.windup);
     anims.push(`limb-${i} ${s.ms ?? SWING_MS}ms ease-out ${s.delayMs}ms`);
   });
   if (anims.length) style.animation = anims.join(", ");
@@ -50,8 +56,10 @@ function lungeStyle(swings: Swing[]): CSSProperties {
   const style: Record<string, string> = {};
   const anims: string[] = [];
   slotted(swings).forEach((s, i) => {
-    if (!s.pose.lunge) return;
-    style[`--lunge${i}`] = `${s.pose.lunge}px`;
+    if (!s.pose.lunge && !s.pose.tilt) return;
+    style[`--lunge${i}`] = `${s.pose.lunge ?? 0}px`;
+    style[`--tilt${i}`] = `${s.pose.tilt ?? 0}deg`;
+    if (s.windup) style[`--wind${i}`] = String(s.windup);
     anims.push(`lunge-${i} ${s.ms ?? SWING_MS}ms ease-out ${s.delayMs}ms`);
   });
   if (anims.length) style.animation = anims.join(", ");

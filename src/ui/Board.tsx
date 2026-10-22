@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, SVGProps } from "react";
 import { ANNOUNCER_LIMBS, ANNOUNCER_WATCH_ARM, REF_LIMBS, RING_LIMBS } from "../sprites/body";
-import { Figure, FighterFigure, FIGURE_HEIGHT, type Swing } from "./FighterFigure";
+import { Figure, FighterFigure, FIGURE_HEIGHT, STRIKE_WINDUP, type Swing } from "./FighterFigure";
 import { announcerSprites, coachSprites, refereeSprites, ringGirlSprites } from "./PixelFace";
 import { capeUrl, flagUrl } from "./Flag";
 import { CORNER_COLORS } from "./FighterFigure";
@@ -11,7 +11,7 @@ import {
   TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { GUARD, GUARD_POSES, MOUNT_POSE, strikePose } from "./poses";
+import { GUARD, GUARD_POSES, MOUNT_POSE, REEL, strikePose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
@@ -68,12 +68,14 @@ function textWidth(text: string, weight: number, size: number): number {
  * than a CSS transition: the fighters and referee are depth-sorted, so a move that changes who's in front shifts the
  * element in the DOM, and a moved element drops its CSS transition and jumps straight there (a Lunge nearly always did).
  */
-function Glide({ x, y, ms, delayMs = 0, animate = true, children, ...rest }: {
+function Glide({ x, y, ms, delayMs = 0, animate = true, steps = false, children, ...rest }: {
   x: number;
   y: number;
   ms: number;
   delayMs?: number;
   animate?: boolean;
+  /** Bob up and down a step at a time on the way, rather than sliding there. */
+  steps?: boolean;
   children: ReactNode;
 } & Omit<SVGProps<SVGGElement>, "x" | "y" | "ref">) {
   const el = useRef<SVGGElement>(null);
@@ -82,8 +84,14 @@ function Glide({ x, y, ms, delayMs = 0, animate = true, children, ...rest }: {
     const from = was.current;
     was.current = { x, y };
     if (!el.current || !from || !animate || ms <= 0 || (from.x === x && from.y === y)) return;
+    // A step about every STEP_PX, each a little hop at its midpoint.
+    const n = steps ? Math.max(1, Math.round(Math.hypot(x - from.x, y - from.y) / STEP_PX)) : 0;
+    const frames = Array.from({ length: 2 * n + 1 }, (_, k) => {
+      const t = k / (2 * n || 1);
+      return { transform: `translate(${from.x + (x - from.x) * t}px, ${from.y + (y - from.y) * t - (k % 2 ? STEP_HOP : 0)}px)` };
+    });
     el.current.animate(
-      [{ transform: `translate(${from.x}px, ${from.y}px)` }, { transform: `translate(${x}px, ${y}px)` }],
+      steps ? frames : [{ transform: `translate(${from.x}px, ${from.y}px)` }, { transform: `translate(${x}px, ${y}px)` }],
       // Held where it was through the delay, then eased across.
       { duration: ms, delay: delayMs, easing: "ease-in-out", fill: "backwards" },
     );
@@ -94,6 +102,10 @@ function Glide({ x, y, ms, delayMs = 0, animate = true, children, ...rest }: {
     </g>
   );
 }
+
+/** Footwork: how far a step carries a fighter, and how high it lifts them. */
+const STEP_PX = 22;
+const STEP_HOP = 2.2;
 
 function hexPoints(cx: number, cy: number): string {
   const pts: string[] = [];
@@ -285,6 +297,14 @@ function defenseSwings(defended: AttackFx[], lying: boolean, phase: GameState["p
     const out: Swing[] = [{ pose: { ...guard, lunge: lying ? 0 : kind === "sprawl" ? 4 : -2 }, delayMs: a.delayMs - 80, ms: 440 }];
     if (a.counterLabel) out.push({ pose: strikePose(phase === "ground" ? "gnp" : phase === "clinch" ? "clinch_punch" : "cross"), delayMs: a.delayMs + 160 });
     return out;
+  });
+}
+
+/** Taking a clean shot: the guard's knocked open and they're rocked back on their heels, harder for a crit. */
+function reelSwings(hits: AttackFx[], lying: boolean): Swing[] {
+  return hits.map((a) => {
+    const crit = a.cls === "crit";
+    return { pose: { ...REEL, lunge: lying ? 0 : crit ? -8 : -4, tilt: lying ? 0 : crit ? -16 : -9 }, delayMs: a.delayMs + 90, ms: crit ? 560 : 420 };
   });
 }
 
@@ -758,8 +778,10 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       winner
           ? { className: `climb ${venue === "mat" ? "flat" : ""}`, style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
           : { className: seated ? "sitting" : "", style: lower ? { transform: `translate(0px, ${lower}px)` } : {} };
-    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 40 }));
+    // Grapples get no wind-up: they shoot or reach straight in.
+    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").map((a) => ({ pose: strikePose(a.card), delayMs: a.delayMs - 90, ms: 520, windup: a.grapple ? 0 : STRIKE_WINDUP }));
     swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
+    swings.push(...reelSwings(fx.filter((a) => a.hitFighter === f.id && !a.defense), lying));
     const grappleStyle = grappleAnim && {
       "--unlean": unlean,
       "--shoot": `${-facing * lean + facing * 38}deg`,
@@ -776,7 +798,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     // just over the head.
     const headY = lying ? (f.guard ? 26 : 14) : onTop ? -FIGURE_HEIGHT + lower + (state.mount ? 2 : 16) : -FIGURE_HEIGHT - 6;
     return (
-      <Glide key={f.id} x={x} y={y} ms={moveMs} delayMs={moveDelay} animate={motion} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none">
+      <Glide key={f.id} x={x} y={y} ms={moveMs} delayMs={moveDelay} animate={motion} steps={!lying && !onTop} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none">
         {walkout ? (
           // Inside the cage: shown from the doorway on (outsideNode draws the way up to it).
           <Walk key={`walk-${walkout.key}`} path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facing} through={{ at: walkRoute(f).doorway, show: "after" }} runKey={walkout.key}>
