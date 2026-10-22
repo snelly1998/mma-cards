@@ -572,9 +572,33 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     state.winner = decision.winner;
     reason = "decision";
   }
+  // Boxing: knocked down (and the round not over), the fighter still standing goes off to a corner while the
+  // referee counts: their own, unless the knockdown landed by it, and then the corner furthest from the downed fighter.
+  if (state.winner === null && state.config.ruleset === "boxing" && state.turn % state.config.turnsPerRound !== 0) {
+    for (const e of events) {
+      if (e.type !== "areaBroken" || !e.knockdown || !f[e.fighter].downed) continue;
+      const down = f[e.fighter];
+      const me = f[opponentOf(e.fighter)];
+      const own = startHexes(state.config)[me.id];
+      const corners = [0, 1, 2, 3, 4, 5].map((dir) => {
+        let h: Hex = { q: 0, r: 0 };
+        for (let i = 0; i < radius; i++) h = neighbour(h, dir);
+        return h;
+      });
+      const to = hexDistance(own, down.hex) >= 2
+        ? own
+        : corners.sort((a, b) => hexDistance(b, down.hex) - hexDistance(a, down.hex) || hexDistance(a, own) - hexDistance(b, own))[0];
+      if (!hexEquals(to, me.hex)) {
+        events.push({ type: "neutralCorner", fighter: me.id, from: me.hex, to });
+        me.hex = to;
+      }
+      break;
+    }
+  }
   if (state.winner !== null) {
     // The fight's over: no end-of-turn regen, so the final numbers are the ones the finish left (a tap shows 0 stamina).
-    events.push({ type: "gameOver", winner: state.winner, reason, ...(decision && { decision }) });
+    const countOut = reason === "KO" && countedOut.some((c, id) => c && f[id].health > 0);
+    events.push({ type: "gameOver", winner: state.winner, reason, ...(decision && { decision }), ...(countOut && { countedOut: true }) });
   } else {
     for (const me of f) {
       // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.

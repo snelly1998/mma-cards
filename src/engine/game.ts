@@ -5,6 +5,7 @@ import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA } from "./perks";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
+import { ROUND_FORMATS } from "./rulesets";
 import { AREAS, PHASES } from "./types";
 import type { Area, CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
 import type { Hex } from "./hex";
@@ -68,7 +69,9 @@ export interface NewGameOptions {
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
-  const config = { ...DEFAULT_CONFIG, ...opts.config };
+  // A sport's own clock (boxing's 3:00 rounds, wrestling's single 15:00 match) over MMA's; a wrestling match is always one period.
+  const format = ROUND_FORMATS[opts.config?.ruleset ?? "mma"];
+  const config: GameConfig = { ...DEFAULT_CONFIG, ...format, ...opts.config, ...(format?.rounds && { rounds: format.rounds }) };
   let rng = opts.seed ?? Date.now() >>> 0;
   // Looks come from their own stream off the seed, so they don't shift the card shuffles.
   let lookRng = rng ^ 0x5eedface;

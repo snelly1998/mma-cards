@@ -2,13 +2,18 @@
 
 import { getCard } from "./cards";
 import { roundOf } from "./game";
-import type { AttackCard, FighterId, GameState, Phase } from "./types";
+import type { AttackCard, FighterId, GameConfig, GameState, Phase } from "./types";
 
 /** Real-time length of a round; each turn is an equal slice of it. */
 export const ROUND_SECONDS = 300;
 
+/** How long a round is on the clock in this fight (a fight saved before rounds had lengths is MMA's 5:00). */
+export function roundSeconds(config: GameConfig): number {
+  return config.roundSeconds ?? ROUND_SECONDS;
+}
+
 export function secondsPerTurn(state: GameState): number {
-  return ROUND_SECONDS / state.config.turnsPerRound;
+  return roundSeconds(state.config) / state.config.turnsPerRound;
 }
 
 /**

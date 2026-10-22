@@ -1,4 +1,4 @@
-import { ATTACKS, DEFAULT_CONFIG, DEFENSES, HOBBLED_SPEED_PENALTY, MOVEMENTS } from "../engine";
+import { ATTACKS, DEFAULT_CONFIG, DEFENSES, HOBBLED_SPEED_PENALTY, MOVEMENTS, ROUND_FORMATS } from "../engine";
 import type { DefenseCard } from "../engine";
 import { DIFFICULTIES } from "./difficulties";
 import { ROUND_SECONDS, formatClock } from "./stats";
@@ -115,6 +115,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
 
           <h3 id="rules-rounds">Rounds</h3>
           <p>Fights are <strong>3 or 5 rounds</strong> of {cfg.turnsPerRound} turns (you pick when you start). Each round is a <strong>{formatClock(ROUND_SECONDS)}</strong> clock, so every turn is {turnSeconds} seconds; the clapper sounds when the last turn of a round is next (the final {turnSeconds} seconds), and the bell ends the round. The fight stats (the <strong>Stats</strong> button, any time) pop up on their own between rounds. Between rounds both fighters go back to <strong>their corners</strong> (where they started the fight), standing, with no guard, and the <strong>cutman</strong> goes to work: each body area recovers +{cfg.areaRoundRegen} (up to {cfg.areaHealth}), you get <strong>+{cfg.roundStamina} stamina</strong> (up to {cfg.maxStamina}), and every debuff clears. Overall health <strong>never</strong> regenerates.</p>
+          <p>The single-sport careers keep their own clocks, still {turnSeconds} seconds a turn. <strong>Boxing</strong> rounds are <strong>3:00</strong> ({ROUND_FORMATS.boxing!.turnsPerRound} turns): five of them, twelve against Money Maywezzer. A knockdown sends the other fighter off to a corner while the referee counts, and staying down a turn is a ten count. <strong>Wrestling</strong> is <strong>one 15:00 match</strong> ({ROUND_FORMATS.wrestling!.turnsPerRound} turns) with no rounds and no corners: pin, submit, or win it on the cards.</p>
 
           <h3 id="rules-areas">Body areas and knockdowns</h3>
           <p>Alongside overall health, each fighter has <strong>head</strong>, <strong>body</strong> and <strong>legs</strong> health ({cfg.areaHealth} each). Head, body and leg strikes damage the matching area as well as health — blocked damage counts too; Ground and Pound goes to the head; takedowns, clinch entries, trips and submissions hit no area.</p>

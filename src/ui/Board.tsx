@@ -739,7 +739,8 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const cape = country ? capeUrl(country) : null;
     const basePose = seated ? SEATED : winner || decision?.winner === f.id ? ARMS_UP : decision ? (cape ? FLAG_HOLD : AT_EASE) : onTop && state.mount ? MOUNT_POSE : undefined;
     const pose = f.guard && !scene ? { ...(basePose ?? GUARD), ...GUARD_POSES[f.guard] } : basePose;
-    const moveMs = scene?.kind === "corner" ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
+    const toNeutral = !!effects?.events.some((e) => e.type === "neutralCorner" && e.fighter === f.id);
+    const moveMs = scene?.kind === "corner" || toNeutral ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
     const moveDelay = onTop && slamFx ? slamFx.delayMs + 280 : 0;
     // Kneeling or sat astride sits lower than standing.
     const lower = onTop ? (state.mount ? 13 : 7) : 0;

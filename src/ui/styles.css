@@ -704,6 +704,11 @@ button.small.spend { border-color: gold; color: gold; }
 .scorecards .round-scores td.f1 { color: var(--p1); }
 .scorecards .round-scores td.won { font-weight: 800; }
 .scorecards .round-scores .botched { color: #f87171; }
+/* Twelve rounds of boxing still fit on a phone. */
+@media (max-width: 560px) {
+  .scorecards .round-scores th, .scorecards .round-scores td { padding: 1px 3px; }
+  .scorecards .round-scores td:first-child { max-width: 90px; }
+}
 .scorecards .boo { color: #f87171; font-size: 12px; font-weight: bold; }
 .scorecards .verdict { font-size: 17px; font-weight: 800; text-align: center; animation: banner-in 0.45s ease-out both; }
 .scorecards .verdict .how { display: block; font-size: 12px; font-weight: normal; color: var(--muted); }
