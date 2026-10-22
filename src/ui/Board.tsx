@@ -843,7 +843,9 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const { x, y } = { x: spot.x + (winner || decision || onTop ? 0 : clinchPull(f)), y: spot.y };
     // Waiting on the judges, the two face each other across the referee.
     const facing: 1 | -1 = winner ? (x > 0 ? -1 : 1) : decision ? (f.id === 0 ? 1 : -1) : onTop ? groundSpot!.facing : facingOf(f);
-    const finished = scene?.kind === "celebrate" && !winner;
+    // Knocked out this turn: they go down with the shot that finished it, and stay down for the celebrations.
+    const koed = state.winner !== null && f.health <= 0;
+    const finished = (scene?.kind === "celebrate" && !winner) || (koed && !scene);
     // The winner gets up to celebrate, even off their back after a submission from the bottom.
     const lying = !decision && !winner && (f.downed || finished || (state.phase === "ground" && state.top !== f.id));
     // Knocked down: flat on their back, away from the punch. Bottom on the ground: flat, head the way they face.
@@ -921,7 +923,11 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const shakes = fx.filter((a) => a.hitFighter === f.id);
     // Beat the count and got up, or knocked down, this turn (standing): up off the canvas, and over again.
     const down = effects && state.phase === "standing" && !scene ? downMoments(effects.events, f.id) : null;
-    const downFx = down && ((down.rose && !f.downed) || (down.fellAt !== null && f.downed)) ? { rose: down.rose, fellAt: f.downed ? down.fellAt : null } : null;
+    // Out on their feet: the last shot to reach them drops them.
+    const finisher = koed && !f.downed ? fx.filter((a) => a.hitFighter === f.id || (a.slam && a.fighter !== f.id)).pop() : undefined;
+    if (down && finisher) down.fellAt = finisher.delayMs + 120;
+    const fell = f.downed || !!finisher;
+    const downFx = down && ((down.rose && !fell) || (down.fellAt !== null && fell)) ? { rose: down.rose, fellAt: fell ? down.fellAt : null } : null;
     // Lying, the position label goes under them (the top fighter covers their middle); kneeling or mounted, it sits
     // just over the head.
     const headY = lying ? (f.guard ? 26 : 14) : onTop ? -FIGURE_HEIGHT + lower + (state.mount ? 2 : 16) : -FIGURE_HEIGHT - 6;
