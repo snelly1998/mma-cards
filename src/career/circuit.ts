@@ -2,7 +2,7 @@
 // and the UHC), the fighters in each, their rankings, and the fight cards they all fight on. A card every two months, so a fight every four for you (three a year); everyone gets older, and retires at 45.
 // Pure and seeded: the same circuit and the same results always play out the same way.
 
-import { boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
+import { bjjMmaBot, boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
 import { AREAS, DEFAULT_CONFIG, getCard, leveledId, maxLevel, perkedId } from "../engine";
 import type { Area, DeckList } from "../engine";
@@ -20,7 +20,7 @@ export type Outcome = "win" | "loss" | "draw";
 /** How a fight ended. A pin only happens under wrestling rules. */
 export type Method = "KO" | "submission" | "pin" | "decision" | "towel";
 
-export type Style = "karate" | "boxer" | "muayThai" | "wrestler";
+export type Style = "karate" | "boxer" | "muayThai" | "wrestler" | "bjj";
 
 /** Each fighting style: the bot that fights it, and the build it tends to come in (inches, pounds). */
 export const STYLES: Record<Style, { bot: Bot; label: string; blurb: string; height: [number, number]; weight: [number, number] }> = {
@@ -28,6 +28,7 @@ export const STYLES: Record<Style, { bot: Bot; label: string; blurb: string; hei
   boxer: { bot: boxerBot, label: "Boxer", blurb: "Lives in the pocket. Dirty boxes in the clinch.", height: [68, 73], weight: [150, 185] },
   muayThai: { bot: muayThaiBot, label: "Muay Thai", blurb: "Kicks, then drags you into knees and elbows.", height: [69, 74], weight: [145, 175] },
   wrestler: { bot: wrestlerBot, label: "Wrestler", blurb: "Gets it to the ground at all costs.", height: [65, 70], weight: [170, 210] },
+  bjj: { bot: bjjMmaBot, label: "BJJ", blurb: "Drags you down and hunts the tap, not the knockout.", height: [68, 74], weight: [155, 195] },
 };
 
 /** Your id in the rankings and on the cards. */
@@ -125,6 +126,7 @@ export const TRAIN_WEIGHT: Record<Style, Record<Trainable, number>> = {
   boxer: { stamina: 0.2, head: 1, body: 0.2, legs: 0.2 },
   muayThai: { stamina: 0.2, head: 1, body: 0.4, legs: 0.2 },
   wrestler: { stamina: 1.5, head: 1, body: 0.75, legs: 0.2 },
+  bjj: { stamina: 1.5, head: 1, body: 0.5, legs: 0.2 },
 };
 export const TRAIN_CAP: Record<Trainable, number> = { stamina: 10, head: 6, body: 6, legs: 4 };
 
@@ -179,6 +181,7 @@ export const MOVE_PLAN: Record<Style, string[]> = {
   boxer: ["jab", "cross", "hook", "uppercut", "body_hook", "high_guard", "clinch_punch", "spinning_back_fist"],
   muayThai: ["leg_kick", "knee", "elbow", "body_kick", "thai_plum", "check", "spinning_elbow", "flying_knee"],
   wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "rear_naked_choke"],
+  bjj: ["sub", "kimura", "triangle_choke", "single_leg", "guillotine", "sweep", "rear_naked_choke", "heel_hook", "imanari_roll"],
 };
 export const LEARNED_COPIES = 2;
 
@@ -218,6 +221,7 @@ export const PERK_PLAN: Record<Style, string[]> = {
   boxer: ["heavy_hands", "counter_puncher", "eye_pokes", "iron_chin"],
   muayThai: ["never_tap", "gas_tank", "cage_grabber", "iron_chin"],
   wrestler: ["heavy_hands", "gas_tank", "submission_ace", "iron_chin"],
+  bjj: ["submission_ace", "gas_tank", "never_tap", "iron_chin"],
 };
 
 /** Every win someone has, in every league. */
@@ -553,7 +557,7 @@ function makeFighter(r: Rng, o: { id: string; name: string; style: Style; health
   };
 }
 
-/** A division's fighters, named from `names`: the four styles shared out between them, best first, with health to match. */
+/** A division's fighters, named from `names`: the styles shared out between them, best first, with health to match. */
 function newDivision(level: Level, r: Rng, names: string[], month: number, weights?: [number, number]): { fighters: CircuitFighter[]; division: Division } {
   const spec = DIVISIONS[level];
   // Round-robin through the styles (in a random order, so a different style comes up short each time).

@@ -66,7 +66,7 @@ const AREA_DEBUFF = {
 } as const;
 
 
-/** `?vs=<index>` opponents: the random bot, the four styles, then the heuristic bot. */
+/** `?vs=<index>` opponents: the random bot, the circuit styles, then the heuristic bot. */
 const TEST_BOTS = [randomBot, ...STYLE_BOTS, heuristicBot];
 
 export function App() {
