@@ -1,6 +1,6 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
-import { DEFAULT_CONFIG, freshAreas } from "../engine";
+import { DEFAULT_CONFIG, PERK_INDEX, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
@@ -16,7 +16,7 @@ import type { Popularity } from "./popularity";
 import { CONTRACTS, DEFENSE_BONUS, TOP_TEN } from "./contracts";
 import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, camp, joinGym, money, newTraining, payday, purse, starPurse, train } from "./gyms";
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
-import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, setCopies, togglePerk } from "./moves";
+import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, perkSlots, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
@@ -89,6 +89,9 @@ export interface Career {
   superfights?: Superfights;
   /** BJJ starters' ABCDs: the invitations, the one you're in, and how they went (unset: never invited). */
   abcd?: Abcd;
+  /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
+  nicknames?: string[];
+  nickname?: string;
 }
 
 /**
@@ -306,7 +309,8 @@ export async function loadCareer(): Promise<Career | null> {
         state: { ...state, fighters: state.fighters.map((f) => ({ ...f, maxStamina: f.maxStamina ?? DEFAULT_CONFIG.maxStamina, maxAreas: f.maxAreas ?? freshAreas(state.config) })) as GameState["fighters"] },
       };
     }
-    return career;
+    // Perks picked when wins alone opened four slots: cut back to what your gym gives you now.
+    return fitPerks(career);
   } catch {
     return null;
   }
@@ -619,8 +623,23 @@ export function setMoveCopies(c: Career, id: string, n: number): Career {
   return moves ? { ...c, moves } : c;
 }
 
+/**
+ * The career with no more perks on than its slots allow: leave the Institute or Dagestan (or get dropped for not covering
+ * the fee) and the perks picked last come off, with a word from Coach Davis.
+ */
+export function fitPerks(c: Career): Career {
+  const slots = perkSlots(c.wins, c.training.gym);
+  if (c.moves.perks.length <= slots) return c;
+  const off = c.moves.perks.slice(slots).map((id) => PERK_INDEX[id]?.name ?? id);
+  return {
+    ...c,
+    moves: { ...c.moves, perks: c.moves.perks.slice(0, slots) },
+    notices: [...c.notices, { from: "Coach Davis", text: `Training at ${GYMS[c.training.gym].name}, you've got ${slots} perk slot${slots === 1 ? "" : "s"}: ${off.join(" and ")} ${off.length > 1 ? "are" : "is"} off.` }],
+  };
+}
+
 export function toggleCareerPerk(c: Career, id: string): Career {
-  const moves = togglePerk(c.moves, id, c.wins);
+  const moves = togglePerk(c.moves, id, perkSlots(c.wins, c.training.gym));
   return moves ? { ...c, moves } : c;
 }
 

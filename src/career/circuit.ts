@@ -12,7 +12,7 @@ import type { AutoFighter } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { afterFight, newContract } from "./contracts";
-import { MOVE_TIERS, PERK_SLOTS_AT, XP_PER_WIN, moveCost } from "./moves";
+import { MOVE_TIERS, XP_PER_WIN, moveCost } from "./moves";
 import type { Contract } from "./contracts";
 
 export type Outcome = "win" | "loss" | "draw";
@@ -209,12 +209,15 @@ export function cpuXp(f: CircuitFighter, wins: number): number {
   return wins * XP_PER_WIN + base + Math.round(most * talent(f));
 }
 
-/** The perks each style picks, one for each slot their wins open (the same `PERK_SLOTS_AT` as yours). */
+/** Career wins that open each of a CPU fighter's perk slots (they have no gym to open the last two). */
+const CPU_PERK_SLOTS_AT = [5, 10, 15, 20];
+
+/** The perks each style picks, one for each slot their wins open (see `CPU_PERK_SLOTS_AT`). */
 export const PERK_PLAN: Record<Style, string[]> = {
-  karate: ["iron_chin", "fast_kicks"],
-  boxer: ["heavy_hands", "counter_puncher"],
-  muayThai: ["never_tap", "gas_tank"],
-  wrestler: ["heavy_hands", "gas_tank"],
+  karate: ["iron_chin", "fast_kicks", "eye_pokes", "cage_grabber"],
+  boxer: ["heavy_hands", "counter_puncher", "eye_pokes", "iron_chin"],
+  muayThai: ["never_tap", "gas_tank", "cage_grabber", "iron_chin"],
+  wrestler: ["heavy_hands", "gas_tank", "submission_ace", "iron_chin"],
 };
 
 /** Every win someone has, in every league. */
@@ -251,7 +254,7 @@ export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; 
     if (target === 1) learned.push(id);
     else levels[id] = target;
   }
-  const perks = PERK_PLAN[f.style].slice(0, PERK_SLOTS_AT.filter((n) => wins >= n).length);
+  const perks = PERK_PLAN[f.style].slice(0, CPU_PERK_SLOTS_AT.filter((n) => wins >= n).length);
   return { learned, levels, perks };
 }
 
