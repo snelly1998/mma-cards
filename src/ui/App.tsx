@@ -25,6 +25,7 @@ import { ATTACK_GAP_MS, Board, MOVE_MS } from "./Board";
 import { StatsModal } from "./StatsModal";
 import { Scorecards, totalsText, verdictText } from "./Scorecards";
 import type { AnnouncerLine } from "./Scorecards";
+import { nicknameOf, setNickname } from "../career/nicknames";
 import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
 import type { Scene } from "./fightNight";
 import { ROUND_SECONDS, computeStats, endTime, formatClock, secondsPerTurn } from "./stats";
@@ -369,7 +370,7 @@ export function App() {
                 onCancel={() => setRetiring(false)}
               />
             ) : career ? (
-              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onAbcd={(a) => updateCareer(a === "enter" ? enterAbcd(career) : a === "decline" ? declineAbcd(career) : signAbcdRound(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })}
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onAbcd={(a) => updateCareer(a === "enter" ? enterAbcd(career) : a === "decline" ? declineAbcd(career) : signAbcdRound(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} onNickname={(id) => updateCareer(setNickname(career, id))}
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
@@ -448,6 +449,7 @@ export function App() {
         bout && career
           ? {
               playerName: career.name,
+              playerNickname: nicknameOf(career) ?? undefined,
               home: career.home,
               opponentCountry: countryFor(bout.opponent, career.home, bout.boss || !!bout.event || isInternational(bout.opponentId)),
               local: !bout.boss && !bout.event && !isInternational(bout.opponentId),
@@ -537,6 +539,8 @@ interface CareerBout {
 /** A career fight: no rematches, and the result goes on your record. */
 interface CareerFight {
   playerName: string;
+  /** The nickname the announcer calls you by, if you go by one. */
+  playerNickname?: string;
   /** Where you're from: the amateur and regional leagues fight out of your region. */
   home?: Home;
   /** The country the opponent represents, and whether they fight out of your region (not one signed from abroad). */
@@ -1050,7 +1054,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             state={scene?.kind === "corner" || scene?.kind === "roundStart" ? state : view}
             scene={scene}
             flags={flags}
-            announcing={walkingOut && announce !== null ? { corner: announce, from: fromLine(announce) } : null}
+            announcing={walkingOut && announce !== null ? { corner: announce, from: fromLine(announce), nickname: announce === PLAYER ? career?.playerNickname : undefined } : null}
             announcerLine={announcerLine}
             playerId={PLAYER}
             clickable={clickable}

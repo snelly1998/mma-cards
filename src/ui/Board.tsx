@@ -46,7 +46,7 @@ interface Props {
   /** The country each fighter represents, by id: their flag's draped over them for a decision or a finish. */
   flags?: (string | undefined)[];
   /** Walkouts: the corner the announcer's calling, and where that fighter's from (when known). */
-  announcing?: { corner: FighterId; from?: string } | null;
+  announcing?: { corner: FighterId; from?: string; nickname?: string } | null;
   /**
    * The decision: the line the announcer's reading out (`key` changes per line), and when he names the winner, their
    * name (on a line of its own) and the corner he throws his arm out to.
@@ -1068,24 +1068,28 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const call = announcer.corner === 0 ? "In the blue corner…" : "And in the red corner…";
     const name = state.fighters[announcer.corner].name;
     const from = announcer.from;
+    const nick = announcer.nickname ? `“${announcer.nickname}”` : null;
     const country = flags?.[announcer.corner];
     const flag = country ? flagUrl(country) : null;
     // Each line's width at its size (see .announce-call), to fit the bubble round them.
     const callW = textWidth(call.toUpperCase(), 800, 8) + call.length * 8 * 0.06;
     const fromW = from ? textWidth(from, 400, 8) : 0;
     const lineW = fromW + (flag ? 15 : 0);
-    const w = Math.min(2 * cageR, Math.max(callW, textWidth(name, 800, 13), lineW) + 20);
-    const h = from ? 44 : 32;
+    const w = Math.min(2 * cageR, Math.max(callW, textWidth(name, 800, 13), nick ? textWidth(nick, 700, 9) : 0, lineW) + 20);
+    // A nickname goes on its own line between the call and the name.
+    const nickH = nick ? 11 : 0;
+    const h = (from ? 44 : 32) + nickH;
     const y = Math.max(top + 2, ANNOUNCER_Y * TILT - FIGURE_HEIGHT - 12 - h);
     return (
       <g key={`announce-${announcer.corner}`} className="announce-call" pointerEvents="none">
         <path d={`M -4 ${y + h - 1} L 1 ${y + h + 7} L 4 ${y + h - 1} Z`} />
         <rect x={-w / 2} y={y} width={w} height={h} rx={7} />
         <text x={0} y={y + 11} className={`corner f${announcer.corner}`}>{call}</text>
-        <text x={0} y={y + 25} className="name">{name}</text>
+        {nick && <text x={0} y={y + 22} className="nick">{nick}</text>}
+        <text x={0} y={y + 25 + nickH} className="name">{name}</text>
         {from && (
           // The flag, then the line, centred together.
-          <g transform={`translate(${-lineW / 2} ${y + 37})`}>
+          <g transform={`translate(${-lineW / 2} ${y + 37 + nickH})`}>
             {flag && <image href={flag} x={0} y={-7} width={12} height={8} style={{ imageRendering: "pixelated" }} />}
             <text x={lineW - fromW / 2} y={0} className="from">{from}</text>
           </g>

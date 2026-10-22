@@ -89,6 +89,9 @@ export interface Career {
   superfights?: Superfights;
   /** BJJ starters' ABCDs: the invitations, the one you're in, and how they went (unset: never invited). */
   abcd?: Abcd;
+  /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
+  nicknames?: string[];
+  nickname?: string;
 }
 
 /**
