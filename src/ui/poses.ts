@@ -1,4 +1,4 @@
-import { getCard, type GuardKind } from "../engine";
+import { baseId, getCard, type GuardKind } from "../engine";
 import { ELBOW, FEET, JOINTS } from "../sprites/body";
 
 /**
@@ -18,8 +18,14 @@ export interface Pose {
   tilt?: number;
   /** Stretch the striking arm or leg this much at full extension, cartoon style: the rear hand's long way round and a high kick get there. */
   reach?: number;
+  /** Legs drawn this much shorter at rest, foreshortened: thighs down to a knee on the mat rather than straight legs. */
+  fold?: number;
+  /** Turn their back and whip round into it: a spinning strike. */
+  spin?: boolean;
+  /** Leave the floor this many sprite pixels at full extension: a flying knee or a superman punch. */
+  hop?: number;
 }
-export type Joint = Exclude<keyof Pose, "lunge" | "tilt" | "reach">;
+export type Joint = Exclude<keyof Pose, "lunge" | "tilt" | "reach" | "fold" | "spin" | "hop">;
 
 /** Elbows out, gloves up beside the head: a cartoon "put 'em up". */
 export const GUARD: Pose = { rearUpper: 65, rearFore: 115, leadUpper: -65, leadFore: -115, rearLeg: 6, leadLeg: -6, lunge: 0 };
@@ -38,7 +44,25 @@ const STRIKES: Record<string, Partial<Pose>> = {
   body_kick: { leadLeg: -95, lunge: 2, tilt: -9, reach: 1.35 },
   head_kick: { leadLeg: -145, lunge: 2, tilt: -10, reach: 2.2 },
   // Grapples: the level change and the lunge come from the board's shot animation; the arms wrap the legs.
+  oblique_kick: { leadLeg: -45, lunge: 3, tilt: -6, reach: 1.15 },
+  side_kick: { leadLeg: -92, rearLeg: 10, lunge: 4, tilt: -20, reach: 1.35 },
+  calf_kick: { leadLeg: -35, lunge: 2, tilt: -4 },
+  // Off the back foot and through the air, rear leg trailing, landing the cross at the top.
+  superman_punch: { rearUpper: -95, rearFore: 0, rearLeg: 45, leadUpper: -40, leadFore: -60, lunge: 10, tilt: 10, reach: 1.3, hop: 9 },
+  // Jump off the rear leg, drive the lead knee up, arms flung high.
+  flying_knee: { leadLeg: -100, rearLeg: 30, leadUpper: -140, leadFore: -20, rearUpper: 130, rearFore: 30, lunge: 6, tilt: 6, hop: 14 },
+  // Back turned, then the lead arm whips round flat.
+  spinning_back_fist: { leadUpper: -92, leadFore: -8, lunge: 4, tilt: 4, reach: 1.25, spin: true },
+  spinning_back_kick: { leadLeg: -92, rearLeg: 8, lunge: 3, tilt: -16, reach: 1.4, spin: true },
+  // Grapples: the level change and the lunge come from the board's shot animation; the arms wrap the legs.
   takedown: { leadUpper: -80, leadFore: -35, rearUpper: -72, rearFore: -40, lunge: 0 },
+  // One leg: both hands low on it, head tight to their hip.
+  single_leg: { leadUpper: -55, leadFore: -55, rearUpper: -45, rearFore: -70, lunge: 0 },
+  // Both legs: arms wide and low, wrapping round the back of the knees.
+  double_leg: { leadUpper: -95, leadFore: -55, rearUpper: -85, rearFore: -60, lunge: 0 },
+  lunging_takedown: { leadUpper: -88, leadFore: -30, rearUpper: -80, rearFore: -35, lunge: 0 },
+  // Curled up for the roll, arms in, legs tucked: the board's roll turns them over.
+  imanari_roll: { leadLeg: -110, rearLeg: -70, leadUpper: -150, leadFore: -60, rearUpper: -140, rearFore: -70, lunge: 0 },
   // A collar tie: step in and reach up, hands to the back of their head.
   clinch: { leadUpper: -118, leadFore: -30, rearUpper: -108, rearFore: -42, lunge: 14 },
   clinch_punch: { rearUpper: -45, rearFore: -130, lunge: 2 },
@@ -48,6 +72,27 @@ const STRIKES: Record<string, Partial<Pose>> = {
   trip: { leadLeg: -55, leadUpper: -95, leadFore: -60, rearUpper: -80, rearFore: -70, lunge: 3 },
   gnp: { leadUpper: -45, leadFore: -10, lunge: 4, tilt: 8 },
   sub: { leadUpper: -80, leadFore: -90, rearUpper: -80, rearFore: -60, lunge: 6 },
+  // Clinch: both hands clasped behind their head, pulling it down onto the rising knee.
+  thai_plum: { leadUpper: -140, leadFore: -35, rearUpper: -130, rearFore: -45, leadLeg: -90, lunge: 2, tilt: 6 },
+  // Arms locked round the waist, hips in, and turned over.
+  body_lock: { leadUpper: -62, leadFore: -75, rearUpper: -55, rearFore: -80, leadLeg: -40, lunge: 6, tilt: 10 },
+  spinning_elbow: { leadUpper: -115, leadFore: -150, lunge: 3, tilt: 6, spin: true },
+  // Arm round the neck, the other hand clasping it, and sit back to squeeze.
+  guillotine: { leadUpper: -105, leadFore: -125, rearUpper: -75, rearFore: -135, lunge: 2, tilt: -12 },
+  // Ground: an elbow driven down from up high.
+  ground_elbows: { leadUpper: -150, leadFore: -150, rearUpper: -40, rearFore: -20, lunge: 3, tilt: 14 },
+  // From their back, a leg fired straight up into the face.
+  upkick: { leadLeg: -105, rearLeg: -30, leadUpper: -40, leadFore: -20, lunge: 0, reach: 1.3 },
+  // Arms snaked round the neck, chest pressed down on them.
+  rear_naked_choke: { leadUpper: -100, leadFore: -115, rearUpper: -70, rearFore: -150, lunge: 3, tilt: 12 },
+  // Their wrist in both hands, cranked back round behind them.
+  kimura: { leadUpper: -70, leadFore: -100, rearUpper: -35, rearFore: -150, lunge: 2, tilt: -10 },
+  // A leg trapped between theirs and the heel cranked: lean right back on it.
+  heel_hook: { leadLeg: -75, rearLeg: -45, leadUpper: -35, leadFore: -125, rearUpper: -20, rearFore: -140, lunge: 0, tilt: -14 },
+  // Legs up round the head and one arm, hands pulling the head down.
+  triangle_choke: { leadLeg: -130, rearLeg: -105, leadUpper: -110, leadFore: -40, rearUpper: -95, rearFore: -50, lunge: 0, reach: 1.1 },
+  // From the bottom: both legs kick up and over, arms hauling them across.
+  sweep: { leadLeg: -140, rearLeg: -115, leadUpper: -110, leadFore: -60, rearUpper: -95, rearFore: -70, lunge: 0 },
 };
 
 const BY_STRIKE: Record<string, Partial<Pose>> = {
@@ -86,15 +131,15 @@ export const GUARD_POSES: Record<GuardKind, Partial<Pose>> = {
 /** Rocked by a clean shot: the guard knocked open and the head snapped back. */
 export const REEL: Partial<Pose> = { leadUpper: -40, leadFore: -70, rearUpper: 85, rearFore: 70 };
 
-/** Mounted: sat up tall on their chest, knees out either side, one hand posted and one cocked. */
-export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 62, leadLeg: -62, leadUpper: -35, leadFore: -25, rearUpper: 40, rearFore: -140 };
+/** Mounted: sat astride their chest, knees down on the mat either side, one hand posted by their head and one cocked. */
+export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 38, leadLeg: -28, fold: 0.62, leadUpper: -38, leadFore: -22, rearUpper: 45, rearFore: -145 };
 /** Picked up for a slam: legs kicking off the mat, arms flung out. */
 export const LIFTED: Partial<Pose> = { leadLeg: -45, rearLeg: -20, leadUpper: -150, leadFore: -20, rearUpper: 140, rearFore: 30 };
 /** Legs swept out from under them: both feet up, arms out to break the fall. */
 export const SWEPT: Partial<Pose> = { leadLeg: -75, rearLeg: -55, leadUpper: 120, leadFore: 20, rearUpper: 130, rearFore: 10 };
 
-/** Kneeling in their guard: shins flat on the mat behind, hands posted on the chest. */
-export const TOP_GUARD_POSE: Pose = { ...GUARD, rearLeg: 82, leadLeg: 70, leadUpper: -55, leadFore: -15, rearUpper: -40, rearFore: -30 };
+/** Kneeling in their guard: one knee down under the hips, the other shin flat behind, hands posted on the chest. */
+export const TOP_GUARD_POSE: Pose = { ...GUARD, rearLeg: 78, leadLeg: 8, fold: 0.7, leadUpper: -55, leadFore: -15, rearUpper: -40, rearFore: -30 };
 /** On their back with the top fighter in their guard: knees up round the waist, hands reaching for the head and wrists. */
 export const BOTTOM_GUARD_POSE: Pose = { ...GUARD, leadLeg: -60, rearLeg: -25, leadUpper: -95, leadFore: -40, rearUpper: -80, rearFore: -55 };
 /** Mounted: legs flat, forearms framed up against the punches. */
@@ -104,12 +149,27 @@ export const COLLAR_TIE_POSE: Pose = { ...GUARD, leadUpper: -135, leadFore: -25,
 /** Tied up underneath: arms under theirs and round the body, head down on the chest. */
 export const UNDERHOOK_POSE: Pose = { ...GUARD, leadUpper: -75, leadFore: -55, rearUpper: -65, rearFore: -60, rearLeg: 16, leadLeg: -8 };
 
-/** The pose a card's strike swings through, falling back on how it's thrown for cards without their own. */
+/** Grapples without their own pose fall back on the one for what they go for. */
+const BY_TARGET: Record<string, Partial<Pose>> = {
+  takedown: STRIKES.takedown,
+  clinch: STRIKES.clinch,
+  trip: STRIKES.trip,
+  sub: STRIKES.sub,
+  gnp: STRIKES.gnp,
+};
+
+/** The pose a card's strike swings through, falling back on how it's thrown (or what it goes for) for cards without their own. */
 export function strikePose(cardId: string): Partial<Pose> {
-  if (STRIKES[cardId]) return STRIKES[cardId];
+  // Levelled-up and variant cards (`head_kick@3`) throw the same way as the plain one.
+  const own = STRIKES[baseId(cardId)];
+  if (own) return own;
   const card = getCard(cardId);
-  return (card.kind === "attack" && card.strike && BY_STRIKE[card.strike]) || { lunge: 6 };
+  if (card.kind !== "attack") return { lunge: 6 };
+  return (card.strike && BY_STRIKE[card.strike]) || BY_TARGET[card.target] || { lunge: 6 };
 }
+
+/** Caught in a submission: arms and legs thrashing to get free. */
+export const STRUGGLE: Partial<Pose> = { leadUpper: -150, leadFore: -40, rearUpper: -20, rearFore: -110, leadLeg: -35, rearLeg: 25 };
 
 /** Limb lengths from joint to fist or foot, in sprite pixels. */
 const FOREARM = 8;
