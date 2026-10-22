@@ -111,26 +111,109 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 /* ---------- Fighters: pixel sprites whose limbs swing from their joints ---------- */
 .figure image { image-rendering: pixelated; }
 /* Easing between rests, so a guard goes up (and comes down) rather than snapping */
-.figure .limb { transform: rotate(var(--rest)); transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease-out; }
-.figure .lean { transform-box: view-box; transform-origin: 0 0; }
+.figure .limb { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease-out; }
+.figure .lean, .figure .lunge { transform-box: view-box; transform-origin: 0 0; }
 .figure .bob { animation: fig-bob 1.3s ease-in-out infinite alternate; }
 .fighter.f1 .figure .bob { animation-delay: -0.65s; }
 @keyframes fig-bob { from { transform: translateY(0); } to { transform: translateY(0.9px); } }
-/* One slot per strike in the turn (a fighter can throw more than one); each reads its target from --toN / --lungeN */
-@keyframes limb-0 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to0)); } }
-@keyframes limb-1 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to1)); } }
-@keyframes limb-2 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to2)); } }
-@keyframes limb-3 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to3)); } }
-@keyframes limb-4 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to4)); } }
-@keyframes limb-5 { 0%, 100% { transform: rotate(var(--rest)); } 35%, 55% { transform: rotate(var(--to5)); } }
-@keyframes lunge-0 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge0)); } }
-@keyframes lunge-1 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge1)); } }
-@keyframes lunge-2 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge2)); } }
-@keyframes lunge-3 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge3)); } }
-@keyframes lunge-4 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge4)); } }
-@keyframes lunge-5 { 0%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(var(--lunge5)); } }
+/* Fighters stay light on their feet: a quicker bounce, rocking a touch at the hips. */
+.fighter .figure .bob { animation: fig-bounce 0.62s ease-in-out infinite alternate; transform-box: view-box; transform-origin: 0 0; }
+.fighter.f1 .figure .bob { animation-delay: -0.31s; }
+@keyframes fig-bounce { from { transform: translateY(0) rotate(-1deg); } to { transform: translateY(-1.3px) rotate(1.2deg); } }
+/* One slot per strike in the turn (a fighter can throw more than one); each reads its target from --toN / --lungeN / --tiltN.
+   A strike (--windN above 0) draws back first, snaps through a little past the target, holds, then settles back; a
+   block or a reel just goes there and back. The striking arm or leg stretches out (--reachN) to get there. The lunge tips the whole fighter from the feet: into a punch, away from a kick. */
+@keyframes limb-0 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to0)) * var(--wind0, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to0) + (var(--to0) - var(--rest)) * var(--wind0, 0) * 0.3)) scaleY(var(--reach0, 1)); }
+  46%, 58% { transform: rotate(var(--to0)) scaleY(var(--reach0, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes limb-1 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to1)) * var(--wind1, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to1) + (var(--to1) - var(--rest)) * var(--wind1, 0) * 0.3)) scaleY(var(--reach1, 1)); }
+  46%, 58% { transform: rotate(var(--to1)) scaleY(var(--reach1, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes limb-2 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to2)) * var(--wind2, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to2) + (var(--to2) - var(--rest)) * var(--wind2, 0) * 0.3)) scaleY(var(--reach2, 1)); }
+  46%, 58% { transform: rotate(var(--to2)) scaleY(var(--reach2, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes limb-3 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to3)) * var(--wind3, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to3) + (var(--to3) - var(--rest)) * var(--wind3, 0) * 0.3)) scaleY(var(--reach3, 1)); }
+  46%, 58% { transform: rotate(var(--to3)) scaleY(var(--reach3, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes limb-4 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to4)) * var(--wind4, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to4) + (var(--to4) - var(--rest)) * var(--wind4, 0) * 0.3)) scaleY(var(--reach4, 1)); }
+  46%, 58% { transform: rotate(var(--to4)) scaleY(var(--reach4, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes limb-5 {
+  0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); animation-timing-function: ease-in-out; }
+  20% { transform: rotate(calc(var(--rest) + (var(--rest) - var(--to5)) * var(--wind5, 0))) scaleY(var(--fold, 1)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  38% { transform: rotate(calc(var(--to5) + (var(--to5) - var(--rest)) * var(--wind5, 0) * 0.3)) scaleY(var(--reach5, 1)); }
+  46%, 58% { transform: rotate(var(--to5)) scaleY(var(--reach5, 1)); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); }
+}
+@keyframes lunge-0 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge0) * var(--wind0, 0) * -0.5), calc(var(--hop0, 0px) * 0.2)) rotate(calc(var(--tilt0) * var(--wind0, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge0), calc(var(--hop0, 0px) * -1)) rotate(var(--tilt0)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes lunge-1 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge1) * var(--wind1, 0) * -0.5), calc(var(--hop1, 0px) * 0.2)) rotate(calc(var(--tilt1) * var(--wind1, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge1), calc(var(--hop1, 0px) * -1)) rotate(var(--tilt1)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes lunge-2 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge2) * var(--wind2, 0) * -0.5), calc(var(--hop2, 0px) * 0.2)) rotate(calc(var(--tilt2) * var(--wind2, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge2), calc(var(--hop2, 0px) * -1)) rotate(var(--tilt2)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes lunge-3 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge3) * var(--wind3, 0) * -0.5), calc(var(--hop3, 0px) * 0.2)) rotate(calc(var(--tilt3) * var(--wind3, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge3), calc(var(--hop3, 0px) * -1)) rotate(var(--tilt3)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes lunge-4 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge4) * var(--wind4, 0) * -0.5), calc(var(--hop4, 0px) * 0.2)) rotate(calc(var(--tilt4) * var(--wind4, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge4), calc(var(--hop4, 0px) * -1)) rotate(var(--tilt4)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes lunge-5 {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  20% { transform: translate(calc(var(--lunge5) * var(--wind5, 0) * -0.5), calc(var(--hop5, 0px) * 0.2)) rotate(calc(var(--tilt5) * var(--wind5, 0) * -0.6)); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  42%, 58% { transform: translate(var(--lunge5), calc(var(--hop5, 0px) * -1)) rotate(var(--tilt5)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes limb-settle { from { transform: rotate(var(--from)) scaleY(var(--fold-from, 1)); } to { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
+/* A spinning strike: turned side-on, back to them, and round again (a mirror flip reads as a turn on a flat sprite). */
+.figure .turn { transform-box: view-box; transform-origin: 0 0; }
+@keyframes fig-spin {
+  0%, 6% { transform: scaleX(1); animation-timing-function: ease-in; }
+  20% { transform: scaleX(-1); }
+  26% { transform: scaleX(-1); animation-timing-function: ease-out; }
+  38%, 100% { transform: scaleX(1); }
+}
+/* Rolling over, sitting up, standing up: tipped from the old lean to the new one. */
+@keyframes lean-shift { from { transform: rotate(var(--lean-from)); } to { transform: rotate(var(--lean-to)); } }
 @media (prefers-reduced-motion: reduce) { .figure .limb { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .figure .bob { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .figure .bob, .figure .turn, .figure .lean { animation: none !important; } }
 
 /* ---------- Referee: follows the action and shouts at the fighters ---------- */
 .referee { transition: opacity 0.2s; }
@@ -631,6 +714,7 @@ button.small.spend { border-color: gold; color: gold; }
 .career-paths { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .career-paths .difficulty { width: auto; }
 .fighter-preview { display: block; overflow: visible; }
+.fighter-preview.torso-preview { overflow: hidden; }
 .fighter-preview .preview-shadow { fill: var(--p0); fill-opacity: 0.25; stroke: var(--p0); stroke-width: 1.5; }
 .look-picker { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .look-picker fieldset { border: none; margin: 0; padding: 0; width: 100%; }
@@ -752,29 +836,49 @@ button.small.spend { border-color: gold; color: gold; }
 .grapple.shooting { animation-name: shoot; animation-duration: 0.75s; }
 .grapple.slammed { animation-name: slammed; animation-duration: 0.9s; }
 .grapple.tripped { animation-name: tripped; animation-duration: 0.7s; }
-/* Level change and drive in, then down into position */
+.grapple.rolling { animation-name: rolling; animation-duration: 0.85s; }
+/* Level change, a penetration step all the way in, up with them, then driven down into position */
 @keyframes shoot {
   0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
-  45% { transform: translate(var(--lunge-x), calc(var(--rise) + 4px)) rotate(var(--shoot)); }
+  20% { transform: translate(calc(var(--lunge-x) * 0.2), calc(var(--rise) + 5px)) rotate(calc(var(--shoot) * 0.7)); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+  35% { transform: translate(var(--lunge-x), calc(var(--rise) + 4px)) rotate(var(--shoot)); }
+  55% { transform: translate(calc(var(--lunge-x) * 1.1), calc(var(--rise) - 2px)) rotate(calc(var(--shoot) * 0.3)); animation-timing-function: ease-in; }
+  75% { transform: translate(calc(var(--lunge-x) * 0.6), calc(var(--rise) + 2px)) rotate(calc(var(--shoot) * 0.6)); }
   100% { transform: none; }
 }
-/* Picked up, tipped over, and dumped on the mat with a bounce */
+/* The Imanari Roll: dive forward and roll right over under them, curled up, turning about the middle of the body */
+@keyframes rolling {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  15% { transform: translate(calc(var(--lunge-x) * 0.15), calc(var(--rise) + 3px)) translateY(-14px) rotate(calc(var(--roll) * 0.08)) translateY(14px); animation-timing-function: ease-in; }
+  45% { transform: translate(calc(var(--lunge-x) * 0.6), calc(var(--rise) + 8px)) translateY(-14px) rotate(calc(var(--roll) * 0.5)) translateY(14px); }
+  70% { transform: translate(calc(var(--lunge-x) * 0.9), calc(var(--rise) + 6px)) translateY(-14px) rotate(calc(var(--roll) * 0.88)) translateY(14px); animation-timing-function: ease-out; }
+  100% { transform: translate(0px, 0px) translateY(-14px) rotate(var(--roll)) translateY(14px); }
+}
+/* Hit, picked up off the mat and carried over, then dumped flat with a bounce */
 @keyframes slammed {
-  0%, 20% { transform: rotate(var(--unlean)); }
-  45% { transform: translateY(-24px) rotate(var(--tip)); }
-  68% { transform: none; }
-  78% { transform: translateY(-4px); }
+  0%, 15% { transform: rotate(var(--unlean)); }
+  22% { transform: translateX(calc(var(--carry-x) * -0.3)) rotate(calc(var(--unlean) + var(--lift))); }
+  38% { transform: translate(calc(var(--carry-x) * -0.6), -30px) rotate(calc(var(--unlean) * 0.8)); animation-timing-function: ease-in; }
+  52% { transform: translate(calc(var(--carry-x) * -0.9), -20px) rotate(var(--tip)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  68% { transform: translateY(1px); }
+  76% { transform: translateY(-5px); animation-timing-function: ease-in; }
+  84% { transform: none; }
+  90% { transform: translateY(-1.5px); }
   100% { transform: none; }
 }
-/* Legs swept: straight down, no lift */
+/* Legs swept out: up off their feet, then straight down on their back */
 @keyframes tripped {
-  0%, 25% { transform: rotate(var(--unlean)); }
-  50% { transform: translateY(-5px) rotate(var(--tip)); }
-  75% { transform: none; }
-  85% { transform: translateY(-2px); }
+  0%, 22% { transform: rotate(var(--unlean)); }
+  42% { transform: translateY(-9px) rotate(calc(var(--unlean) * 0.55)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  66% { transform: translateY(1px); }
+  76% { transform: translateY(-3px); animation-timing-function: ease-in; }
+  86% { transform: none; }
   100% { transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .grapple { animation: none !important; } }
+/* Dust kicked up off the mat where a slam or trip lands */
+.fx-dust circle { fill: #c9c2b0; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fx-dust 0.6s ease-out both; }
+@keyframes fx-dust { 0% { opacity: 0.75; transform: translateX(0) scale(0.4); } 100% { opacity: 0; transform: translateX(var(--dx)) scale(1.6); } }
+@media (prefers-reduced-motion: reduce) { .grapple { animation: none !important; } .fx-dust { display: none; } }
 
 /* The ring announcer's call over his head during the walkouts */
 .announce-call { animation: banner-in 0.35s ease-out both; }

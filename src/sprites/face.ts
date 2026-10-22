@@ -57,7 +57,33 @@ export type FaceLook = {
   /** Height in inches and weight in pounds; anyone without them is average (see build.ts). */
   height?: number;
   weight?: number;
+  /** Ink on the body and arms, the cut of the shorts and the trim colour on the kit (see body.ts); unset, picked from the rest of the look. */
+  bodyTattoo?: BodyTattoo;
+  shorts?: ShortsStyle;
+  trim?: TrimColor;
 };
+
+export const BODY_TATTOOS = ["none", "chest", "sleeve", "tribal", "ribs"] as const;
+export type BodyTattoo = (typeof BODY_TATTOOS)[number];
+export const SHORTS_STYLES = ["plain", "stripe", "band", "flames"] as const;
+export type ShortsStyle = (typeof SHORTS_STYLES)[number];
+export const TRIM_COLORS = { white: "#f2f2f2", black: "#1c1c20", gold: "#e8b923", lime: "#7ddc3a", pink: "#f472b6", silver: "#aab3c0" } as const;
+export type TrimColor = keyof typeof TRIM_COLORS;
+
+/**
+ * The kit and body ink for a look, filling in any left unset from a hash of the rest of it: fighters saved before
+ * these existed still come out different from each other, and the same every time.
+ */
+export function lookKit(look: FaceLook): { bodyTattoo: BodyTattoo; shorts: ShortsStyle; trim: TrimColor } {
+  let h = 2166136261;
+  const seed = `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? ""}/${look.height ?? 0}/${look.weight ?? 0}`;
+  for (let k = 0; k < seed.length; k++) h = Math.imul(h ^ seed.charCodeAt(k), 16777619);
+  const pick = <T,>(options: readonly T[], shift: number) => options[((h >>> shift) & 0xff) % options.length];
+  // Most fighters keep their body clean, and plain shorts are the most common.
+  const ink = ((h >>> 24) & 0xff) < 150 ? "none" : pick(BODY_TATTOOS.slice(1), 16);
+  const shorts = ((h >>> 4) & 0xf) < 6 ? "plain" : pick(SHORTS_STYLES.slice(1), 8);
+  return { bodyTattoo: look.bodyTattoo ?? ink, shorts: look.shorts ?? shorts, trim: look.trim ?? pick(Object.keys(TRIM_COLORS) as TrimColor[], 0) };
+}
 /** 0 fresh · 1 marked up · 2 black eye and a cut · 3 eye swollen shut, bloody nose. */
 export type FaceDamage = 0 | 1 | 2 | 3;
 
