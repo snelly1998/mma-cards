@@ -38,9 +38,14 @@ const slotted = (swings: Swing[]) => [...swings].sort((a, b) => a.delayMs - b.de
  * CSS for one joint: sits at its resting angle, and for each swing that moves it runs a limb-N animation whose target
  * angle is in --toN.
  */
-function jointStyle(joint: Joint, swings: Swing[], rest: Pose): CSSProperties {
+function jointStyle(joint: Joint, swings: Swing[], rest: Pose, settle?: { from: Pose; ms: number }): CSSProperties {
   const style: Record<string, string> = { "--rest": `${rest[joint]}deg` };
   const anims: string[] = [];
+  // Held in the old stance until `ms`, then eased into the new one; listed first, so any swing overrides it.
+  if (settle) {
+    style["--from"] = `${settle.from[joint]}deg`;
+    anims.push(`limb-settle 260ms ease-out ${settle.ms}ms backwards`);
+  }
   slotted(swings).forEach((s, i) => {
     const to = s.pose[joint];
     if (to === undefined) return;
@@ -87,10 +92,12 @@ interface FigureProps {
   cape?: string | null;
   /** Tip to a new `lean` over this long (e.g. getting up off the mat) instead of snapping there. */
   leanMs?: number;
+  /** Hold `from` until `ms` in, then ease into `rest` (e.g. standing until a takedown has landed). */
+  settle?: { from: Pose; ms: number };
 }
 
 /** A pixel-art person standing at the origin (feet), limbs hung from their joints so they can swing. */
-export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build, cape, leanMs }: FigureProps) {
+export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build, cape, leanMs, settle }: FigureProps) {
   const legW = limbs.leg[0].length;
   const legH = limbs.leg.length;
   // A build stretches the torso and legs out from the feet. The head and arms stay their own size: the head sits on the
@@ -104,10 +111,10 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
     const at = { x: FEET.x + (joint.x - FEET.x) * bx, y: FEET.y + (joint.y - FEET.y) * by };
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Upper`, swings, rest)}>
+        <g className="limb" style={jointStyle(`${side}Upper`, swings, rest, settle)}>
           <image href={sprites.upperArm} x={-3} y={-1} width={6} height={limbs.upperArm.length} />
           <g transform={`translate(0 ${ELBOW})`}>
-            <g className="limb" style={jointStyle(`${side}Fore`, swings, rest)}>
+            <g className="limb" style={jointStyle(`${side}Fore`, swings, rest, settle)}>
               {side === "rear" && sprites.rearForearm && limbs.rearForearm ? (
                 <image href={sprites.rearForearm} x={-3} y={-1} width={6} height={limbs.rearForearm.length} />
               ) : (
@@ -124,7 +131,7 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
     const at = JOINTS[`${side}Hip`];
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Leg`, swings, rest)}>
+        <g className="limb" style={jointStyle(`${side}Leg`, swings, rest, settle)}>
           {/* Feet point outward: the rear leg is the lead leg mirrored */}
           <image href={sprites.leg} x={-legW / 2} y={0} width={legW} height={legH} transform={side === "rear" ? "scale(-1 1)" : undefined} />
         </g>
@@ -188,6 +195,7 @@ interface Props {
   /** Choked out: eyes shut. */
   asleep?: boolean;
   leanMs?: number;
+  settle?: { from: Pose; ms: number };
 }
 
 /** A fighter in their corner's colours and their sport's kit, in guard between strikes. */

@@ -86,8 +86,23 @@ export const GUARD_POSES: Record<GuardKind, Partial<Pose>> = {
 /** Rocked by a clean shot: the guard knocked open and the head snapped back. */
 export const REEL: Partial<Pose> = { leadUpper: -40, leadFore: -70, rearUpper: 85, rearFore: 70 };
 
-/** Mounted: sat up tall on their chest, knees out either side. */
-export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 62, leadLeg: -62 };
+/** Mounted: sat up tall on their chest, knees out either side, one hand posted and one cocked. */
+export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 62, leadLeg: -62, leadUpper: -35, leadFore: -25, rearUpper: 40, rearFore: -140 };
+/** Picked up for a slam: legs kicking off the mat, arms flung out. */
+export const LIFTED: Partial<Pose> = { leadLeg: -45, rearLeg: -20, leadUpper: -150, leadFore: -20, rearUpper: 140, rearFore: 30 };
+/** Legs swept out from under them: both feet up, arms out to break the fall. */
+export const SWEPT: Partial<Pose> = { leadLeg: -75, rearLeg: -55, leadUpper: 120, leadFore: 20, rearUpper: 130, rearFore: 10 };
+
+/** Kneeling in their guard: shins flat on the mat behind, hands posted on the chest. */
+export const TOP_GUARD_POSE: Pose = { ...GUARD, rearLeg: 82, leadLeg: 70, leadUpper: -55, leadFore: -15, rearUpper: -40, rearFore: -30 };
+/** On their back with the top fighter in their guard: knees up round the waist, hands reaching for the head and wrists. */
+export const BOTTOM_GUARD_POSE: Pose = { ...GUARD, leadLeg: -60, rearLeg: -25, leadUpper: -95, leadFore: -40, rearUpper: -80, rearFore: -55 };
+/** Mounted: legs flat, forearms framed up against the punches. */
+export const MOUNTED_POSE: Pose = { ...GUARD, leadLeg: -8, rearLeg: 8, leadUpper: -120, leadFore: -70, rearUpper: -105, rearFore: -90 };
+/** Dominant in the clinch: both hands clasped behind their head. */
+export const COLLAR_TIE_POSE: Pose = { ...GUARD, leadUpper: -135, leadFore: -25, rearUpper: -120, rearFore: -45, rearLeg: 14, leadLeg: -10 };
+/** Tied up underneath: arms under theirs and round the body, head down on the chest. */
+export const UNDERHOOK_POSE: Pose = { ...GUARD, leadUpper: -75, leadFore: -55, rearUpper: -65, rearFore: -60, rearLeg: 16, leadLeg: -8 };
 
 /** The pose a card's strike swings through, falling back on how it's thrown for cards without their own. */
 export function strikePose(cardId: string): Partial<Pose> {
