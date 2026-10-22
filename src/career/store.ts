@@ -1,6 +1,6 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
-import { DEFAULT_CONFIG, PERK_INDEX, freshAreas } from "../engine";
+import { DEFAULT_CONFIG, PERK_INDEX, boutLength, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
@@ -1272,7 +1272,7 @@ function recordWorldsResult(before: Career, r: FightResult): Career {
     const next = worldsOpponent(c.sport?.seed ?? 0, w.year, w.round + 1);
     worlds = { ...w, round: w.round + 1, next };
     const up = WORLDS_ROUNDS[w.round + 1];
-    news.push({ from: "World Wrestling", text: `${r.opponent} is out, and ${money(prize)} is yours. ${up.label}: ${next.name}, ${up.tier.toLowerCase()} level${up.tier === "Unicorn" ? ", the best there is" : ""}, ${up.rounds} rounds.` });
+    news.push({ from: "World Wrestling", text: `${r.opponent} is out, and ${money(prize)} is yours. ${up.label}: ${next.name}, ${up.tier.toLowerCase()} level${up.tier === "Unicorn" ? ", the best there is" : ""}, ${boutLength("wrestling", 1)}.` });
   } else {
     const finish = won ? WORLDS_FINISH.length - 1 : w.round;
     worlds = { ...w, over: won ? "gold" : "out" };

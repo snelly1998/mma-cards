@@ -101,6 +101,9 @@ const LINES = {
   down: ["Get up! Get up!", "Defend yourself!", "I'm watching! I'm watching!", "Intelligently defend!"],
   stalemate: ["Work! Or I stand you up!", "Somebody do something!", "Come on, work!"],
   over: ["That's it! It's over!", "Stop! Stop! It's over!"],
+  // Boxing: sending the other one off while he counts, and the ten.
+  neutral: ["Neutral corner! Go!", "Go to a neutral corner!", "Neutral corner! Now!", "Corner! One! Two! Three!"],
+  counted: ["…eight! Nine! TEN! You're out!", "Ten! That's it, it's over!", "…nine, ten! It's over!", "Ten! Wave it off! It's done!"],
   crit: ["Ooh! Watch it!", "That one hurt!"],
 };
 
@@ -129,9 +132,13 @@ function lines(state: GameState): string[] {
 
 export function refereeShout(state: GameState, events: GameEvent[] | null, referee: Referee): string | null {
   const seed = `${state.turn}/${state.log.length}`;
-  if (state.winner !== null) return pick(LINES.over, seed);
+  if (state.winner !== null) {
+    const end = events?.find((e) => e.type === "gameOver");
+    return pick(end?.type === "gameOver" && end.countedOut ? LINES.counted : LINES.over, seed);
+  }
   // The bell, before anyone has thrown anything: his opening line for the fight, his round line after that.
   if (!events) return state.turn === 0 ? referee.opening : state.turn % state.config.turnsPerRound === 0 ? referee.round : null;
+  if (events.some((e) => e.type === "neutralCorner")) return pick(LINES.neutral, seed);
   if (events.some((e) => e.type === "areaBroken" && e.knockdown) || state.fighters.some((f) => f.downed)) return pick(LINES.down, seed);
   // The round's last turn: the bell says it all.
   if (events.some((e) => e.type === "roundStart")) return null;

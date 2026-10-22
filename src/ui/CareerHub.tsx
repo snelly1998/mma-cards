@@ -17,11 +17,11 @@ import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
-import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel } from "../career/sport";
+import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel, sportRounds } from "../career/sport";
 import type { CareerPath } from "../career/sport";
-import { superfightTag } from "../career/superfights";
+import { superfightRounds, superfightTag } from "../career/superfights";
 import { MEDALS, PRIZES, ROUNDS, TIERS, abcdNext } from "../career/abcd";
-import { RULESETS } from "../engine";
+import { RULESETS, boutLength } from "../engine";
 import { LEAGUE_PROFILE, popularityLabel } from "../career/popularity";
 import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, theLeague } from "../career/places";
 import type { Home } from "../career/places";
@@ -903,7 +903,7 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
     <div className="menu offers">
       <div className={`menu-card contract ${next.boss ? "title" : ""}`}>
         <span className="contract-head">
-          <span className="muted">{sportLabel(sport.sport)} · fight {sportFights(sport) + 1} · {next.rounds} rounds</span>
+          <span className="muted">{sportLabel(sport.sport)} · fight {sportFights(sport) + 1} · {boutLength(sport.sport, sportRounds(sport.sport, next))}</span>
           <span className="contract-tag">{next.boss ? BOSSES[sport.sport].tag : ""}</span>
         </span>
         <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${BOSS_PRIZE[sport.sport]} ${next.name}` : next.name}</strong>
@@ -946,7 +946,7 @@ function WorldsCard({ career, onWorlds }: { career: Career; onWorlds: (what: "en
         ) : (
           <>
             <strong><Flag country={countryFor(next.name, career.home, true)} /> {spec.tier === "Unicorn" ? `🦄 ${next.name}` : next.name}</strong>
-            <span className="muted">{spec.tier} level · {next.health} health · {next.rounds} rounds · {money(spec.prize)} to win{spec.tier === "Unicorn" ? " the gold" : ""}</span>
+            <span className="muted">{spec.tier} level · {next.health} health · {boutLength("wrestling", 1)} · {money(spec.prize)} to win{spec.tier === "Unicorn" ? " the gold" : ""}</span>
             <span className="muted">{RULESETS.wrestling.blurb}</span>
             <button className="primary contract-sign" onClick={() => onWorlds("sign")}>Wrestle {next.name.split(" ")[0]}</button>
           </>
@@ -964,7 +964,7 @@ function SuperfightContract({ career, onTake }: { career: Career; onTake: (take:
     <div className="menu offers">
       <div className={`menu-card contract ${them.boss ? "title" : ""}`}>
         <span className="contract-head">
-          <span className="muted">Boxing · {them.rounds} rounds · off your MMA record</span>
+          <span className="muted">Boxing · {superfightRounds(f)} rounds · off your MMA record</span>
           <span className="contract-tag">{superfightTag(f)}</span>
         </span>
         <strong><Flag country={countryFor(them.name, career.home, true)} /> {them.boss ? `🏆 ${them.name}` : `🎤 ${them.name}`}</strong>
@@ -1841,7 +1841,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
               <div className="lobby-card fight-night">
                 <strong>Your fight with {unfinished.opponent} isn't over</strong>
                 <span className="muted">
-                  Round {roundOf(unfinished.state!.config, unfinished.state!.turn)} of {unfinished.state!.config.rounds} · pick it up where you left off
+                  {unfinished.state!.config.rounds > 1 ? `Round ${roundOf(unfinished.state!.config, unfinished.state!.turn)} of ${unfinished.state!.config.rounds}` : "Part-way through"} · pick it up where you left off
                 </span>
                 <div className="row">
                   <button className="primary" onClick={onFight}>Resume fight</button>
@@ -1862,12 +1862,12 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                 {signed.worlds && worlds ? (
                   <>
                     <strong>🌍 {worlds.year} World Championships · {WORLDS_ROUNDS[worlds.round].label}: you vs {signed.opponent}{signed.title && " 🥇"}</strong>
-                    <span className="muted">{worlds.next.rounds} rounds · {WORLDS_ROUNDS[worlds.round].tier} level · {worlds.next.health} health · {RULESETS.wrestling.blurb}</span>
+                    <span className="muted">{boutLength("wrestling", 1)} · {WORLDS_ROUNDS[worlds.round].tier} level · {worlds.next.health} health · {RULESETS.wrestling.blurb}</span>
                   </>
                 ) : signed.superfight && superfight ? (
                   <>
                     <strong>{superfightTag(superfight)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {superfight.opponent.name}</strong>
-                    <span className="muted">{superfight.opponent.rounds} rounds · {superfight.opponent.health} health · {RULESETS.boxing.blurb}</span>
+                    <span className="muted">{superfightRounds(superfight)} rounds · {superfight.opponent.health} health · {RULESETS.boxing.blurb}</span>
                   </>
                 ) : signed.abcd && career.abcd?.run ? (
                   <>
@@ -1877,7 +1877,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                 ) : signed.sport && sport ? (
                   <>
                     <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
-                    <span className="muted">{sport.next.rounds} rounds{signed.title ? (signed.sport === "wrestling" ? " for the gold medal" : ` for ${signed.opponent}'s belt`) : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
+                    <span className="muted">{boutLength(signed.sport, sportRounds(signed.sport, sport.next))}{signed.title ? (signed.sport === "wrestling" ? " for the gold medal" : ` for ${signed.opponent}'s belt`) : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
                   </>
                 ) : (
                   <>

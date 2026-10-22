@@ -195,9 +195,11 @@ export interface GameConfig {
   blockMultiplier: number;
   /** Damage multiplier for a clean hit on a fighter who moved into the strike. */
   critMultiplier: number;
-  /** Rounds in the fight (3 or 5); the fight lasts rounds × turnsPerRound turns. */
+  /** Rounds in the fight; the fight lasts rounds × turnsPerRound turns. */
   rounds: number;
   turnsPerRound: number;
+  /** Length of a round on the clock (unset: an MMA round's 5:00). Boxing rounds are 3:00, a wrestling match one 15:00 period. */
+  roundSeconds?: number;
   /** Max (and starting) health of each body area: head / body / legs. */
   areaHealth: number;
   /** What a body area is set back to after it hits 0 and knocks the fighter down. */
@@ -281,5 +283,7 @@ export type GameEvent =
   | { type: "phaseChange"; phase: Phase; reason: string; was?: { phase: Phase; top: FighterId | null; mount: boolean } }
   /** Wrestling: the referee's count on a fighter holding mount (a pin at `PIN_COUNT`). */
   | { type: "pinCount"; fighter: FighterId; count: number }
-  /** `decision`: the judges' scorecards, when it went the distance. */
-  | { type: "gameOver"; winner: FighterId | "draw"; reason: string; decision?: Decision };
+  /** Boxing: a knockdown sends the fighter still standing off to a corner (`from` → `to`) while the referee counts. */
+  | { type: "neutralCorner"; fighter: FighterId; from: Hex; to: Hex }
+  /** `decision`: the judges' scorecards, when it went the distance. `countedOut`: a boxing KO on the ten count. */
+  | { type: "gameOver"; winner: FighterId | "draw"; reason: string; decision?: Decision; countedOut?: boolean };

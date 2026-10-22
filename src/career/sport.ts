@@ -72,7 +72,7 @@ export const BOSSES: Record<Sport, Boss> = {
     height: 68,
     weight: 147,
     caller: "A private number",
-    call: (name, wins) => `${name}. Money Maywezzer here. ${wins} wins and nobody's touched you? I don't believe it. One fight, five rounds, my belt on the line, and $1,000,000 if you can take it from me. You can't.`,
+    call: (name, wins) => `${name}. Money Maywezzer here. ${wins} wins and nobody's touched you? I don't believe it. One fight, twelve rounds, my belt on the line, and $1,000,000 if you can take it from me. You can't.`,
     beaten: (name) => `You beat me, ${name}. Nobody beats me. Take the belt and the million, and take your business to the cage: boxing's not big enough for both of us.`,
   },
   wrestling: {
@@ -83,7 +83,7 @@ export const BOSSES: Record<Sport, Boss> = {
     height: 75,
     weight: 230,
     caller: "The Olympic committee",
-    call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: five rounds against Joniel Cormes, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
+    call: (name, wins) => `${wins} wins, ${name}, and not one of them close. You've earned a place on the team. The gold medal match is yours to wrestle: fifteen minutes against Joniel Cormes, unbeaten in thirteen years, and $1,000,000 in sponsorships if you bring the gold home.`,
     beaten: (name) => `Gold, ${name}. Cormes shook your hand and said nothing, which from him is a speech. The million's in, the medal's yours, and the cage has been calling: there's nothing left to win on the mat.`,
   },
   bjj: {
@@ -106,8 +106,8 @@ export interface SportOpponent {
   health: number;
   /** How often they give away their next move. */
   tell: number;
-  rounds: 3 | 5;
-  /** The sport's legend (see `BOSSES`): a five-round fight for the belt or the gold, and the big purse. */
+  rounds: number;
+  /** The sport's legend (see `BOSSES`): the long fight (twelve rounds with Maywezzer) for the belt or the gold, and the big purse. */
   boss?: boolean;
 }
 
@@ -158,8 +158,19 @@ export function opponentFor(sport: Sport, seed: number, n: number): SportOpponen
     look,
     health: 16 + 3 * step,
     tell: Math.max(0.15, 0.5 - 0.04 * step),
-    rounds: 3,
+    rounds: sportRounds(sport, {}),
   };
+}
+
+/**
+ * How many rounds a fight in this sport goes: boxing is five 3:00 rounds, twelve against Maywezzer; a wrestling match
+ * is a single 15:00 period; BJJ keeps three (five with the legend). Read through this rather than `rounds` alone, so an
+ * opponent saved before the formats changed still gets the new one.
+ */
+export function sportRounds(sport: Sport, opponent: Pick<SportOpponent, "boss">): number {
+  if (sport === "boxing") return opponent.boss ? 12 : 5;
+  if (sport === "wrestling") return 1;
+  return opponent.boss ? 5 : 3;
 }
 
 export function bossFor(sport: Sport, seed: number): SportOpponent {
@@ -170,7 +181,7 @@ export function bossFor(sport: Sport, seed: number): SportOpponent {
     look: { ...randomLook(seed ^ 0x6d6f6e79).look, height: b.height, weight: b.weight },
     health: 60,
     tell: 0.05,
-    rounds: 5,
+    rounds: sportRounds(sport, { boss: true }),
     boss: true,
   };
 }
@@ -229,11 +240,11 @@ export function isWorldsYear(year: number): boolean {
 }
 
 /** Each round of the bracket: what it's called, who's in it, and what winning it pays. */
-export const WORLDS_ROUNDS: { label: string; tier: string; health: [number, number]; tell: number; rounds: 3 | 5; prize: number }[] = [
-  { label: "Round of 16", tier: "Regional", health: [34, 44], tell: 0.35, rounds: 3, prize: 10_000 },
-  { label: "Quarterfinal", tier: "National", health: [48, 58], tell: 0.24, rounds: 3, prize: 25_000 },
-  { label: "Semifinal", tier: "Elite", health: [64, 74], tell: 0.12, rounds: 3, prize: 60_000 },
-  { label: "Final", tier: "Unicorn", health: [88, 98], tell: 0.03, rounds: 5, prize: 250_000 },
+export const WORLDS_ROUNDS: { label: string; tier: string; health: [number, number]; tell: number; prize: number }[] = [
+  { label: "Round of 16", tier: "Regional", health: [34, 44], tell: 0.35, prize: 10_000 },
+  { label: "Quarterfinal", tier: "National", health: [48, 58], tell: 0.24, prize: 25_000 },
+  { label: "Semifinal", tier: "Elite", health: [64, 74], tell: 0.12, prize: 60_000 },
+  { label: "Final", tier: "Unicorn", health: [88, 98], tell: 0.03, prize: 250_000 },
 ];
 
 /** Who goes home with what, by the round you went out in (or all four won). */
@@ -274,7 +285,7 @@ export function worldsOpponent(seed: number, year: number, round: number): World
   const style = STYLES.wrestler;
   const between = ([lo, hi]: [number, number]) => lo + Math.floor(next() * (hi - lo + 1));
   const look = { ...randomLook(s).look, height: between(style.height), weight: between(style.weight) };
-  return { id: `worlds-${year}-${round}`, name, look, health: between(spec.health), tell: spec.tell, rounds: spec.rounds, tier: spec.tier, ...(final && { boss: true }) };
+  return { id: `worlds-${year}-${round}`, name, look, health: between(spec.health), tell: spec.tell, rounds: sportRounds("wrestling", {}), tier: spec.tier, ...(final && { boss: true }) };
 }
 
 export function newWorlds(seed: number, year: number): Worlds {

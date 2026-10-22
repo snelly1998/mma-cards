@@ -147,7 +147,7 @@ export function Scorecards({ decision, names, onLine, onDone }: {
 }) {
   const winner = decision.winner;
   const speech: (Line & { winner?: AnnouncerLine["winner"] })[] = [
-    { text: `Ladies and gentlemen, after ${decision.cards[0].rounds.length} rounds, we go to the judges' scorecards…`, cards: [] },
+    { text: `Ladies and gentlemen, after ${decision.cards[0].rounds.length === 1 ? "the full fifteen minutes" : `${decision.cards[0].rounds.length} rounds`}, we go to the judges' scorecards…`, cards: [] },
     ...announce(decision),
     winner === "draw"
       ? { text: `This bout is declared ${verdictText(decision)}!`, cards: [] }

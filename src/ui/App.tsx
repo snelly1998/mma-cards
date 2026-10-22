@@ -6,8 +6,8 @@ import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
 import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
-import { WORLDS_ROUNDS, sportBot, sportDeck, sportLabel } from "../career/sport";
-import { superfightBot, superfightPerks, superfightTag } from "../career/superfights";
+import { WORLDS_ROUNDS, sportBot, sportDeck, sportLabel, sportRounds } from "../career/sport";
+import { superfightBot, superfightPerks, superfightRounds, superfightTag } from "../career/superfights";
 import { ROUNDS, abcdNext } from "../career/abcd";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
 import { cardName, countryFor, fromText, leagueName } from "../career/places";
@@ -28,7 +28,7 @@ import type { AnnouncerLine } from "./Scorecards";
 import { nicknameOf, setNickname } from "../career/nicknames";
 import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { ROUND_SECONDS, computeStats, endTime, formatClock, secondsPerTurn } from "./stats";
+import { computeStats, endTime, formatClock, roundSeconds, secondsPerTurn } from "./stats";
 import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
@@ -181,7 +181,7 @@ export function App() {
     const superfight = career.inFight.superfight && career.superfights?.offer;
     if (superfight) {
       const them = superfight.opponent;
-      const m = botMatch(superfightBot(superfight), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "boxing"), them.tell, career.moves.perks, "boxing", superfightPerks(superfight));
+      const m = botMatch(superfightBot(superfight), them.name, them.health, playerBuild(career), superfightRounds(superfight), career.name, career.look, them.look, resume, sportDeck(career.moves, "boxing"), them.tell, career.moves.perks, "boxing", superfightPerks(superfight));
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: "boxing", boss: !!them.boss, tag: superfightTag(superfight) });
       return;
@@ -189,7 +189,7 @@ export function App() {
     const sport = career.inFight.sport && activeSport(career);
     if (sport) {
       const them = sport.next;
-      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport);
+      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), sportRounds(sport.sport, them), career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport);
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: sport.sport, boss: !!them.boss });
       return;
@@ -607,6 +607,8 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const [roundBreak, setRoundBreak] = useState(false);
   /** Holding the position from before a getup while the turn's strikes replay (see `view`). */
   const [holdPhase, setHoldPhase] = useState(false);
+  /** Boxing: holding the fighter still standing over the knockdown until it's played, then off to the corner. */
+  const [holdCorner, setHoldCorner] = useState(false);
   const clock = useFightClock(state, roundBreak);
   const timers = useRef<number[]>([]);
   const later = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, ms));
@@ -736,8 +738,13 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     if (bell?.type === "roundStart") return atTheBell(state, bell.bell);
     const up = holdPhase ? lastEvents.find((e) => e.type === "phaseChange" && e.phase === "standing") : undefined;
     if (up?.type === "phaseChange" && up.was) return { ...state, phase: up.was.phase, top: up.was.top, mount: up.was.mount };
+    const sent = holdCorner ? lastEvents.find((e) => e.type === "neutralCorner") : undefined;
+    if (sent?.type === "neutralCorner") {
+      const fighters = state.fighters.map((f) => (f.id === sent.fighter ? { ...f, hex: sent.from } : f)) as GameState["fighters"];
+      return { ...state, fighters };
+    }
     return state;
-  }, [state, roundBreak, lastEvents, holdPhase]);
+  }, [state, roundBreak, lastEvents, holdPhase, holdCorner]);
   // The last turn's strike replay, until a round reset has moved everyone off the hexes it was drawn on.
   const replay = lastEvents.length > 0 && (roundBreak || !lastEvents.some((e) => e.type === "roundStart"));
 
@@ -807,6 +814,9 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
     const struck = events.some((e) => e.type.startsWith("attack"));
     setHoldPhase(gotUp && struck);
     if (gotUp && struck) later(replayEnd + 200, () => setHoldPhase(false));
+    const sent = events.some((e) => e.type === "neutralCorner");
+    setHoldCorner(sent);
+    if (sent) later(replayEnd + 300, () => setHoldCorner(false));
     setBuilder(EMPTY_BUILDER);
     setWaiting(false);
     setOpponentReady(false);
@@ -971,7 +981,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
         <div className="title-row">
           <h1>King of the Hexagon</h1>
           <span data-tut="clock" className={`fight-clock ${clock.seconds <= 30 && !gameOver ? "low" : ""}`} title={`Turn ${turnInRound} of ${cfg.turnsPerRound} this round · turn ${state.turn + 1} of ${totalTurns(cfg)} · each turn is ${secondsPerTurn(state)}s`}>
-            <span className="muted">R{clock.round}/{cfg.rounds}</span> {formatClock(clock.seconds)}
+            {cfg.rounds > 1 && <span className="muted">R{clock.round}/{cfg.rounds}</span>} {formatClock(clock.seconds)}
           </span>
           <span data-tut="phase" className={`phase-badge ${view.phase}`}>{phaseText}</span>
           <span className="muted turn subtitle">{subtitle}</span>
@@ -1295,7 +1305,7 @@ function Chat({ lines, open, unread, onToggle, onSend }: { lines: { from: "me" |
 }
 
 /**
- * The round clock: each turn is an equal slice of a 5:00 round. After a turn resolves it counts down to the new time
+ * The round clock: each turn is an equal slice of the round (5:00 in MMA, 3:00 boxing, a wrestling match's 15:00). After a turn resolves it counts down to the new time
  * over about a second; at a round break it runs down to 0:00 and holds there.
  */
 function useFightClock(state: GameState, roundBreak: boolean): { round: number; seconds: number } {
@@ -1304,7 +1314,7 @@ function useFightClock(state: GameState, roundBreak: boolean): { round: number; 
   const per = secondsPerTurn(state);
   // Stopped on the last turn of a round (a finish on the bell) the clock reads 0:00, not the next round's 5:00.
   const endedOnBell = roundBreak || (state.winner !== null && state.turn % tpr === 0 && state.turn > 0);
-  const target = endedOnBell ? 0 : ROUND_SECONDS - (state.turn % tpr) * per;
+  const target = endedOnBell ? 0 : roundSeconds(cfg) - (state.turn % tpr) * per;
   const round = endedOnBell ? roundOf(cfg, state.turn - 1) : Math.min(roundOf(cfg, state.turn), cfg.rounds);
   const [shown, setShown] = useState(target);
   const shownRef = useRef(target);

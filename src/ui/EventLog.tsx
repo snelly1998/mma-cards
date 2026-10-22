@@ -192,9 +192,12 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return e.count >= PIN_COUNT
         ? null
         : `The referee drops to the mat: ${Array.from({ length: e.count }, (_, i) => `${i + 1}…`).join(" ")} ${s.who(other(e.fighter))} ${s.v(other(e.fighter), "has", "have")} ${PIN_COUNT - e.count} turn${PIN_COUNT - e.count > 1 ? "s" : ""} to get out from under ${s.whom(e.fighter)}.`;
+    case "neutralCorner":
+      return `The referee waves ${s.whom(e.fighter)} off to a neutral corner and starts the count over ${s.whom(other(e.fighter))}: one… two… three…`;
     case "gameOver": {
       if (e.winner === "draw") return `The scorecards are in… it's a ${(e.decision?.verdict ?? "draw").toUpperCase()}${e.decision?.verdict.endsWith("draw") ? "" : " DRAW"}.`;
       const w = e.winner;
+      if (e.countedOut) return `…eight… nine… TEN! ${s.who(other(w))} can't beat the count. ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
       if (e.reason === "KO") return `IT'S ALL OVER! ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
       if (e.reason === "pin") return `${Array.from({ length: PIN_COUNT }, (_, i) => `${i + 1}…`).join(" ")} THE REFEREE SLAPS THE MAT! ${s.who(w)} ${s.v(w, "wins", "win")} by PIN!`;
       if (e.reason === "submission") return `THE TAP! ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;

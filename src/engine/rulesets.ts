@@ -75,6 +75,22 @@ export const RULESETS: Record<Ruleset, RulesetSpec> = {
   },
 };
 
+/**
+ * How a sport's fights are timed, where it differs from MMA's 5:00 rounds of 10 turns (30 seconds a turn throughout).
+ * Boxing: 3:00 rounds of 6 turns. Wrestling: one 15:00 match of 30 turns, with no rounds to break it up.
+ */
+export const ROUND_FORMATS: Partial<Record<Ruleset, { turnsPerRound: number; roundSeconds: number; rounds?: number }>> = {
+  boxing: { turnsPerRound: 6, roundSeconds: 180 },
+  wrestling: { turnsPerRound: 30, roundSeconds: 900, rounds: 1 },
+};
+
+/** How long a bout is, for a contract or a tale of the tape: "5 rounds", or "one 15-minute match". */
+export function boutLength(ruleset: Ruleset | undefined, rounds: number): string {
+  const format = ROUND_FORMATS[ruleset ?? "mma"];
+  if (format?.rounds === 1) return `one ${format.roundSeconds / 60}-minute match`;
+  return `${rounds} round${rounds === 1 ? "" : "s"}`;
+}
+
 /** Whether a card (any trained or perked copy of it) can be played under a ruleset. */
 export function legalIn(ruleset: Ruleset | undefined, id: string): boolean {
   const legal = RULESETS[ruleset ?? "mma"].legal;

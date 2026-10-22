@@ -58,7 +58,7 @@ export function maywezzerSuperfight(seed: number): Superfight {
       look: { ...randomLook(seed ^ 0x6d6f6e79).look, height: b.height, weight: b.weight },
       health: 90,
       tell: 0,
-      rounds: 5,
+      rounds: 12,
       boss: true,
     },
     purse: MAYWEZZER_PURSE,
@@ -87,6 +87,11 @@ export function celebritySuperfight(seed: number, n: number): Superfight {
   };
 }
 
+/** Rounds for the fight: Maywezzer's are twelve (an offer saved when they were five gets twelve too). */
+export function superfightRounds(f: Superfight): number {
+  return f.kind === "maywezzer" ? 12 : f.opponent.rounds;
+}
+
 /** The tag on the contract. */
 export function superfightTag(f: Superfight): string {
   return f.kind === "maywezzer" ? "Superfight" : "Celebrity fight";
@@ -95,7 +100,7 @@ export function superfightTag(f: Superfight): string {
 /** Who makes the offer, and what they say (`name` is yours). */
 export function superfightCall(f: Superfight, name: string): { from: string; text: string } {
   return f.kind === "maywezzer"
-    ? { from: "A private number", text: `${name}. Money Maywezzer. Three defenses of that UHC belt and they're calling you the best fighter alive. In a cage, maybe. Step in the ring with me, boxing rules, five rounds, and we'll find out: ${money(f.purse)} to show and the same again if you can beat me. You can't. Take it or don't. I won't ask twice.` }
+    ? { from: "A private number", text: `${name}. Money Maywezzer. Three defenses of that UHC belt and they're calling you the best fighter alive. In a cage, maybe. Step in the ring with me, boxing rules, twelve rounds, and we'll find out: ${money(f.purse)} to show and the same again if you can beat me. You can't. Take it or don't. I won't ask twice.` }
     : { from: `${f.opponent.name}'s management`, text: `Rough patch, ${name}? ${f.opponent.name} wants to box a real fighter, and the internet wants to watch. Three rounds, boxing rules, ${money(f.purse)} to show and the same again to win, and more eyeballs than any card you've ever fought on. It won't count on your MMA record.` };
 }
 

@@ -864,7 +864,8 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
           ? (cape ? FLAG_HOLD : AT_EASE)
           : stance?.pose;
     const pose = f.guard && !scene ? { ...(basePose ?? GUARD), ...GUARD_POSES[f.guard] } : basePose;
-    const moveMs = scene?.kind === "corner" ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
+    const toNeutral = !!effects?.events.some((e) => e.type === "neutralCorner" && e.fighter === f.id);
+    const moveMs = scene?.kind === "corner" || toNeutral ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
     // Carried over and dumped: both go to the pile as they come down.
     const moveDelay = slamFx ? slamFx.delayMs + 280 : shift ? shift.at : 0;
     // Taken down this turn: both keep the stance they were in until they've hit the mat.
