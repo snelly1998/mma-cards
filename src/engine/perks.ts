@@ -6,7 +6,7 @@ import type { Card } from "./types";
 
 export type PerkId =
   | "heavy_hands" | "iron_chin" | "gas_tank" | "counter_puncher" | "wrestlers_base"
-  | "submission_ace" | "fast_kicks" | "marathon" | "never_tap";
+  | "submission_ace" | "fast_kicks" | "marathon" | "never_tap" | "cage_grabber" | "eye_pokes";
 
 export interface Perk {
   id: PerkId;
@@ -26,6 +26,8 @@ export const PERKS: Perk[] = [
   { id: "wrestlers_base", name: "Wrestler's Base", gives: "Sprawl and Defend Trip cost 1 less", costs: "Kicks −1 damage" },
   { id: "submission_ace", name: "Submission Ace", gives: "Submissions drain +1", costs: "Ground and pound −1 damage" },
   { id: "never_tap", name: "Never Tap", gives: "Submissions on you drain 1 less", costs: "Your stamina-draining attacks drain 1 less" },
+  { id: "cage_grabber", name: "Cage Grabber", gives: "25% chance to stuff a takedown with your back on the cage", costs: "Your takedowns cost +1 stamina" },
+  { id: "eye_pokes", name: "Eye Pokes", gives: "Jabs have a 25% chance to stun", costs: "Jabs −1 damage" },
 ];
 
 export const PERK_INDEX: Record<string, Perk> = Object.fromEntries(PERKS.map((p) => [p.id, p]));
@@ -43,6 +45,11 @@ export const MARATHON_REGEN = 1;
 /** Never Tap: how much less a submission drains you. */
 export const NEVER_TAP_RESIST = 1;
 
+/** Cage Grabber: the chance a takedown that lands on you with your back on the cage gets stuffed instead. */
+export const CAGE_GRABBER_CHANCE = 0.25;
+/** Eye Pokes: the chance a jab that lands clean stuns. */
+export const EYE_POKES_CHANCE = 0.25;
+
 /** A card with a fighter's perks applied. Damage and drain never go below 1 when they started above 0. */
 export function perkCard(card: Card, perks: readonly string[]): Card {
   if (!perks.length) return card;
@@ -59,6 +66,8 @@ export function perkCard(card: Card, perks: readonly string[]): Card {
       if (has("submission_ace") && c.target === "sub" && c.staminaDamage) c.staminaDamage += 1;
       if (has("submission_ace") && c.target === "gnp") c.damage = less(c.damage);
       if (has("never_tap") && c.staminaDamage) c.staminaDamage = less(c.staminaDamage);
+      if (has("cage_grabber") && c.target === "takedown") c.stamina += 1;
+      if (has("eye_pokes") && c.id === "jab") c.damage = less(c.damage);
       return c;
     }
     case "defense": {

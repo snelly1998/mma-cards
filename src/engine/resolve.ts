@@ -1,8 +1,9 @@
 // Turn resolution: takes both commits and produces the next state. Pure.
 
-import { getCard } from "./cards";
+import { baseId, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { GAS_TANK_REST, MARATHON_REGEN, NEVER_TAP_RESIST } from "./perks";
+import { CAGE_GRABBER_CHANCE, EYE_POKES_CHANCE, GAS_TANK_REST, MARATHON_REGEN, NEVER_TAP_RESIST } from "./perks";
+import { nextRandom } from "./rng";
 import { PIN_COUNT } from "./rulesets";
 import { judgeFight } from "./judges";
 import type { Decision } from "./judges";
@@ -272,6 +273,13 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   for (const me of f) me.calfKicked = false;
   for (const me of f) me.counterReady = false;
   // Arcs are built now, from wherever the attacker actually ended up (clinch / ground: the opponent's hex).
+  /** A chance perk's roll, off the fight's seed so a replay rolls the same. */
+  const chance = (p: number) => {
+    const r = nextRandom(state.rngState);
+    state.rngState = r.state;
+    return r.value < p;
+  };
+
   for (const atk of attacks) {
     const me = f[atk.fighter];
     const anchor = isLocked(state) ? f[opponentOf(atk.fighter)].hex : neighbour(me.hex, atk.dir);
@@ -368,7 +376,11 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
 
     let landedClean = false;
-    if (needed && opp.guard === needed) {
+    // Cage Grabber: back on the cage, a hand on the fence can stuff a takedown that would have landed. It goes as a block.
+    const stuffed = !(needed && opp.guard === needed) && !downed && state.phase === "standing" && atk.card.target === "takedown"
+      && !!opp.perks?.includes("cage_grabber") && hexRing(opp.hex) === radius && chance(CAGE_GRABBER_CHANCE);
+    if (stuffed) events.push({ type: "perkProc", fighter: oppId, perk: "cage_grabber" });
+    if ((needed && opp.guard === needed) || stuffed) {
       const dmg = Math.floor(atk.card.damage * state.config.blockMultiplier);
       opp.health -= dmg;
       events.push({ type: "attackBlocked", fighter: atk.fighter, card: atk.card.id, damage: dmg, arc: atk.arc, at: opp.hex });
@@ -404,7 +416,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       hurtArea(oppId, atk.card.target, damage, atk.card.area);
     }
     if (landedClean && atk.card.knockback && !isLocked(state)) pushBack(atk.fighter, oppId, atk.card.knockback);
-    if (landedClean && atk.card.stun) {
+    // Eye Pokes: a clean jab can catch an eye, and that stuns like any heavier shot.
+    const poked = landedClean && !atk.card.stun && baseId(atk.card.id) === "jab" && !!me.perks?.includes("eye_pokes") && chance(EYE_POKES_CHANCE);
+    if (poked) events.push({ type: "perkProc", fighter: atk.fighter, perk: "eye_pokes" });
+    if (landedClean && (atk.card.stun || poked)) {
       for (const other of attacks) {
         if (other.fighter === oppId && other.speed < atk.speed && !other.cancelled) other.cancelled = "stunned";
       }
