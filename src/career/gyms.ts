@@ -6,7 +6,7 @@ import type { Area } from "../engine";
 import type { Level, Outcome } from "./circuit";
 import { DEFENSE_BONUS } from "./contracts";
 
-export type GymId = "davis" | "iron" | "aka" | "apex" | "jww" | "summit";
+export type GymId = "davis" | "iron" | "aka" | "apex" | "jww" | "summit" | "dagestan";
 
 export interface Gym {
   id: GymId;
@@ -25,7 +25,8 @@ export interface Gym {
 /**
  * Cheapest first. Each step up buys one thing at a time, so nobody gets strong too fast: Parachute Box opens the tier 2
  * moves for an amateur's budget, the Academy adds a second training point, Kinda Top Team the tier 3 moves, and the
- * Co-operative a third point, priced for the national leagues, and the Institute a fourth, priced for a UHC star.
+ * Co-operative a third point, priced for the national leagues, the Institute a fourth, priced for a UHC star,
+ * and Dagestan a fifth, for a champion who can afford it.
  * Ids are the old gyms', so saves still find them.
  */
 export const GYMS: Record<GymId, Gym> = {
@@ -35,6 +36,7 @@ export const GYMS: Record<GymId, Gym> = {
   apex: { id: "apex", name: "Kinda Top Team", signUp: 10_000, fee: 2_000, points: 2, tier: 3, blurb: "Where the pros train. Most of them. Some of the time." },
   jww: { id: "jww", name: "Baltic Avenue Laboratory Co-operative", signUp: 40_000, fee: 5_000, points: 3, tier: 3, blurb: "Cheap rent, expensive science. Everyone owns a share, nobody owns a clipboard." },
   summit: { id: "summit", name: "The Hexagon Performance Institute", signUp: 150_000, fee: 15_000, points: 4, tier: 3, blurb: "The league's own facility. Cryo chambers, sleep pods, and a man whose only job is your hydration." },
+  dagestan: { id: "dagestan", name: "Dagestan", signUp: 400_000, fee: 30_000, points: 5, tier: 3, blurb: "A mountain, a mat, and a coach who wrestles bears. Nobody leaves until somebody's been taken down." },
 };
 
 /** Where every new fighter starts, and where you end up when you can't pay. */
