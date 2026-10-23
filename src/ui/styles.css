@@ -1017,6 +1017,13 @@ button.small.spend { border-color: gold; color: gold; }
 .mat-logo path { stroke: #fff; stroke-width: 2.5; opacity: 0.08; }
 .board.ring .mat-logo text { fill: #1f3d8f; opacity: 0.22; }
 .board.ring .mat-logo path { stroke: #1f3d8f; opacity: 0.2; }
+/* A league's logo: the emblem and its words painted on together, faded into the canvas like real floor paint. */
+.mat-logo.art { opacity: 0.5; }
+.mat-logo.art text { opacity: 1; }
+.board.ring .mat-logo.art { opacity: 0.62; }
+.board.ring .mat-logo.art text:not(.inside) { opacity: 1; }
+.board.mat .mat-logo.art { opacity: 0.75; }
+.board.mat .mat-logo.art text { fill: #f2f4f8; }
 
 /* ---------- Display type: the game's name, the clock, and the big calls in the cage ---------- */
 header h1, .title-row h1 { font-family: var(--display); font-weight: 400; letter-spacing: 0.04em; font-size: 26px; line-height: 1; }

@@ -17,6 +17,7 @@ import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponen
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
 import { EDGE, venueOf } from "./venue";
 import type { Venue } from "./venue";
+import type { FloorLogo } from "./floorLogo";
 
 const SIZE = 34;
 /** The floor is squashed vertically by this much to tip it back into a 3/4 view; fighters stand upright on it. */
@@ -31,8 +32,8 @@ const RING_POST_H = 36;
 interface Props {
   state: GameState;
   playerId: FighterId;
-  /** The promotion's name, painted across the middle of the canvas. */
-  logo?: string;
+  /** The league's logo, painted on the middle of the canvas (in the wrestling mat's centre circle). */
+  logo?: FloorLogo;
   clickable: Hex[];
   clickableRole: "anchor" | "dest" | null;
   /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
@@ -56,9 +57,39 @@ interface Props {
   announcerLine?: { key: number; text: string; winner?: { corner: FighterId; name: string } } | null;
 }
 
-/** How wide the canvas logo is painted: the name at its own width, squeezed to fit across the middle three hexes. */
-function logoLength(logo: string): number {
-  return Math.min(logo.length * SIZE * 0.42, SIZE * 5.2);
+/** How wide a line of logo text is painted: at its own width, squeezed to fit `max`. */
+function logoLength(text: string, size: number, max: number): number {
+  return Math.min(text.length * size * 0.42, max);
+}
+
+/**
+ * The league's logo on the floor, drawn flat (the tilt's applied around it): the pixel emblem scaled up crisply to fit
+ * the middle hexes, the words across it or underneath. On the mat it shrinks into the centre circle, the words below.
+ */
+function FloorLogoArt({ logo, mat }: { logo: FloorLogo; mat: boolean }) {
+  const { art, text, inside, ink } = logo;
+  const [maxW, maxH] = mat ? [SIZE * 1.45, SIZE * 1.3] : [SIZE * 2.9, SIZE * 1.9];
+  const px = art ? Math.min(maxW / art.w, maxH / art.h) : 0;
+  const w = art ? art.w * px : 0;
+  const h = art ? art.h * px : 0;
+  const size = inside ? h * 0.62 : SIZE * (mat ? 0.5 : art ? 0.62 : 1.05);
+  const words = text?.toUpperCase();
+  const below = words && !inside;
+  // Under the emblem on the canvas, the pair centred together; on the mat, the words go outside the circle.
+  const top = mat ? -h / 2 : -(h + (below ? size * 1.05 : 0)) / 2;
+  const textY = inside ? top + h / 2 + size * 0.36 : mat ? SIZE * 0.9 + size * 1.05 : top + h + size * 0.92;
+  const textMax = inside ? w * 0.72 : SIZE * 5.2;
+  return (
+    <g className={`mat-logo ${art ? "art" : ""}`} pointerEvents="none">
+      {art && <image href={art.url} x={-w / 2} y={top} width={w} height={h} preserveAspectRatio="none" style={{ imageRendering: "pixelated" }} />}
+      {words && (
+        <text className={inside ? "inside" : ""} x={0} y={textY} fontSize={size} textLength={logoLength(words, size, textMax)} lengthAdjust="spacingAndGlyphs" style={ink ? { fill: ink } : undefined}>
+          {words}
+        </text>
+      )}
+      {!art && words && <path d={`M ${-logoLength(words, size, textMax) / 2} ${SIZE * 0.62} H ${logoLength(words, size, textMax) / 2} M ${-logoLength(words, size, textMax) / 2} ${-SIZE * 0.62} H ${logoLength(words, size, textMax) / 2}`} />}
+    </g>
+  );
 }
 
 let measurer: CanvasRenderingContext2D | null = null;
@@ -1359,13 +1390,6 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
             </g>
           );
         })}
-        {logo && venue !== "mat" && (
-          // The promotion's name painted on the canvas, flattened into the floor's tilt with everything else down here.
-          <g className="mat-logo" pointerEvents="none">
-            <text x={0} y={SIZE * 0.36} fontSize={SIZE * 1.05} textLength={logoLength(logo)} lengthAdjust="spacingAndGlyphs">{logo.toUpperCase()}</text>
-            <path d={`M ${-logoLength(logo) / 2} ${SIZE * 0.62} H ${logoLength(logo) / 2} M ${-logoLength(logo) / 2} ${-SIZE * 0.62} H ${logoLength(logo) / 2}`} />
-          </g>
-        )}
         {venue === "mat" && (
           // The wrestling circle painted on the mat, and the little one in the middle where they start.
           <g pointerEvents="none">
@@ -1373,6 +1397,8 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
             <circle className="mat-circle centre" cx={0} cy={0} r={SIZE * 0.9} />
           </g>
         )}
+        {/* The league's logo painted on the middle of the floor, flattened into the tilt with everything else down here. */}
+        {logo && <FloorLogoArt logo={logo} mat={venue === "mat"} />}
         {bloodSplatters(state).map((b) => (
           <circle key={b.key} className="blood" cx={b.x} cy={b.y} r={b.r} />
         ))}
