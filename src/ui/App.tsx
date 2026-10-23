@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_CONFIG, GUARD_LABELS, attackArc, cardUsable, getCard, validateCommit } from "../engine";
+import { DEFAULT_CONFIG, GUARD_LABELS, PERK_INDEX, attackArc, cardUsable, getCard, validateCommit } from "../engine";
 import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
 import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
 import { fightDeck } from "../career/moves";
-import { WORLDS_ROUNDS, sportBot, sportDeck, sportLabel, sportRounds } from "../career/sport";
+import { WORLDS_ROUNDS, sportDeck, sportKit, sportLabel, sportRounds } from "../career/sport";
 import { superfightBot, superfightPerks, superfightRounds, superfightTag } from "../career/superfights";
 import { ROUNDS, abcdNext } from "../career/abcd";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
@@ -165,7 +165,8 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const abcd = career.inFight.abcd && abcdNext(career.abcd);
     if (abcd) {
-      const m = botMatch(sportBot("bjj"), abcd.name, abcd.health, playerBuild(career), abcd.rounds, career.name, career.look, abcd.look, resume, sportDeck(career.moves, "bjj"), abcd.tell, career.moves.perks, "bjj");
+      const kit = sportKit("bjj", abcd);
+      const m = botMatch(kit.bot, abcd.name, kit.build, playerBuild(career), abcd.rounds, career.name, career.look, abcd.look, resume, sportDeck(career.moves, "bjj"), abcd.tell, career.moves.perks, "bjj", kit.perks);
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.held, defending: false, sport: "bjj", event: `ABCD ${career.abcd!.run!.year} · ${ROUNDS[career.abcd!.run!.won]}` });
       return;
@@ -173,7 +174,8 @@ export function App() {
     const worlds = career.inFight.worlds && activeWorlds(career);
     if (worlds) {
       const them = worlds.next;
-      const m = botMatch(sportBot("wrestling"), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "wrestling"), them.tell, career.moves.perks, "wrestling");
+      const kit = sportKit("wrestling", them);
+      const m = botMatch(kit.bot, them.name, kit.build, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "wrestling"), them.tell, career.moves.perks, "wrestling", kit.perks);
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.held, defending: false, sport: "wrestling", boss: true, worlds: `${worlds.year} World Championships · ${WORLDS_ROUNDS[worlds.round].label}` });
       return;
@@ -189,7 +191,8 @@ export function App() {
     const sport = career.inFight.sport && activeSport(career);
     if (sport) {
       const them = sport.next;
-      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), sportRounds(sport.sport, them), career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport);
+      const kit = sportKit(sport.sport, them);
+      const m = botMatch(kit.bot, them.name, kit.build, playerBuild(career), sportRounds(sport.sport, them), career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport, kit.perks);
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: sport.sport, boss: !!them.boss });
       return;
@@ -1024,7 +1027,14 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
               <PixelFace src={fighterFace(f, scene?.kind === "celebrate" && scene.out === "asleep" && scene.winner !== f.id)} scale={2} className="portrait" />
               <div className="fighter-info">
                 <div className="fighter-name">
-                  <strong>{f.name}</strong>
+                  <strong>
+                    {f.name}
+                    {!!f.perks?.length && (
+                      <span className="fighter-perks" title={f.perks.map((p) => `${PERK_INDEX[p]?.name}: + ${PERK_INDEX[p]?.gives}. − ${PERK_INDEX[p]?.costs}.`).join("\n")}>
+                        {" "}{f.perks.map((p) => PERK_INDEX[p]?.icon).join("")}
+                      </span>
+                    )}
+                  </strong>
                   <span className="muted" data-tut={`guard-${f.id}`}>
                     {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
                     {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}

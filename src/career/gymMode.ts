@@ -8,7 +8,7 @@ import { PHASES } from "../engine";
 import type { DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
-import { CPU_GYM_TIER, LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
+import { CPU_GYM_TIER, LEVELS, STYLES, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
 import type { BoutResult, Circuit, CircuitFighter, Level, Method, Outcome, Style } from "./circuit";
 import { PURSE_BASE, money, purse } from "./gyms";
 import type { Attribute } from "./gyms";
@@ -294,7 +294,7 @@ export function corner(g: GymSave, id: string): { bot: Bot; perks: string[] } {
  * the national leagues everything.
  */
 export function hiredMoves(c: Circuit, f: CircuitFighter): Moves {
-  const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
+  const { learned, levels, perks } = cpuMoves(c, f);
   // Of the advanced moves their style fights with, only the ones their league's gyms teach (`CPU_GYM_TIER`).
   const deck = STYLES[f.style].bot.deck!;
   const style = PHASES.flatMap((p) => KINDS.flatMap((k) => Object.keys(deck[p][k]))).filter((id) => (MOVE_TIERS[id] ?? 0) <= CPU_GYM_TIER[f.level]);

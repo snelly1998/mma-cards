@@ -672,6 +672,16 @@ button.small.spend { border-color: gold; color: gold; }
 .perk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .perk-gives { color: #86efac; }
 .perk-costs { color: #fca5a5; }
+.perk-icon { font-size: 16px; }
+/* Someone else's perks: a chip each, tapped open for what it gives and costs. */
+.perk-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 4px 0; }
+.perk-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.perk-chip { display: inline-flex; flex-direction: column; gap: 2px; max-width: 100%; padding: 2px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--text, inherit); }
+.perk-chip[open] { border-radius: 8px; border-color: gold; }
+.perk-chip summary { cursor: pointer; list-style: none; white-space: nowrap; }
+.perk-chip summary::-webkit-details-marker { display: none; }
+.sport-kit { display: flex; flex-direction: column; gap: 2px; }
+.sport-kit p, .fighter-kit p { margin: 2px 0; }
 .move-row.benched { opacity: 0.55; }
 .move-text { cursor: pointer; }
 .details-caret { font-size: 11px; }
@@ -936,3 +946,4 @@ button.small.spend { border-color: gold; color: gold; }
 .roster-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .offers .contract .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .hire-table td:last-child { text-align: right; white-space: nowrap; }
+.fighter-perks { font-weight: normal; font-size: 12px; letter-spacing: 1px; cursor: help; }

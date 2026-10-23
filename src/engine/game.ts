@@ -1,7 +1,7 @@
 import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
-import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA } from "./perks";
+import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA, KILLER_HEALTH, MARATHON_HEALTH, SECOND_WIND_MAX, SLIPPERY_HEALTH, STEROIDS_HEALTH, BODY_SNATCHER_HEALTH } from "./perks";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
@@ -123,9 +123,14 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       me.stamina -= IRON_CHIN_STAMINA;
       me.maxStamina -= IRON_CHIN_STAMINA;
     }
-    if (perks.includes("gas_tank")) {
-      me.health -= GAS_TANK_HEALTH;
-      me.maxHealth -= GAS_TANK_HEALTH;
+    // The perks that cost max health or stamina.
+    const health = (perks.includes("gas_tank") ? GAS_TANK_HEALTH : 0) + (perks.includes("killer_instinct") ? KILLER_HEALTH : 0) + (perks.includes("slippery") ? SLIPPERY_HEALTH : 0)
+      + (perks.includes("marathon") ? MARATHON_HEALTH : 0) + (perks.includes("body_snatcher") ? BODY_SNATCHER_HEALTH : 0) - (perks.includes("steroids") ? STEROIDS_HEALTH : 0);
+    me.health -= health;
+    me.maxHealth -= health;
+    if (perks.includes("second_wind")) {
+      me.stamina -= SECOND_WIND_MAX;
+      me.maxStamina -= SECOND_WIND_MAX;
     }
   }
 

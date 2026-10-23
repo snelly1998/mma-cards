@@ -953,6 +953,18 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
+  return newPerkSlot(before, recordFightResult(before, r));
+}
+
+/** A word from Coach Davis when a win opens another perk slot. */
+function newPerkSlot(before: Career, after: Career): Career {
+  const slots = perkSlots(after.wins, after.training.gym);
+  if (after.wins <= before.wins || slots <= perkSlots(before.wins, before.training.gym)) return after;
+  const text = `${after.wins} wins! That's another perk slot: you've got ${slots} now. Pick what goes in it under Moves, then Perks.`;
+  return { ...after, notices: [...after.notices, { from: "Coach Davis", text }] };
+}
+
+function recordFightResult(before: Career, r: FightResult): Career {
   if (before.inFight?.abcd && abcdNext(before.abcd)) return settleFight(recordAbcdResult(before, r), null);
   const after = withAbcd(withWorldsInvite(caughtUp(
     before.inFight?.worlds && activeWorlds(before) ? recordWorldsResult(before, r)
