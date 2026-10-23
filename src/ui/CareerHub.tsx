@@ -767,7 +767,7 @@ function CornerCrew({ career, role, midFight, onCrew }: { career: Career; role: 
   const now = cornerCrew(t);
   const fee = crewFee(t);
   const row = (role: CrewRole, m: CrewMember | null) => (
-    <div className="gym mine">
+    <div className={`gym ${m ? "mine" : ""}`}>
       <div className="gym-text">
         <strong>{m ? m.name : "Nobody"}</strong>
         <span className="muted">
