@@ -4,7 +4,8 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
-import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor } from "../career/store";
+import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew } from "../career/store";
+import { cornerBonus, sportCrew } from "../career/crew";
 import { fightDeck } from "../career/moves";
 import { WORLDS_ROUNDS, sportBot, sportDeck, sportLabel, sportRounds } from "../career/sport";
 import { superfightBot, superfightPerks, superfightRounds, superfightTag } from "../career/superfights";
@@ -129,7 +130,7 @@ export function App() {
     const resume = b.mode === mode ? b.state : undefined;
     const [red, blue] = [corner(gym, b.fighter), corner(gym, b.opponent)];
     const m = mode === "fight"
-      ? botMatch(blue.bot, them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them), mine.moves.perks, "mma", blue.perks)
+      ? botMatch(blue.bot, them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them), mine.moves.perks, "mma", blue.perks, 0, red.corner, blue.corner)
       : watchMatch(
           { ...red, name: me.name, build: cpuBuild(me), look: me.look },
           { ...blue, name: them.name, build: cpuBuild(them), look: them.look },
@@ -165,7 +166,7 @@ export function App() {
     const { opponentId, opponent, title, state: resume } = career.inFight;
     const abcd = career.inFight.abcd && abcdNext(career.abcd);
     if (abcd) {
-      const m = botMatch(sportBot("bjj"), abcd.name, abcd.health, playerBuild(career), abcd.rounds, career.name, career.look, abcd.look, resume, sportDeck(career.moves, "bjj"), abcd.tell, career.moves.perks, "bjj");
+      const m = botMatch(sportBot("bjj"), abcd.name, abcd.health, playerBuild(career), abcd.rounds, career.name, career.look, abcd.look, resume, sportDeck(career.moves, "bjj"), abcd.tell, career.moves.perks, "bjj", [], 0, playerCorner(career), cornerBonus(sportCrew(career.abcd!.run!.won)));
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.held, defending: false, sport: "bjj", event: `ABCD ${career.abcd!.run!.year} · ${ROUNDS[career.abcd!.run!.won]}` });
       return;
@@ -173,7 +174,7 @@ export function App() {
     const worlds = career.inFight.worlds && activeWorlds(career);
     if (worlds) {
       const them = worlds.next;
-      const m = botMatch(sportBot("wrestling"), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "wrestling"), them.tell, career.moves.perks, "wrestling");
+      const m = botMatch(sportBot("wrestling"), them.name, them.health, playerBuild(career), them.rounds, career.name, career.look, them.look, resume, sportDeck(career.moves, "wrestling"), them.tell, career.moves.perks, "wrestling", [], 0, playerCorner(career), cornerBonus(sportCrew(worlds.round)));
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.held, defending: false, sport: "wrestling", boss: true, worlds: `${worlds.year} World Championships · ${WORLDS_ROUNDS[worlds.round].label}` });
       return;
@@ -181,7 +182,7 @@ export function App() {
     const superfight = career.inFight.superfight && career.superfights?.offer;
     if (superfight) {
       const them = superfight.opponent;
-      const m = botMatch(superfightBot(superfight), them.name, them.health, playerBuild(career), superfightRounds(superfight), career.name, career.look, them.look, resume, sportDeck(career.moves, "boxing"), them.tell, career.moves.perks, "boxing", superfightPerks(superfight));
+      const m = botMatch(superfightBot(superfight), them.name, them.health, playerBuild(career), superfightRounds(superfight), career.name, career.look, them.look, resume, sportDeck(career.moves, "boxing"), them.tell, career.moves.perks, "boxing", superfightPerks(superfight), 0, playerCorner(career), cornerBonus(sportCrew(0, !!them.boss)));
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: "boxing", boss: !!them.boss, tag: superfightTag(superfight) });
       return;
@@ -189,7 +190,7 @@ export function App() {
     const sport = career.inFight.sport && activeSport(career);
     if (sport) {
       const them = sport.next;
-      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), sportRounds(sport.sport, them), career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport);
+      const m = botMatch(sportBot(sport.sport), them.name, them.health, playerBuild(career), sportRounds(sport.sport, them), career.name, career.look, them.look, resume, sportDeck(career.moves, sport.sport), them.tell, career.moves.perks, sport.sport, [], 0, playerCorner(career), cornerBonus(sportCrew(sport.wins, !!them.boss)));
       updateCareer(fightProgress(career, m.initial));
       startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: false, sport: sport.sport, boss: !!them.boss });
       return;
@@ -199,7 +200,7 @@ export function App() {
     const short = !!career.inFight.shortNotice;
     const rounds = short ? 3 : playerBout(career.circuit)!.rounds;
     const cpu = cpuFighter(career.circuit, them);
-    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power);
+    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power, playerCorner(career), cpu.corner);
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: !short && champion(career.circuit) === PLAYER, ...(short && { level: them.level, tag: "Short notice" }) });
   }
@@ -376,6 +377,7 @@ export function App() {
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
+                onCrew={(change) => updateCareer("hire" in change ? hireCrew(career, change.hire) : releaseCrew(career, change.release))}
                 onLearn={(id) => updateCareer(learnMove(career, id))}
                 onLevel={(id) => updateCareer(levelMove(career, id))}
                 onCopies={(id, n) => updateCareer(setMoveCopies(career, id, n))}
@@ -965,7 +967,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const venue = venueOf(view.config.ruleset);
   const phaseText =
     view.phase === "ground"
-      ? `GROUND · ${view.top === PLAYER ? (view.mount ? "mount" : "top") : view.mount ? "mounted" : "bottom"}`
+      ? `GROUND · ${view.top === PLAYER ? (view.crucifix ? "crucifix" : view.mount ? "mount" : "top") : view.crucifix ? "crucified" : view.mount ? "mounted" : "bottom"}`
       : view.phase === "clinch"
         ? `CLINCH · ${view.top === PLAYER ? "dominant" : EDGE[venue].on}`
         : view.fighters[PLAYER].downed
@@ -1031,7 +1033,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                   <strong>{f.name}</strong>
                   <span className="muted" data-tut={`guard-${f.id}`}>
                     {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
-                    {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
+                    {view.phase === "ground" && ` · ${view.top === f.id ? (view.crucifix ? "crucifix" : view.mount ? "mount" : "top") : "bottom"}`}
                     {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : EDGE[venue].on}`}
                   </span>
                 </div>

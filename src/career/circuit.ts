@@ -5,15 +5,16 @@
 import { bjjMmaBot, boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
 import { AREAS, DEFAULT_CONFIG, getCard, leveledId, maxLevel, perkedId } from "../engine";
-import type { Area, DeckList } from "../engine";
+import type { Area, CornerBonus, DeckList } from "../engine";
 import { nextRandom } from "../engine/rng";
 import { autoFight } from "../match/autoFight";
 import type { AutoFighter } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { afterFight, newContract } from "./contracts";
-import { MOVE_TIERS, XP_PER_WIN, moveCost } from "./moves";
+import { MOVE_TIERS, XP_PER_WIN, levelCost } from "./moves";
 import type { Contract } from "./contracts";
+import { cornerBonus, cpuCrew } from "./crew";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
@@ -183,10 +184,10 @@ export const CPU_GYM_TIER: Record<Level, 1 | 2 | 3> = { amateur: 1, regional: 2,
  * their deck they learn (with `LEARNED_COPIES`) once everything they carry is at level 2. See `cpuMoves`.
  */
 export const MOVE_PLAN: Record<Style, string[]> = {
-  karate: ["jab", "push_kick", "side_kick", "cross", "high_guard", "check", "spinning_back_kick", "superman_punch"],
-  boxer: ["jab", "cross", "hook", "uppercut", "body_hook", "high_guard", "clinch_punch", "spinning_back_fist"],
+  karate: ["jab", "push_kick", "side_kick", "cross", "high_guard", "check", "spinning_back_kick", "superman_punch", "feint"],
+  boxer: ["jab", "cross", "hook", "uppercut", "body_hook", "high_guard", "clinch_punch", "spinning_back_fist", "slap"],
   muayThai: ["leg_kick", "knee", "elbow", "body_kick", "thai_plum", "check", "spinning_elbow", "flying_knee"],
-  wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "suplex", "rear_naked_choke"],
+  wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "suplex", "rear_naked_choke", "crucifix"],
   bjj: ["sub", "kimura", "triangle_choke", "single_leg", "guillotine", "sweep", "rear_naked_choke", "heel_hook", "imanari_roll"],
 };
 export const LEARNED_COPIES = 2;
@@ -238,8 +239,8 @@ export function careerWins(c: Circuit, id: string): number {
 /**
  * What a CPU fighter has made of their XP (see `cpuXp`): the moves they've learned, how far they've trained each, and
  * their perks. Everything in their deck goes to level 2 first, the cards they carry most of first (their style's
- * `MOVE_PLAN` breaking ties), then they learn the plan's new moves, then round again to level 3. Each costs what it costs
- * you (`moveCost`); they save up for the next one rather than skip it, and pass over one their gym can't teach yet
+ * `MOVE_PLAN` breaking ties), then they learn the plan's new moves, then round again to level 3, 4 and 5. Each costs what
+ * it costs you (`levelCost`); they save up for the next one rather than skip it, and pass over one their gym can't teach yet
  * (`CPU_GYM_TIER`) or that's maxed. Worked out every time rather than saved, so an old save's fighters have them too.
  */
 export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; levels: Record<string, number>; perks: string[] } {
@@ -251,7 +252,7 @@ export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; 
   const steps: [string, number][] = [
     ...carried.map((id): [string, number] => [id, 2]),
     ...plan.filter((id) => !copies.has(id)).map((id): [string, number] => [id, 1]),
-    ...[...carried, ...plan.filter((id) => !copies.has(id))].map((id): [string, number] => [id, 3]),
+    ...[3, 4, 5].flatMap((level) => [...carried, ...plan.filter((id) => !copies.has(id))].map((id): [string, number] => [id, level])),
   ];
   let xp = cpuXp(f, wins);
   const learned: string[] = [];
@@ -259,8 +260,9 @@ export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; 
   for (const [id, target] of steps) {
     const known = copies.has(id) || learned.includes(id);
     if ((MOVE_TIERS[id] ?? 1) > CPU_GYM_TIER[f.level] || target > maxLevel(getCard(id)) || (target > 1 && !known)) continue;
-    if (xp < moveCost(id)) break;
-    xp -= moveCost(id);
+    const cost = levelCost(id, target);
+    if (xp < cost) break;
+    xp -= cost;
     if (target === 1) learned.push(id);
     else levels[id] = target;
   }
@@ -268,9 +270,10 @@ export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; 
   return { learned, levels, perks };
 }
 
-/** A CPU fighter ready to fight: their style's bot with their moves and perks, and their build. */
-export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[] } {
-  const { learned, levels, perks } = cpuMoves(f, careerWins(c, f.id));
+/** A CPU fighter ready to fight: their style's bot with their moves and perks, their build, and their corner crew. */
+export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[]; corner: CornerBonus } {
+  const wins = careerWins(c, f.id);
+  const { learned, levels, perks } = cpuMoves(f, wins);
   const base = STYLES[f.style].bot;
   const deck = structuredClone(base.deck!) as DeckList;
   for (const id of learned) {
@@ -282,7 +285,7 @@ export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks
       (phase as Record<string, Record<string, number>>)[kind] = Object.fromEntries(
         Object.entries(pile).map(([id, n]) => [perkedId(leveledId(id, levels[id] ?? 1), perks), n]),
       );
-  return { bot: { ...base, deck }, name: f.name, perks, ...cpuBuild(f) };
+  return { bot: { ...base, deck }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, wins)), ...cpuBuild(f) };
 }
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */
