@@ -4,7 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
-import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew } from "../career/store";
+import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew } from "../career/store";
 import { cornerBonus, sportCrew } from "../career/crew";
 import { fightDeck } from "../career/moves";
 import { WORLDS_ROUNDS, sportDeck, sportKit, sportLabel, sportRounds } from "../career/sport";
@@ -200,11 +200,13 @@ export function App() {
       return;
     }
     const them = fighter(career.circuit, opponentId)!;
-    const rounds = playerBout(career.circuit)!.rounds;
+    // A short-notice fight isn't on your league's card: three rounds, in the league above.
+    const short = !!career.inFight.shortNotice;
+    const rounds = short ? 3 : playerBout(career.circuit)!.rounds;
     const cpu = cpuFighter(career.circuit, them);
     const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power, playerCorner(career), cpu.corner);
     updateCareer(fightProgress(career, m.initial));
-    startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: champion(career.circuit) === PLAYER });
+    startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: !short && champion(career.circuit) === PLAYER, ...(short && { level: them.level, tag: "Short notice" }) });
   }
 
   /** Give up the unfinished fight from the hub: a loss by towel, with the numbers from as far as it got. */
@@ -365,7 +367,7 @@ export function App() {
                 onCancel={() => setRetiring(false)}
               />
             ) : career ? (
-              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onAbcd={(a) => updateCareer(a === "enter" ? enterAbcd(career) : a === "decline" ? declineAbcd(career) : signAbcdRound(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} onNickname={(id) => updateCareer(setNickname(career, id))}
+              <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onShortNotice={(take) => !career.inFight && updateCareer(take ? signShortNotice(career) : declineShortNotice(career))} onAbcd={(a) => updateCareer(a === "enter" ? enterAbcd(career) : a === "decline" ? declineAbcd(career) : signAbcdRound(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} onNickname={(id) => updateCareer(setNickname(career, id))}
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
@@ -440,8 +442,8 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      logo={bout && career ? (bout.sport || bout.worlds || bout.event ? GAME_LOGO : leagueLogo(career.home, career.circuit.level)) : GAME_LOGO}
-      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.event && career ? `${bout.event} · ${monthLabel(monthOf(career.circuit, bout.card))}` : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : bout.sport === "bjj" ? " · Superfight" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
+      logo={bout && career ? (bout.sport || bout.worlds || bout.event ? GAME_LOGO : leagueLogo(career.home, bout.level ?? career.circuit.level)) : GAME_LOGO}
+      subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.event && career ? `${bout.event} · ${monthLabel(monthOf(career.circuit, bout.card))}` : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : bout.sport === "bjj" ? " · Superfight" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, bout.level ?? career.circuit.level)} · ${leagueName(career.home, bout.level ?? career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
         bout && career
@@ -542,6 +544,8 @@ interface CareerBout {
   worlds?: string;
   /** What kind of special fight it is, for the subtitle, e.g. "Superfight". */
   tag?: string;
+  /** The league it's in, when that isn't yours: a short-notice fight in the league above. */
+  level?: Level;
   /** A tournament's round, e.g. "ABCD 2027 · Final": the field comes from all over the world. */
   event?: string;
 }

@@ -5,9 +5,9 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
+  STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
 } from "./circuit";
-import type { Circuit, FighterRecord, Level, Method, Outcome } from "./circuit";
+import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
 import { LEAGUE_PROFILE, LOSS_POP, addPopularity, newPopularity, popularityGain } from "./popularity";
 import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
@@ -58,7 +58,7 @@ export interface Career {
    * and the fight waits on the hub for you to advance to it. (Older saves with neither can't be resumed and go down as
    * thrown in.)
    */
-  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing, wrestling or BJJ match, against `sport.next`. */ sport?: Sport; /** A world championships match, against `worlds.next`. */ worlds?: boolean; /** A superfight, against `superfights.offer`. */ superfight?: SuperfightKind; /** A round of the ABCD, against `abcdNext(abcd)`. */ abcd?: boolean } | null;
+  inFight: { opponentId: string; opponent: string; title: boolean; signed?: boolean; state?: GameState; /** A boxing, wrestling or BJJ match, against `sport.next`. */ sport?: Sport; /** A world championships match, against `worlds.next`. */ worlds?: boolean; /** A superfight, against `superfights.offer`. */ superfight?: SuperfightKind; /** A round of the ABCD, against `abcdNext(abcd)`. */ abcd?: boolean; /** A late-replacement fight in the league above, against `shortNotice`. */ shortNotice?: boolean } | null;
   /** Your gym, your money and your training points. */
   training: Training;
   /** Your XP, the moves you know and how far they're trained, and your loadout. */
@@ -89,6 +89,8 @@ export interface Career {
   worldsResults?: { year: number; finish: number }[];
   /** Boxing superfights away from the cage: the one on offer, and the ones you've had (unset: none yet). */
   superfights?: Superfights;
+  /** The league above calling you in as a late replacement (see `shortNoticeCall`): good for the next card only. */
+  shortNotice?: ShortNotice | null;
   /** BJJ starters' ABCDs: the invitations, the one you're in, and how they went (unset: never invited). */
   abcd?: Abcd;
   /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
@@ -205,7 +207,7 @@ export interface Notice {
   from: string;
   text: string;
   /** A notice you can act on, not just dismiss: a league's contract offer (`level`), a sponsor's (`sponsor`), a superfight, the world championships, or the ABCD. */
-  action?: "sign" | "sponsor" | "superfight" | "worlds" | "abcd";
+  action?: "sign" | "sponsor" | "superfight" | "worlds" | "abcd" | "shortNotice";
   level?: Level;
   sponsor?: string;
 }
@@ -228,6 +230,8 @@ export interface FightRecord {
   worlds?: string;
   /** A tournament's round, e.g. "ABCD 2027 · Final". */
   event?: string;
+  /** A short-notice fight in the league above (`level`): you weren't signed there. */
+  shortNotice?: boolean;
   /** When it was (months counted from year 0), and the weight class (unset on fights from before weight classes). */
   month?: number;
   weightClass?: number;
@@ -679,10 +683,10 @@ export function signFight(c: Career, opponentId: string): Career {
   const circuit = signBout(c.circuit, opponentId);
   const aged = aging(c, c.training, circuit);
   return withAbcd({
-    ...c,
+    ...lapseShortNotice(c),
     circuit,
     training: aged.training,
-    notices: [...c.notices, ...retirementNews(c, circuit), ...aged.notices],
+    notices: [...lapseShortNotice(c).notices, ...retirementNews(c, circuit), ...aged.notices],
     inFight: { opponentId, opponent: fighter(circuit, opponentId)!.name, title: playerBout(circuit)!.title, signed: true },
   });
 }
@@ -778,7 +782,8 @@ export function sitOutFight(c: Career, worlds = false): Career {
  * you, with `training` after whatever camp you had and `coach`'s word on it first. A champion who's away `STRIP_AFTER`
  * turns in a row is stripped of the belt.
  */
-function holdTurn(c: Career, training: Training, coach: Notice[]): Career {
+function holdTurn(career: Career, training: Training, coach: Notice[]): Career {
+  const c = lapseShortNotice(career);
   const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
   const circuit = sitOut(c.circuit, c.popularity.score);
   const aged = aging(c, training, circuit);
@@ -861,7 +866,9 @@ function offerReason(after: Circuit, level: Level, pop: number): string {
     }
     case "snellator": return `The fans love you (popularity ${pop}, and we sign anyone over ${SNELLATOR_POPULARITY})`;
     case "two": return champion(after) === PLAYER ? "You're a champion, and we only care about results" : `Top ${OFFER_TOP} on a ${OFFER_STREAK}-fight win streak: we only care about results`;
-    case "uhc": return `A champion-level fighter with a star's following (popularity ${pop}, over ${UHC_POPULARITY})`;
+    case "uhc": return pop < UHC_POPULARITY && fastTracked(after)
+      ? `Unbeaten, the regional belt, and ${finishesAt(after, "regional")} finishes: we don't wait for the fans to catch up`
+      : `A champion-level fighter with a star's following (popularity ${pop}, over ${UHC_POPULARITY})`;
     default: return "We've noticed you";
   }
 }
@@ -1004,6 +1011,7 @@ function recordFightResult(before: Career, r: FightResult): Career {
   const after = withAbcd(withWorldsInvite(caughtUp(
     before.inFight?.worlds && activeWorlds(before) ? recordWorldsResult(before, r)
       : before.inFight?.superfight && before.superfights?.offer ? recordSuperfight(before, r)
+      : before.inFight?.shortNotice && before.shortNotice ? recordShortNotice(before, r)
       : before.inFight?.sport && activeSport(before) ? recordSportResult(before, r)
       : recordResult(before, r),
   )));
@@ -1026,8 +1034,10 @@ function recordResult(before: Career, r: FightResult): Career {
   const circuit = completeCard(c.circuit, r, popularity.score);
   const aged = aging(c, paid.training, circuit);
   const superfights = superfightOffer(c, circuit, history);
+  const shortNotice = superfights ? null : shortNoticeCall(circuit);
   return awardAchievements({
     ...c,
+    shortNotice,
     popularity,
     training: aged.training,
     moves: r.outcome === "win" ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
@@ -1039,6 +1049,7 @@ function recordResult(before: Career, r: FightResult): Career {
       ...crewWalked(paid.payday.crewLeft),
       ...careerNews(c, circuit, r.outcome === "win", popularity.score),
       ...(superfights ? [{ ...superfightCall(superfights.offer!, c.name), action: "superfight" as const }] : []),
+      ...(shortNotice ? [{ ...shortNoticeText(c, circuit, shortNotice), action: "shortNotice" as const }] : []),
       ...retirementNews(c, circuit),
       ...aged.notices,
     ],
@@ -1071,6 +1082,93 @@ function superfightOffer(c: Career, after: Circuit, history: FightRecord[]): Sup
     return { ...s, offer: celebritySuperfight(seed, s.celebrities) };
   }
   return null;
+}
+
+/** The short-notice call that's on now, if there is one: it's only good until the next card. */
+export function activeShortNotice(c: Career): ShortNotice | null {
+  const s = c.shortNotice;
+  return s && s.card === c.circuit.held && !c.circuit.over && !c.circuit.away && fighter(c.circuit, s.opponentId)?.level === s.level ? s : null;
+}
+
+/** The career with any short-notice call gone: you've made other plans for the next card. */
+function lapseShortNotice(c: Career): Career {
+  return c.shortNotice || c.notices.some((n) => n.action === "shortNotice") ? { ...c, shortNotice: null, notices: c.notices.filter((n) => n.action !== "shortNotice") } : c;
+}
+
+/** The call itself, from the league above. */
+function shortNoticeText(c: Career, after: Circuit, s: ShortNotice): { from: string; text: string } {
+  const them = fighter(after, s.opponentId)!;
+  return {
+    from: leagueName(c.home, s.level),
+    text: `${c.name}, we're in a bind: ${them.name}'s opponent just pulled out of our next card. Step in on short notice, three rounds, at our purse. Beat ${them.name} and we'll offer you a contract. Lose, and it's off your record and your contract: no harm done. We need an answer before the next card.`,
+  };
+}
+
+/** Take the short-notice fight: your own league's next card goes on without you. */
+export function signShortNotice(c: Career): Career {
+  const s = activeShortNotice(c);
+  if (!s || c.inFight || activeSport(c) || activeWorlds(c) || c.abcd?.run) return c;
+  const circuit = shortNoticeBout(c.circuit, s);
+  const aged = aging(c, c.training, circuit);
+  return {
+    ...c,
+    circuit,
+    training: aged.training,
+    notices: [...c.notices.filter((n) => n.action !== "shortNotice"), ...retirementNews(c, circuit), ...aged.notices],
+    inFight: { opponentId: s.opponentId, opponent: fighter(circuit, s.opponentId)!.name, title: false, signed: true, shortNotice: true },
+  };
+}
+
+/** Turn the short-notice fight down. */
+export function declineShortNotice(c: Career): Career {
+  return c.inFight?.shortNotice ? c : lapseShortNotice(c);
+}
+
+/**
+ * A short-notice fight on the record: paid and counted for popularity as a fight in the league above, in your history,
+ * but off your league record and your contract. Win it and that league offers you a deal.
+ */
+function recordShortNotice(before: Career, r: FightResult): Career {
+  const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
+  const s = c.shortNotice!;
+  const won = r.outcome === "win";
+  const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level: s.level, popularity: c.popularity.score });
+  const dropped = paid.payday.droppedFrom;
+  const card = c.circuit.card?.number;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: false, at: Date.now(), card, level: s.level, shortNotice: true, month: card !== undefined ? monthOf(c.circuit, card) : undefined, weightClass: weightOf(c).current }, ...c.history];
+  // A loss on short notice costs you nothing with the fans either.
+  const popularity = addPopularity(c.popularity, r.outcome === "loss" ? 0 : popularityGain(s.level, r.outcome, r.method, false, winStreak({ ...c, history })));
+  const without = completeCardWithout(c.circuit, popularity.score);
+  const circuit = won ? withBid(without, s.level) : without;
+  const aged = aging(c, paid.training, circuit);
+  const them = r.opponent;
+  return awardAchievements({
+    ...c,
+    shortNotice: null,
+    popularity,
+    training: aged.training,
+    moves: won ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
+    payday: paid.payday,
+    notices: [
+      ...c.notices,
+      ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      ...crewWalked(paid.payday.crewLeft),
+      ...(won ? [] : [{ from: "Coach Davis", text: r.outcome === "draw" ? `A draw with ${them} on short notice, ${c.name}. Not bad at all, and it's off your record. Back to work.` : `${them} was a step up on no notice, ${c.name}. It's off your record and your contract: we learn from it and go again.` }]),
+      // A win's news is the offer it earned; nothing about your contract, which didn't see this fight.
+      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === s.level ? { ...n, text: `You stepped up on short notice and beat ${them}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
+      ...retirementNews(c, circuit),
+      ...aged.notices,
+    ],
+    circuit,
+    mic: earnsMic(r) ? { level: s.level, outcome: r.outcome, opponent: r.opponent } : null,
+    wins: c.wins + (won ? 1 : 0),
+    losses: c.losses + (r.outcome === "loss" ? 1 : 0),
+    draws: c.draws + (r.outcome === "draw" ? 1 : 0),
+    history,
+    totals: r.mine ? addStats(c.totals, r.mine) : c.totals,
+    against: r.theirs ? addStats(c.against, r.theirs) : c.against,
+    inFight: null,
+  }, r);
 }
 
 /** Take the superfight on offer: the next card's held without you while you're in the ring. */

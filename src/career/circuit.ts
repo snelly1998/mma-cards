@@ -92,6 +92,12 @@ export const DIVISIONS: Record<Level, DivisionSpec> = {
 /** What gets you an offer from each national league. Snellator goes by popularity, TWO FC by results, the UHC by both. */
 export const SNELLATOR_POPULARITY = 100;
 export const UHC_POPULARITY = 500;
+/**
+ * The regional fast track: an unbeaten regional champion with this many finishes there gets the UHC's call at
+ * `FAST_TRACK_POPULARITY`, skipping Snellator and TWO FC. Never from the amateurs.
+ */
+export const FAST_TRACK_FINISHES = 3;
+export const FAST_TRACK_POPULARITY = 300;
 /** TWO FC wants a champion, or a Snellator contender (top 5) on a win streak; the UHC a champion or a TWO FC contender. */
 export const OFFER_TOP = 5;
 export const OFFER_STREAK = 3;
@@ -1217,7 +1223,8 @@ export function earnsCallUp(c: Circuit): boolean {
  * - the regionals: an amateur record that earns the call-up;
  * - Snellator: popularity alone (from the amateurs or the regionals);
  * - TWO FC: results alone: a regional or Snellator champion, or a Snellator contender on a win streak;
- * - the UHC: both: a big enough name who's a champion anywhere below, or a TWO FC contender.
+ * - the UHC: both: a big enough name who's a champion anywhere below, or a TWO FC contender; or a smaller name on the
+ *   regional fast track (see `fastTracked`).
  */
 export function earnsOffer(c: Circuit, level: Level, popularity: number): boolean {
   if (levelRank(level) <= levelRank(c.level) || c.over || c.away) return false;
@@ -1229,8 +1236,19 @@ export function earnsOffer(c: Circuit, level: Level, popularity: number): boolea
     case "regional": return earnsCallUp(c);
     case "snellator": return popularity >= SNELLATOR_POPULARITY;
     case "two": return c.level !== "amateur" && (champ || (c.level === "snellator" && contender && recordOf(c, PLAYER).streak >= OFFER_STREAK));
-    case "uhc": return c.level !== "amateur" && popularity >= UHC_POPULARITY && (champ || (c.level === "two" && contender));
+    case "uhc": return c.level !== "amateur" && ((popularity >= UHC_POPULARITY && (champ || (c.level === "two" && contender))) || (popularity >= FAST_TRACK_POPULARITY && fastTracked(c)));
   }
+}
+
+/** Your finishes (wins by anything but a decision) at a level. */
+export function finishesAt(c: Circuit, level: Level): number {
+  return c.log.filter((b) => b.level === level && b.winner === PLAYER && b.method !== "decision").length;
+}
+
+/** Whether you're on the regional fast track to the UHC: its champion, unbeaten there, with `FAST_TRACK_FINISHES` finishes. */
+export function fastTracked(c: Circuit): boolean {
+  const me = recordOf(c, PLAYER, "regional");
+  return c.level === "regional" && champion(c) === PLAYER && me.losses + me.draws === 0 && finishesAt(c, "regional") >= FAST_TRACK_FINISHES;
 }
 
 /** Every league that wants you now, on top of the offers you already had. */
@@ -1368,12 +1386,56 @@ export function sitOut(c: Circuit, popularity = 0): Circuit {
  * The card you signed out of (with `signBout(c, null, true)`) held without you while you fight somewhere else: nothing
  * on your record or your contract, and it doesn't count as a turn sat out either.
  */
-export function completeCardWithout(c: Circuit, popularity = 0): Circuit {
+export function completeCardWithout(c: Circuit, popularity = 0, quick = false): Circuit {
   if (!c.card) return c;
-  const { circuit: played, card } = playOut(c, c.card);
+  const { circuit: played, card } = playOut(c, c.card, undefined, quick);
   let next: Circuit = retirements(withBids({ ...played, card: null, last: card, held: card.number }, popularity));
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
   return withOffers(next);
+}
+
+// ---------- Short notice ----------
+
+/** About one card in this many, the league right above you is a fighter short and calls you in as a late replacement. */
+export const SHORT_NOTICE_ODDS = 6;
+
+/** A late-replacement fight in the league above: who against, on the card after `card`. */
+export interface ShortNotice {
+  level: Level;
+  opponentId: string;
+  card: number;
+}
+
+/**
+ * The league right above yours calling you in on short notice, or null: about one card in `SHORT_NOTICE_ODDS`, if it
+ * isn't already bidding for you. The one who's lost their opponent is from the bottom half of its rankings. From the
+ * amateurs that's only ever the regionals.
+ */
+export function shortNoticeCall(c: Circuit): ShortNotice | null {
+  const level = LEVELS.at(levelRank(c.level) + 1);
+  if (!level || c.over || c.away || c.card || c.bids.includes(level)) return null;
+  const seed = Math.imul((c.rng ^ Math.imul(c.held + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b) >>> 0;
+  if (seed % SHORT_NOTICE_ODDS !== 0) return null;
+  const { rankings } = c.divisions[level];
+  const champ = champion(c, level);
+  const pool = rankings.slice(Math.floor(rankings.length / 2)).filter((id) => id !== champ);
+  if (!pool.length) return null;
+  return { level, opponentId: pool[(seed >>> 8) % pool.length], card: c.held };
+}
+
+/**
+ * Take the short-notice fight: you sit your own league's next card out (see `completeCardWithout`), and the bout your
+ * opponent was booked into on it is off, its other half out of a fight.
+ */
+export function signShortNotice(c: Circuit, s: ShortNotice, quick = false): Circuit {
+  const signed = signBout(c, null, true, quick);
+  const card = signed.card!;
+  return { ...signed, card: { ...card, bouts: card.bouts.filter((b) => b.red !== s.opponentId && b.blue !== s.opponentId) } };
+}
+
+/** The league that called you in short-notice wants you for good after a win there: its offer, on top of the rest. */
+export function withBid(c: Circuit, level: Level): Circuit {
+  return c.bids.includes(level) || levelRank(level) <= levelRank(c.level) ? c : { ...c, bids: [...c.bids, level] };
 }
 
 /** Whether sitting out the next turn would cost you the belt. */

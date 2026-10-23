@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
+  CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
@@ -12,7 +12,7 @@ import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
-import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
+import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNotice, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
@@ -1155,6 +1155,30 @@ function SuperfightContract({ career, onTake }: { career: Career; onTake: (take:
   );
 }
 
+/** The short-notice call from the league above: a late replacement, for this card only. */
+function ShortNoticeContract({ career, onTake }: { career: Career; onTake: (take: boolean) => void }) {
+  const s = activeShortNotice(career)!;
+  const them = fighter(career.circuit, s.opponentId)!;
+  return (
+    <div className="menu offers">
+      <div className="menu-card contract">
+        <span className="contract-head">
+          <span className="muted">{leagueName(career.home, s.level)} · 3 rounds · off your record</span>
+          <span className="contract-tag">Short notice</span>
+        </span>
+        <strong><Flag country={countryFor(them.name, career.home, isInternational(them.id))} /> {them.name}</strong>
+        <span className="muted">{rankLabel(rankOf(career.circuit, them.id))} in {leagueName(career.home, s.level)} · their opponent pulled out</span>
+        <span className="muted">Win and {leagueName(career.home, s.level)} offers you a contract. Lose and nothing changes: your own league's next card goes on without you.</span>
+        <ScoutingReport career={career} id={them.id} />
+        <div className="row">
+          <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
+          <button className="small" onClick={() => onTake(false)}>Turn it down</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The ABCD you're in: the bracket so far, who's next, and the button to step on the mat. */
 function AbcdRound({ career, onSign }: { career: Career; onSign: () => void }) {
   const run = career.abcd!.run!;
@@ -1686,7 +1710,7 @@ function ProfileScreen({ career, onChangeLook, onNickname, onRetire, onWipe }: {
       </div>
       <p className="muted screen-note">
         Win streaks, finishes and title fights grow it, and a loss costs a little. The bigger the league, the more a fight counts:{" "}
-        {LEVELS.map((l) => `${leagueShort(l)} ${LEAGUE_PROFILE[l]}×`).join(", ")}. Snellator signs anyone with {SNELLATOR_POPULARITY}+, and the UHC wants {UHC_POPULARITY}+ from its champions.
+        {LEVELS.map((l) => `${leagueShort(l)} ${LEAGUE_PROFILE[l]}×`).join(", ")}. Snellator signs anyone with {SNELLATOR_POPULARITY}+, and the UHC wants {UHC_POPULARITY}+ from its champions ({FAST_TRACK_POPULARITY}+ from an unbeaten regional champ with {FAST_TRACK_FINISHES} finishes).
       </p>
       <h3>Sponsors</h3>
       <SponsorList career={career} />
@@ -1815,7 +1839,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNotice, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1823,6 +1847,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
   onSignSport: () => void;
   /** Take (true) or turn down (false) the superfight on offer. */
   onSuperfight: (take: boolean) => void;
+  /** Take (true) or turn down (false) the short-notice fight in the league above. */
+  onShortNotice: (take: boolean) => void;
   /** The ABCD: take its invitation, turn it down, or step on the mat for your next round. */
   onAbcd: (action: "enter" | "decline" | "sign") => void;
   /** Sit the next fight out. */
@@ -1885,6 +1911,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
   const [profiles, setProfiles] = useState<string[]>([]);
   const notice = career.notices[0];
   const superfight = career.superfights?.offer ?? null;
+  const shortNotice = activeShortNotice(career);
   const points = career.training.points;
   const xp = career.moves.xp;
   const loadoutShort = shortPiles(career.moves).length > 0;
@@ -1959,6 +1986,12 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
               ) : notice.action === "superfight" && superfight ? (
                 <div className="row">
                   <button className="primary" disabled={!!career.inFight} onClick={() => onSuperfight(true)}>Take the fight</button>
+                  <button onClick={() => onDismiss(0)}>Think about it</button>
+                </div>
+              ) : notice.action === "shortNotice" && shortNotice ? (
+                <div className="row">
+                  <button className="primary" disabled={!!career.inFight} onClick={() => onShortNotice(true)}>Take the fight</button>
+                  <button onClick={() => onShortNotice(false)}>No thanks</button>
                   <button onClick={() => onDismiss(0)}>Think about it</button>
                 </div>
               ) : notice.action === "abcd" && career.abcd?.invite != null ? (
@@ -2100,6 +2133,12 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                     <strong>{sportLabel(signed.sport)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
                     <span className="muted">{boutLength(signed.sport, sportRounds(signed.sport, sport.next))}{signed.title ? (signed.sport === "wrestling" ? " for the gold medal" : ` for ${signed.opponent}'s belt`) : ""} · {sport.next.health} health · {RULESETS[signed.sport].blurb}</span>
                   </>
+                ) : signed.shortNotice ? (
+                  <>
+                    <strong>Short notice · {leagueName(career.home, fighter(circuit, signed.opponentId)!.level)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}</strong>
+                    <span className="muted">3 rounds · win and they'll offer you a contract · off your record and your contract</span>
+                    <ScoutingReport career={career} id={signed.opponentId} />
+                  </>
                 ) : bout ? (
                   <FightPoster
                     career={career}
@@ -2119,7 +2158,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                 {loadoutShort ? (
                   <button className="primary" onClick={() => go("moves")}>Fill your loadout first</button>
                 ) : (
-                  <button className="primary" onClick={() => (signed.sport || signed.worlds || signed.abcd ? onFight() : setTape(true))}>Advance to fight</button>
+                  <button className="primary" onClick={() => (signed.sport || signed.worlds || signed.abcd || signed.shortNotice ? onFight() : setTape(true))}>Advance to fight</button>
                 )}
               </div>
             )}
@@ -2150,6 +2189,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
             )}
 
             {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && superfight && <SuperfightContract career={career} onTake={onSuperfight} />}
+
+            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && shortNotice && <ShortNoticeContract career={career} onTake={onShortNotice} />}
 
             {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && (
               <div className="lobby-card fight-night">
