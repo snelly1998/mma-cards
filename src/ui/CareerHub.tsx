@@ -14,7 +14,7 @@ import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, a
 import type { MicChoice } from "../career/store";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
-import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
+import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, cardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportKit, sportLabel, sportRounds } from "../career/sport";
@@ -202,7 +202,7 @@ function PerkChips({ perks }: { perks: string[] }) {
 /** What a fighter who isn't yours has trained, learned and picked: their moves' levels, new moves, and perks. */
 function Kit({ learned, levels, perks, empty }: { learned: string[]; levels: Record<string, number>; perks: string[]; empty?: string }) {
   const at = (n: number) => Object.values(levels).filter((l) => l === n).length;
-  const trained = [at(3) && `${at(3)} at level 3`, at(2) && `${at(2)} at level 2`].filter(Boolean);
+  const trained = [5, 4, 3, 2].map((n) => at(n) && `${at(n)} at level ${n}`).filter(Boolean);
   if (!trained.length && !learned.length && !perks.length) return empty ? <p className="muted screen-note">{empty}</p> : null;
   return (
     <>
@@ -814,7 +814,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
           {midFight
             ? "Your fight's already under way: changes here count from your next one."
             : m.xp > 0
-              ? "Learn a new move, or train one you know up a level. Basic moves cost 1 XP; advanced ones 2 or 3."
+              ? "Learn a new move, or train one you know up a level (as far as 5). Basic moves cost 1 XP; advanced ones 2 or 3, and levels 4 and 5 cost double."
               : "Every win is 1 XP, and achievements (on your Profile) pay more."}
           <span>{m.known.length} moves known · {m.perks.length}/{slots} perks</span>
         </div>
@@ -873,7 +873,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
                       <div className="move-actions">
                         {level < max ? (
                           <button className={`small ${!why && !midFight ? "spend" : ""}`} disabled={!!why || midFight} title={why ?? `Level ${level + 1}: ${levelPerk(id, level + 1)}`} onClick={() => onLevel(id)}>
-                            Train ↑ · {moveCost(id)} XP
+                            Train ↑ · {levelCost(id, level + 1)} XP
                           </button>
                         ) : max > 1 ? <span className="maxed">Maxed</span> : null}
                         <div className="copies" title="Copies in your loadout">

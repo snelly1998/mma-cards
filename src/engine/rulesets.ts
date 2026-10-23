@@ -15,7 +15,7 @@ export interface RulesetSpec {
 
 const BOXING_CARDS = [
   // Standing: punches only, and tying up to dirty box. No kicks, no takedowns.
-  "jab", "cross", "uppercut", "body_straight", "hook", "body_hook", "overhand", "superman_punch", "clinch",
+  "jab", "cross", "uppercut", "body_straight", "hook", "body_hook", "overhand", "superman_punch", "feint", "clinch",
   "high_guard", "body_guard", "head_movement",
   "step", "circle", "lunge",
   // Clinch: dirty boxing, and fighting for (or out of) position. No knees, elbows or trips.

@@ -110,7 +110,7 @@ export function perkCard(card: Card, perks: readonly string[]): Card {
       if (has("cage_grabber") && c.target === "takedown") c.stamina += 1;
       if (has("eye_pokes") && c.id === "jab") c.speed -= 1;
       if (has("nut_shot") && c.strike === "kick") c.stamina += 1;
-      if (has("steroids") && c.strike) c.damage += 1;
+      if (has("steroids") && c.strike && c.damage > 0) c.damage += 1;
       if (has("hammer_fists") && c.target === "gnp") { c.damage += 2; c.speed += 1; }
       if (has("hammer_fists") && c.target === "sub" && c.staminaDamage) c.staminaDamage = less(c.staminaDamage);
       if (has("body_snatcher") && c.target === "body" && c.strike) c.staminaDamage = (c.staminaDamage ?? 0) + 3;

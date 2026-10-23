@@ -32,7 +32,7 @@ interface CardBase {
   phase: Phase;
   stamina: number;
   requires?: Position;
-  /** A career fighter's trained-up copy of the card (2 or 3); unset is the plain card. See `levelCard`. */
+  /** A career fighter's trained-up copy of the card (2 to 5); unset is the plain card. See `levelCard`. */
   level?: number;
 }
 
@@ -56,7 +56,7 @@ export interface AttackCard extends CardBase {
   knockback?: number;
   /** What the strike is thrown with: punches crit on a rocked fighter and finish a knockdown; kicks can't hit a downed fighter. */
   strike?: "punch" | "kick" | "knee" | "elbow";
-  /** Opens a combo: one more strike can follow it in the same commit (the Jab). */
+  /** Opens a combo: one more strike can follow it in the same commit (the Jab, the 209 Slap). */
   combo?: boolean;
   /** The guard that stops it, when it isn't the usual one for its target (the Guillotine: Defend Head). */
   guardedBy?: GuardKind;
@@ -76,6 +76,10 @@ export interface AttackCard extends CardBase {
   submits?: boolean;
   /** Thrown, it carries you a hex forward along its aim, landed or not, unless they're in that hex (the Flying Knee). */
   leaps?: boolean;
+  /** From mount: a clean one traps an arm and takes the crucifix, where they can't Block ground and pound (see `GameState.crucifix`). */
+  crucifix?: boolean;
+  /** A fake: no damage, but if they have a guard up when it reaches them, they bite and drop it (the Feint). */
+  feint?: boolean;
 }
 
 export interface DefenseCard extends CardBase {
@@ -227,6 +231,8 @@ export interface GameState {
   mount: boolean;
   /** Wrestling: who's held mount, and for how many turns' ends in a row (see `PIN_COUNT`). Unset when nobody is. */
   pin?: { by: FighterId; count: number };
+  /** Mount with an arm trapped (the Crucifix card): the bottom fighter can't Block ground and pound, and a Pass only gets them back to mount. */
+  crucifix?: boolean;
   fighters: [FighterState, FighterState];
   rngState: number;
   winner: FighterId | "draw" | null;
@@ -255,7 +261,8 @@ export type GameEvent =
   | { type: "guardSet"; fighter: FighterId; guard: GuardKind }
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
-  | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean }
+  /** `bit`: it was a Feint, and the defender fell for it and dropped their guard. */
+  | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean; bit?: boolean }
   /** A timed guard ("counter" to players). */
   /** `mounted`: the attacker was in mount, so the timed guard only blocks it outright — no counter, no whiff cost. */
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex; mounted?: boolean }
@@ -271,7 +278,7 @@ export type GameEvent =
   | { type: "leap"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "getupBlocked"; fighter: FighterId; timed: boolean }
   | { type: "passBlocked"; fighter: FighterId; timed: boolean }
-  /** reason: takedown / trip / clinch / pass (reversal) / mount / escape (out of mount) / knockdown (clean punch on a downed fighter, into mount) / knockdownGuarded (guarded punch on a downed fighter, top without mount) */
+  /** reason: takedown / trip / clinch / pass (reversal) / mount / crucifix / escape (out of mount) / crucifixEscape (back to mount) / knockdown (clean punch on a downed fighter, into mount) / knockdownGuarded (guarded punch on a downed fighter, top without mount) */
   | { type: "positionChange"; top: FighterId; reason: string }
   /** A body area hit 0: the fighter is knocked down (standing / clinch) and the area stays broken for the round. */
   | { type: "areaBroken"; fighter: FighterId; area: Area; knockdown: boolean }
