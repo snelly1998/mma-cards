@@ -12,7 +12,7 @@ import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
 import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
-import { MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
+import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, CardDetails } from "./Hand";
@@ -921,6 +921,14 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   );
 }
 
+/** A contract up for signing, on the confirm screen. */
+interface Signing {
+  title: string;
+  terms: string;
+  warning: string;
+  sign: () => void;
+}
+
 /** Your next boxing or wrestling opponent, and the button to sign for them. */
 function SportContract({ career, onSign }: { career: Career; onSign: () => void }) {
   const sport = activeSport(career)!;
@@ -1738,6 +1746,34 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
   const points = career.training.points;
   const xp = career.moves.xp;
   const loadoutShort = shortPiles(career.moves).length > 0;
+  // A contract waiting on a yes: every signing gets a second look before it counts.
+  const [signing, setSigning] = useState<Signing | null>(null);
+  const champLeaving = champ || Object.values(weight.away).some((k) => champion(k) === PLAYER);
+  const askLeague = (level: Level, then?: () => void) =>
+    setSigning({
+      title: `Sign with ${theLeague(career.home, level)}?`,
+      terms: `${CONTRACTS.prospect.label} at ${money(startingPurse(career, level))} a fight: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.`,
+      warning: `You'd leave ${sport ? sportLabel(sport.sport).toLowerCase() : theLeague(career.home, circuit.level)} for good.${!sport && champLeaving ? " Your belt stays behind and goes vacant." : ""}`,
+      sign: () => { onSignWith(level); then?.(); },
+    });
+  const askSponsor = (id: string) => {
+    const sp = SPONSOR_INDEX[id];
+    if (!sp) return onSponsor(id, true);
+    setSigning({
+      title: `Sign with ${sp.name}?`,
+      terms: `${money(sp.retainer)} every fight, and ${money(sp.pay)}${sp.bounce ? " (if it clears)" : ""} for every shout-out on the mic after a finish.`,
+      warning: `You're promising them ${plural(sp.shoutOuts, "shout-out")} in your next ${sp.fights} fights. Miss that and it's a ${money(sp.pay * BROKEN_FINE)} fine.`,
+      sign: () => onSponsor(id, true),
+    });
+  };
+  const fightPay = sport ? purse(sport.wins).show : currentPurse(career);
+  const askFight = (name: string, sign: () => void) =>
+    setSigning({
+      title: `Sign to fight ${name}?`,
+      terms: `${money(fightPay)} to show and the same again to win.`,
+      warning: "Once you sign, there are no other contracts until that fight's done.",
+      sign,
+    });
   const go = (t: Tab) => {
     setTab(t);
     if (t === "rankings") {
@@ -1770,7 +1806,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
               <p>{notice.action === "sponsor" && notice.sponsor && SPONSOR_INDEX[notice.sponsor] ? sponsorOffer(SPONSOR_INDEX[notice.sponsor]) : notice.text}</p>
               {notice.action === "sponsor" && notice.sponsor && career.sponsorships.offers.includes(notice.sponsor) ? (
                 <div className="row">
-                  <button className="primary" onClick={() => onSponsor(notice.sponsor!, true)}>Sign</button>
+                  <button className="primary" onClick={() => askSponsor(notice.sponsor!)}>Sign</button>
                   <button onClick={() => onSponsor(notice.sponsor!, false)}>No thanks</button>
                 </div>
               ) : notice.action === "worlds" && worldsInvite(career) ? (
@@ -1791,12 +1827,28 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                 </div>
               ) : notice.action === "sign" && notice.level && bids.includes(notice.level) ? (
                 <div className="row">
-                  <button className="primary" disabled={!!career.inFight} onClick={() => { onSignWith(notice.level!); onDismiss(0); }}>Sign</button>
+                  <button className="primary" disabled={!!career.inFight} onClick={() => askLeague(notice.level!, () => onDismiss(0))}>Sign</button>
                   <button onClick={() => onDismiss(0)}>Not yet</button>
                 </div>
               ) : (
                 <button className="primary" onClick={() => onDismiss(0)}>Got it</button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {signing && (
+        <div className="modal-backdrop" onClick={() => setSigning(null)}>
+          <div className="modal notice-modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head"><h2>{signing.title}</h2></div>
+            <div className="modal-body">
+              <p>{signing.terms}</p>
+              <p className="muted">{signing.warning}</p>
+              <div className="row">
+                <button className="primary" onClick={() => { const { sign } = signing; setSigning(null); sign(); }}>Sign the contract</button>
+                <button onClick={() => setSigning(null)}>Not yet</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1858,7 +1910,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
                   {CONTRACTS.prospect.label} at {money(startingPurse(career, level))} a fight: {CONTRACTS.prospect.fights} fights, win {CONTRACTS.prospect.keep} to be offered another.{" "}
                   {career.inFight ? "Sign once your signed fight's done." : `You'd leave ${sport ? sportLabel(sport.sport).toLowerCase() : theLeague(career.home, circuit.level)} for good.`}
                 </span>
-                <button className="primary" disabled={!!career.inFight} onClick={() => onSignWith(level)}>Sign</button>
+                <button className="primary" disabled={!!career.inFight} onClick={() => askLeague(level)}>Sign</button>
               </div>
             ))}
 
@@ -1950,7 +2002,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
             {!career.inFight && !circuit.over && !career.abcd?.run && !worlds && sport && (
               <>
                 <h3>Next up</h3>
-                <SportContract career={career} onSign={onSignSport} />
+                <SportContract career={career} onSign={() => askFight(sport!.next.name, onSignSport)} />
                 <SitOut career={career} onSitOut={onSitOut} />
               </>
             )}
@@ -2003,7 +2055,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
           (profiles.length > 0 ? (
             <FighterDetail career={career} id={profiles[profiles.length - 1]} onOpen={open} onBack={() => setProfiles((p) => p.slice(0, -1))} />
           ) : (
-            <ContractsScreen career={career} onSign={(id) => { onSign(id); go("home"); }} onSignSport={() => { onSignSport(); go("home"); }} onSitOut={() => { onSitOut(); go("home"); }} onOpen={open} onHome={() => go("home")} onChangeWeight={(to) => { onChangeWeight(to); go("home"); }} />
+            <ContractsScreen career={career} onSign={(id) => askFight(fighter(circuit, id)?.name ?? "them", () => { onSign(id); go("home"); })} onSignSport={() => askFight(sport!.next.name, () => { onSignSport(); go("home"); })} onSitOut={() => { onSitOut(); go("home"); }} onOpen={open} onHome={() => go("home")} onChangeWeight={(to) => { onChangeWeight(to); go("home"); }} />
           ))}
         {tab === "rankings" &&
           (profiles.length > 0 ? (
