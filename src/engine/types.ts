@@ -294,8 +294,8 @@ export type GameEvent =
   /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
   | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex }
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[] }
-  /** A chance perk came off: Cage Grabber stuffed a takedown on `fighter`'s side, or `fighter`'s Eye Pokes jab stunned. */
-  | { type: "perkProc"; fighter: FighterId; perk: "cage_grabber" | "eye_pokes" }
+  /** A chance perk came off: Cage Grabber stuffed a takedown on `fighter`'s side, `fighter`'s Eye Pokes jab stunned, or their Nut Shot kick landed low. */
+  | { type: "perkProc"; fighter: FighterId; perk: "cage_grabber" | "eye_pokes" | "nut_shot" }
   /** Shoved back by a push kick. `to` is null when the cage stopped them and they didn't move. */
   | { type: "knockback"; fighter: FighterId; from: Hex; to: Hex | null }
   /** Carried forward by a leaping strike (Flying Knee, Superman Punch). */

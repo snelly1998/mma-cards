@@ -5,6 +5,7 @@
 // (unless the damage went hugely the other way), damage, strikes landed, control time, striking accuracy. Each judge
 // has a bias on top of that, and M'al Mamato sometimes just gets it wrong.
 
+import { SHOWBOAT_DAMAGE, SHOWBOAT_STRIKES } from "./perks";
 import { nextRandom } from "./rng";
 import { computeStats } from "./stats";
 import type { FighterStats } from "./stats";
@@ -95,7 +96,10 @@ export function scoreRound(round: [FighterStats, FighterStats], style: JudgeStyl
 
 /** The three judges' cards for a fight that went the distance. Uses (and advances) `rngState` for M'al Mamato. */
 export function judgeFight(state: GameState, rngState: number): { decision: Decision; rngState: number } {
-  const [, ...rounds] = computeStats(state);
+  // A Showboat plays to the judges: every round, they see a bit more damage and one more strike than there was.
+  const show = (s: FighterStats, id: FighterId): FighterStats =>
+    state.fighters[id].perks?.includes("showboat") ? { ...s, damage: s.damage + SHOWBOAT_DAMAGE, strikesLanded: s.strikesLanded + SHOWBOAT_STRIKES } : s;
+  const rounds = computeStats(state).slice(1).map(([a, b]): [FighterStats, FighterStats] => [show(a, 0), show(b, 1)]);
   let rng = rngState;
   const roll = () => {
     const r = nextRandom(rng);

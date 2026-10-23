@@ -2,7 +2,10 @@
 
 import { baseId, getCard } from "./cards";
 import { drawUpTo } from "./deck";
-import { CAGE_GRABBER_CHANCE, EYE_POKES_CHANCE, GAS_TANK_REST, MARATHON_REGEN, NEVER_TAP_RESIST } from "./perks";
+import {
+  CAGE_GRABBER_CHANCE, EYE_POKES_CHANCE, GAS_TANK_REST, KILLER_CRIT, MARATHON_REGEN, NEVER_TAP_RESIST, NUT_SHOT_CHANCE, NUT_SHOT_STAMINA,
+  SECOND_WIND_AREAS, SECOND_WIND_STAMINA, STEROIDS_REGEN, TRASH_TALK_STAMINA,
+} from "./perks";
 import { nextRandom } from "./rng";
 import { PIN_COUNT } from "./rulesets";
 import { judgeFight } from "./judges";
@@ -415,7 +418,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
                   ? "pinned against the cage"
                   : undefined;
       const crit = critWhy !== undefined;
-      const damage = crit ? Math.round(atk.card.damage * state.config.critMultiplier) : atk.card.damage;
+      const multiplier = me.perks?.includes("killer_instinct") ? KILLER_CRIT : state.config.critMultiplier;
+      const damage = crit ? Math.round(atk.card.damage * multiplier) : atk.card.damage;
       opp.health -= damage;
       landedClean = true;
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
@@ -435,7 +439,14 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     // Eye Pokes: a clean jab can catch an eye, and that stuns like any heavier shot.
     const poked = landedClean && !atk.card.stun && baseId(atk.card.id) === "jab" && !!me.perks?.includes("eye_pokes") && chance(EYE_POKES_CHANCE);
     if (poked) events.push({ type: "perkProc", fighter: atk.fighter, perk: "eye_pokes" });
-    if (landedClean && (atk.card.stun || poked)) {
+    // Nut Shot: a clean kick can land low. They double over: it drains them, and stuns like any heavier shot.
+    const low = landedClean && atk.card.strike === "kick" && !!me.perks?.includes("nut_shot") && chance(NUT_SHOT_CHANCE);
+    if (low) {
+      opp.stamina = Math.max(0, opp.stamina - NUT_SHOT_STAMINA);
+      opp.broken.body = true;
+      events.push({ type: "perkProc", fighter: atk.fighter, perk: "nut_shot" });
+    }
+    if (landedClean && (atk.card.stun || poked || low)) {
       for (const other of attacks) {
         if (other.fighter === oppId && other.speed < atk.speed && !other.cancelled) other.cancelled = "stunned";
       }
@@ -624,7 +635,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
   } else {
     for (const me of f) {
       // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
-      const regen = me.broken.body ? 0 : state.config.staminaRegen + (me.perks?.includes("marathon") ? MARATHON_REGEN : 0);
+      const regen = me.broken.body ? 0 : state.config.staminaRegen + (me.perks?.includes("marathon") ? MARATHON_REGEN : 0) - (me.perks?.includes("steroids") ? STEROIDS_REGEN : 0);
       me.stamina = Math.max(0, Math.min(me.maxStamina, me.stamina + regen));
     }
   }
@@ -645,12 +656,13 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       me.counterReady = false;
       dropGuard(me.id, "round over");
       const crew = me.corner;
-      const usual = Math.min(me.maxStamina, me.stamina + state.config.roundStamina);
+      const wind = !!me.perks?.includes("second_wind");
+      const usual = Math.min(me.maxStamina, me.stamina + state.config.roundStamina + (wind ? SECOND_WIND_STAMINA : 0));
       const stamina = Math.min(me.maxStamina, usual + (crew?.stamina ?? 0));
       const gain: CornerGain = { health: 0, stamina: stamina - usual, areas: 0, ...(crew?.coach && { coach: crew.coach }), ...(crew?.cutman && { cutman: crew.cutman }) };
       me.stamina = stamina;
       for (const a of AREAS) {
-        const plain = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen);
+        const plain = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen + (wind ? SECOND_WIND_AREAS : 0));
         me.areas[a] = Math.min(me.maxAreas[a], plain + (crew?.areas ?? 0));
         gain.areas += me.areas[a] - plain;
         me.broken[a] = false;
@@ -662,6 +674,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       }
       return crew ? gain : null;
     }) as [CornerGain | null, CornerGain | null];
+    // Trash Talker: a word across the cage between rounds, and they come out fuming.
+    for (const me of f) if (me.perks?.includes("trash_talker")) { const opp = f[opponentOf(me.id)]; opp.stamina = Math.max(0, opp.stamina - TRASH_TALK_STAMINA); }
     events.push({ type: "roundStart", round: roundOf(state.config, state.turn), bell, ...(gains.some(Boolean) && { corner: gains }) });
   }
 

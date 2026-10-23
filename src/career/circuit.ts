@@ -12,7 +12,7 @@ import type { AutoFighter } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { afterFight, newContract } from "./contracts";
-import { MOVE_TIERS, XP_PER_WIN, levelCost } from "./moves";
+import { GYM_PERK_SLOTS, MOVE_TIERS, WINS_PER_PERK_SLOT, XP_PER_WIN, levelCost } from "./moves";
 import type { Contract } from "./contracts";
 import { cornerBonus, cpuCrew } from "./crew";
 
@@ -213,17 +213,27 @@ export function cpuXp(f: CircuitFighter, wins: number): number {
   return wins * XP_PER_WIN + base + Math.round(most * talent(f));
 }
 
-/** Career wins that open each of a CPU fighter's perk slots (they have no gym to open the last two). */
-const CPU_PERK_SLOTS_AT = [5, 10, 15, 20];
-
-/** The perks each style picks, one for each slot their wins open (see `CPU_PERK_SLOTS_AT`). */
+/**
+ * The perks each style picks, in order, one for each slot they have open (see `cpuPerkSlots`): a slot every
+ * `WINS_PER_PERK_SLOT` wins like yours, and the UHC's own gyms' extra slots at the top.
+ */
 export const PERK_PLAN: Record<Style, string[]> = {
-  karate: ["iron_chin", "fast_kicks", "eye_pokes", "cage_grabber"],
-  boxer: ["heavy_hands", "counter_puncher", "eye_pokes", "iron_chin"],
-  muayThai: ["never_tap", "gas_tank", "cage_grabber", "iron_chin"],
-  wrestler: ["heavy_hands", "gas_tank", "submission_ace", "iron_chin"],
-  bjj: ["submission_ace", "gas_tank", "never_tap", "iron_chin"],
+  karate: ["killer_instinct", "iron_chin", "fast_kicks", "marathon", "nut_shot", "gas_tank", "second_wind", "eye_pokes"],
+  boxer: ["heavy_hands", "steroids", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
+  muayThai: ["fast_kicks", "nut_shot", "steroids", "marathon", "killer_instinct", "body_snatcher", "iron_chin", "second_wind"],
+  wrestler: ["shooter", "marathon", "slippery", "hammer_fists", "heavy_hands", "gas_tank", "second_wind", "iron_chin"],
+  bjj: ["submission_ace", "marathon", "gas_tank", "wrestlers_base", "never_tap", "slippery", "iron_chin", "second_wind"],
 };
+
+/**
+ * A CPU fighter's perk slots: one every `WINS_PER_PERK_SLOT` career wins, as you get them, and the UHC trains its own the
+ * way the best gyms train you (`GYM_PERK_SLOTS`): its fighters at the Institute (one more), its champion in Dagestan (two).
+ */
+export function cpuPerkSlots(c: Circuit, f: CircuitFighter): number {
+  const uhc = f.level === "uhc" && f.retired === undefined;
+  const gym = !uhc ? 0 : champion(c, "uhc") === f.id ? GYM_PERK_SLOTS.dagestan! : GYM_PERK_SLOTS.summit!;
+  return Math.floor(careerWins(c, f.id) / WINS_PER_PERK_SLOT) + gym;
+}
 
 /** Every win someone has, in every league. */
 export function careerWins(c: Circuit, id: string): number {
@@ -231,55 +241,65 @@ export function careerWins(c: Circuit, id: string): number {
 }
 
 /**
- * What a CPU fighter has made of their XP (see `cpuXp`): the moves they've learned, how far they've trained each, and
- * their perks. Everything in their deck goes to level 2 first, the cards they carry most of first (their style's
- * `MOVE_PLAN` breaking ties), then they learn the plan's new moves, then round again to level 3, 4 and 5. Each costs what
- * it costs you (`levelCost`); they save up for the next one rather than skip it, and pass over one their gym can't teach yet
- * (`CPU_GYM_TIER`) or that's maxed. Worked out every time rather than saved, so an old save's fighters have them too.
+ * What XP buys a fighter who isn't yours: the moves they learn and how far they train each. Everything in `deck` goes to
+ * level 2 first, the cards they carry most of first (`plan` breaking ties), then they learn the plan's new moves, then
+ * round again to level 3, 4 and 5. Each costs what it costs you (`levelCost`); they save up for the next one rather than
+ * skip it, and pass over one their gym can't teach (above `tier`, see `MOVE_TIERS`), that `allowed` rules out, or that's maxed.
  */
-export function cpuMoves(f: CircuitFighter, wins: number): { learned: string[]; levels: Record<string, number>; perks: string[] } {
-  const plan = MOVE_PLAN[f.style];
+export function planMoves(deck: DeckList, plan: string[], xp: number, tier: number, allowed: (id: string) => boolean = () => true): { learned: string[]; levels: Record<string, number> } {
   const copies = new Map<string, number>();
-  for (const phase of Object.values(STYLES[f.style].bot.deck!)) for (const pile of Object.values(phase)) for (const [id, n] of Object.entries(pile)) copies.set(id, n);
+  for (const phase of Object.values(deck)) for (const pile of Object.values(phase)) for (const [id, n] of Object.entries(pile)) copies.set(id, n);
+  const fresh = plan.filter((id) => !copies.has(id) && allowed(id));
   const priority = (id: string) => (plan.includes(id) ? plan.indexOf(id) : plan.length);
   const carried = [...copies.keys()].sort((a, b) => copies.get(b)! - copies.get(a)! || priority(a) - priority(b));
   const steps: [string, number][] = [
     ...carried.map((id): [string, number] => [id, 2]),
-    ...plan.filter((id) => !copies.has(id)).map((id): [string, number] => [id, 1]),
-    ...[3, 4, 5].flatMap((level) => [...carried, ...plan.filter((id) => !copies.has(id))].map((id): [string, number] => [id, level])),
+    ...fresh.map((id): [string, number] => [id, 1]),
+    ...[3, 4, 5].flatMap((level) => [...carried, ...fresh].map((id): [string, number] => [id, level])),
   ];
-  let xp = cpuXp(f, wins);
   const learned: string[] = [];
   const levels: Record<string, number> = {};
   for (const [id, target] of steps) {
     const known = copies.has(id) || learned.includes(id);
-    if ((MOVE_TIERS[id] ?? 1) > CPU_GYM_TIER[f.level] || target > maxLevel(getCard(id)) || (target > 1 && !known)) continue;
+    if ((MOVE_TIERS[id] ?? 1) > tier || target > maxLevel(getCard(id)) || (target > 1 && !known)) continue;
     const cost = levelCost(id, target);
     if (xp < cost) break;
     xp -= cost;
     if (target === 1) learned.push(id);
     else levels[id] = target;
   }
-  const perks = PERK_PLAN[f.style].slice(0, CPU_PERK_SLOTS_AT.filter((n) => wins >= n).length);
-  return { learned, levels, perks };
+  return { learned, levels };
 }
 
-/** A CPU fighter ready to fight: their style's bot with their moves and perks, their build, and their corner crew. */
-export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[]; corner: CornerBonus } {
-  const wins = careerWins(c, f.id);
-  const { learned, levels, perks } = cpuMoves(f, wins);
-  const base = STYLES[f.style].bot;
-  const deck = structuredClone(base.deck!) as DeckList;
+/** A bot's deck with learned moves added (`LEARNED_COPIES` each), every card at its trained level, and perks on. */
+export function kitDeck(deck: DeckList, learned: string[], levels: Record<string, number>, perks: string[]): DeckList {
+  const out = structuredClone(deck) as DeckList;
   for (const id of learned) {
     const card = getCard(id);
-    deck[card.phase][card.kind][id] = LEARNED_COPIES;
+    out[card.phase][card.kind][id] = LEARNED_COPIES;
   }
-  for (const phase of Object.values(deck))
+  for (const phase of Object.values(out))
     for (const [kind, pile] of Object.entries(phase))
       (phase as Record<string, Record<string, number>>)[kind] = Object.fromEntries(
         Object.entries(pile).map(([id, n]) => [perkedId(leveledId(id, levels[id] ?? 1), perks), n]),
       );
-  return { bot: { ...base, deck }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, wins)), ...cpuBuild(f) };
+  return out;
+}
+
+/**
+ * What a CPU fighter has made of their XP (see `cpuXp`, `planMoves`) and their perk slots (`cpuPerkSlots`, filled from
+ * their style's `PERK_PLAN`). Worked out every time rather than saved, so an old save's fighters have them too.
+ */
+export function cpuMoves(c: Circuit, f: CircuitFighter): { learned: string[]; levels: Record<string, number>; perks: string[] } {
+  const { learned, levels } = planMoves(STYLES[f.style].bot.deck!, MOVE_PLAN[f.style], cpuXp(f, careerWins(c, f.id)), CPU_GYM_TIER[f.level]);
+  return { learned, levels, perks: PERK_PLAN[f.style].slice(0, cpuPerkSlots(c, f)) };
+}
+
+/** A CPU fighter ready to fight: their style's bot with their moves and perks, their build, and their corner crew. */
+export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[]; corner: CornerBonus } {
+  const { learned, levels, perks } = cpuMoves(c, f);
+  const base = STYLES[f.style].bot;
+  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, careerWins(c, f.id))), ...cpuBuild(f) };
 }
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */

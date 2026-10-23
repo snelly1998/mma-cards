@@ -1,7 +1,7 @@
 import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
-import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA } from "./perks";
+import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA, KILLER_HEALTH, MARATHON_HEALTH, SECOND_WIND_MAX, SLIPPERY_HEALTH, STEROIDS_HEALTH, BODY_SNATCHER_HEALTH, SHOWBOAT_STAMINA, TRASH_TALK_STAMINA } from "./perks";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
@@ -126,10 +126,18 @@ export function createGame(opts: NewGameOptions = {}): GameState {
       me.stamina -= IRON_CHIN_STAMINA;
       me.maxStamina -= IRON_CHIN_STAMINA;
     }
-    if (perks.includes("gas_tank")) {
-      me.health -= GAS_TANK_HEALTH;
-      me.maxHealth -= GAS_TANK_HEALTH;
-    }
+    // The perks that cost max health or stamina.
+    const health = (perks.includes("gas_tank") ? GAS_TANK_HEALTH : 0) + (perks.includes("killer_instinct") ? KILLER_HEALTH : 0) + (perks.includes("slippery") ? SLIPPERY_HEALTH : 0)
+      + (perks.includes("marathon") ? MARATHON_HEALTH : 0) + (perks.includes("body_snatcher") ? BODY_SNATCHER_HEALTH : 0) - (perks.includes("steroids") ? STEROIDS_HEALTH : 0);
+    me.health -= health;
+    me.maxHealth -= health;
+    const stamina = (perks.includes("second_wind") ? SECOND_WIND_MAX : 0) + (perks.includes("showboat") ? SHOWBOAT_STAMINA : 0);
+    me.stamina -= stamina;
+    me.maxStamina -= stamina;
+  }
+  // Trash Talker: they walk out for the first round already fuming.
+  for (const me of fighters) {
+    if (me.perks?.includes("trash_talker")) fighters[me.id === 0 ? 1 : 0].stamina -= TRASH_TALK_STAMINA;
   }
 
   const state: GameState = { config, turn: 0, phase: "standing", top: null, mount: false, fighters, rngState: rng, winner: null, log: [] };
