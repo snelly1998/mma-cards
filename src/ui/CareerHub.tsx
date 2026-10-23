@@ -31,7 +31,7 @@ import { COUNTRIES, TheLeague, cardName, countryFor, leagueName, leagueShort, th
 import type { Home } from "../career/places";
 import { AVERAGE, WEIGHT_CLASSES, division, formatHeight, formatWeight } from "../sprites/build";
 import type { FaceLook } from "../sprites/face";
-import { FighterPreview, LookPicker, rollLook } from "./LookPicker";
+import { FighterPreview, LookStudio, rollLook } from "./LookPicker";
 import { PixelFace, faceDataUrl } from "./PixelFace";
 import { formatClock } from "./stats";
 import { ROWS } from "./StatsModal";
@@ -55,6 +55,8 @@ export function CareerStart({ world, onStart, onCancel }: {
   const [path, setPath] = useState<CareerPath>("mma");
   const [age, setAge] = useState(PLAYER_AGE);
   const [look, setLook] = useState(rollLook);
+  // The look first, with the whole screen for it, then the name, home and path.
+  const [step, setStep] = useState<"look" | "details">("look");
   const [country, setCountry] = useState(world?.home?.country ?? "");
   const [region, setRegion] = useState(world?.home?.region ?? "");
   const regions = COUNTRIES.find((c) => c.name === country)?.regions ?? [];
@@ -63,6 +65,17 @@ export function CareerStart({ world, onStart, onCancel }: {
   // A save from before countries were picked has no region to keep: the new fighter picks one.
   const fixed = !!world?.home;
   const ready = trimmed && country && region && !taken;
+  if (step === "look")
+    return (
+      <>
+        <h2>{world ? "Your next fighter" : "Start your career"}</h2>
+        <p className="muted screen-note">First, what do you look like? You can change it later from your profile.</p>
+        <LookStudio look={look} onChange={setLook}>
+          <button type="button" className="primary" onClick={() => { setStep("details"); window.scrollTo(0, 0); }}>Next →</button>
+          {onCancel && <button type="button" className="small" onClick={onCancel}>Cancel: keep {world?.name ?? "fighting"}</button>}
+        </LookStudio>
+      </>
+    );
   return (
     <>
       <h2>{world ? "Your next fighter" : "Start your career"}</h2>
@@ -80,6 +93,7 @@ export function CareerStart({ world, onStart, onCancel }: {
       >
         <div className="career-create-fighter">
           <FighterPreview look={look} kit={path} />
+          <button type="button" className="small" onClick={() => setStep("look")}>← Change look</button>
           <span className="muted">What's your fight name?</span>
           <input className="name-input" autoFocus maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" spellCheck={false} />
           {taken && <span className="error">Someone on the circuit already goes by that name.</span>}
@@ -131,7 +145,6 @@ export function CareerStart({ world, onStart, onCancel }: {
           <button className="primary" type="submit" disabled={!ready}>Sign with a promotion</button>
           {onCancel && <button type="button" className="small" onClick={onCancel}>Cancel: keep {world?.name ?? "fighting"}</button>}
         </div>
-        <LookPicker look={look} onChange={setLook} />
       </form>
     </>
   );
@@ -153,16 +166,12 @@ function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLoo
       </div>
     );
   return (
-    <div className="career-create">
-      <div className="career-create-fighter">
-        <FighterPreview look={look} kit={activeSport(career)?.sport} />
-        <div className="row">
-          <button className="primary" onClick={() => { onSave(look); setOpen(false); }}>Save look</button>
-          <button onClick={() => setOpen(false)}>Cancel</button>
-        </div>
+    <LookStudio look={look} onChange={setLook} kit={activeSport(career)?.sport}>
+      <div className="row">
+        <button className="primary" onClick={() => { onSave(look); setOpen(false); }}>Save look</button>
+        <button onClick={() => setOpen(false)}>Cancel</button>
       </div>
-      <LookPicker look={look} onChange={setLook} />
-    </div>
+    </LookStudio>
   );
 }
 

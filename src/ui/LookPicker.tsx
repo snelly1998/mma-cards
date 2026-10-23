@@ -1,15 +1,17 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { kitLimbs, type Kit } from "../sprites/body";
 import { AVERAGE, buildScale, division, formatHeight, formatWeight, HEIGHT_RANGE, randomBuild, WEIGHT_RANGE } from "../sprites/build";
-import { BODY_TATTOOS, HAIR, HAIR_COLORS, lookKit, randomLook, SHORTS_STYLES, SKIN_TONES, TATTOOS, TRIM_COLORS } from "../sprites/face";
-import type { BodyTattoo, FaceLook, HairColor, HairStyle, ShortsStyle, SkinTone, Tattoo, TrimColor } from "../sprites/face";
+import { BODY_TATTOOS, FACIAL_HAIR, HAIR, HAIR_COLORS, lookKit, randomLook, SCARS, SHORTS_STYLES, SKIN_TONES, TATTOOS, TRIM_COLORS } from "../sprites/face";
+import type { BodyTattoo, FaceLook, FacialHair, HairColor, HairStyle, Scar, ShortsStyle, SkinTone, Tattoo, TrimColor } from "../sprites/face";
 import { CORNER_COLORS, Figure } from "./FighterFigure";
 import { faceDataUrl, lookSprites, PixelFace } from "./PixelFace";
 import { GUARD } from "./poses";
 
-const SKIN_LABELS: Record<SkinTone, string> = { pale: "Pale", light: "Light", tan: "Tan", brown: "Brown", dark: "Dark" };
-const HAIR_LABELS: Record<HairStyle, string> = { bald: "Bald", buzz: "Buzz cut", mohawk: "Mohawk", manBun: "Man bun", afro: "Afro", dreads: "Dreads" };
-const HAIR_COLOR_LABELS: Record<HairColor, string> = { black: "Black", brown: "Brown", blonde: "Blonde", ginger: "Red", bleached: "Bleached", blue: "Blue" };
+const SKIN_LABELS: Record<SkinTone, string> = { pale: "Pale", light: "Light", olive: "Olive", tan: "Tan", brown: "Brown", dark: "Dark", deep: "Deep" };
+const HAIR_LABELS: Record<HairStyle, string> = { bald: "Bald", buzz: "Buzz cut", mohawk: "Mohawk", manBun: "Man bun", afro: "Afro", dreads: "Dreads", flatTop: "Flat top", cornrows: "Cornrows", spiky: "Spiky", long: "Long" };
+const HAIR_COLOR_LABELS: Record<HairColor, string> = { black: "Black", brown: "Brown", blonde: "Blonde", ginger: "Red", bleached: "Bleached", blue: "Blue", grey: "Grey", pink: "Pink", green: "Green" };
+const FACIAL_HAIR_LABELS: Record<FacialHair, string> = { none: "Clean-shaven", stubble: "Stubble", moustache: "Moustache", goatee: "Goatee", handlebar: "Handlebar", beard: "Full beard" };
+const SCAR_LABELS: Record<Scar, string> = { none: "None", brow: "Split brow", cheek: "Cheek scar", ears: "Cauliflower ears" };
 const TATTOO_LABELS: Record<Tattoo, string> = { none: "None", teardrop: "Teardrop", tribal: "Cheek tribal", neck: "Neck" };
 const BODY_TATTOO_LABELS: Record<BodyTattoo, string> = { none: "None", chest: "Chest piece", sleeve: "Sleeves", tribal: "Shoulder tribal", ribs: "Rib script" };
 const SHORTS_LABELS: Record<ShortsStyle, string> = { plain: "Plain", stripe: "Side stripe", band: "Banded", flames: "Flames" };
@@ -42,7 +44,7 @@ function TorsoPreview({ look }: { look: FaceLook }) {
   );
 }
 
-/** Pick height, weight, skin, hair, hair colour and a tattoo; hair and tattoo options show on your own face. */
+/** Pick height, weight, skin, hair, facial hair, hair colour, ink, scars and kit; the face options show on your own face. */
 export function LookPicker({ look, onChange }: { look: FaceLook; onChange: (look: FaceLook) => void }) {
   const set = (patch: Partial<FaceLook>) => onChange({ ...look, ...patch });
   // Picking any one of these pins the other two as they look now, so changing the build doesn't reshuffle them.
@@ -84,7 +86,18 @@ export function LookPicker({ look, onChange }: { look: FaceLook; onChange: (look
           ))}
         </div>
       </fieldset>
-      {look.hair !== "bald" && (
+      <fieldset>
+        <legend>Facial hair</legend>
+        <div className="face-options">
+          {keys(FACIAL_HAIR).map((k) => (
+            <button key={k} type="button" className={`face-option ${(look.facialHair ?? "none") === k ? "selected" : ""}`} aria-pressed={(look.facialHair ?? "none") === k} onClick={() => set({ facialHair: k })}>
+              <PixelFace src={faceDataUrl({ ...look, facialHair: k })} scale={1.5} />
+              <span>{FACIAL_HAIR_LABELS[k]}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {(look.hair !== "bald" || (look.facialHair ?? "none") !== "none") && (
         <fieldset>
           <legend>Hair colour</legend>
           <div className="swatches">
@@ -101,6 +114,17 @@ export function LookPicker({ look, onChange }: { look: FaceLook; onChange: (look
             <button key={k} type="button" className={`face-option ${look.tattoo === k ? "selected" : ""}`} aria-pressed={look.tattoo === k} onClick={() => set({ tattoo: k })}>
               <PixelFace src={faceDataUrl({ ...look, tattoo: k })} scale={1.5} />
               <span>{TATTOO_LABELS[k]}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Scars</legend>
+        <div className="face-options">
+          {keys(SCARS).map((k) => (
+            <button key={k} type="button" className={`face-option ${(look.scar ?? "none") === k ? "selected" : ""}`} aria-pressed={(look.scar ?? "none") === k} onClick={() => set({ scar: k })}>
+              <PixelFace src={faceDataUrl({ ...look, scar: k })} scale={1.5} />
+              <span>{SCAR_LABELS[k]}</span>
             </button>
           ))}
         </div>
@@ -135,7 +159,26 @@ export function LookPicker({ look, onChange }: { look: FaceLook; onChange: (look
           ))}
         </div>
       </fieldset>
-      <button type="button" className="small" onClick={() => onChange(rollLook())}>🎲 Randomize</button>
+    </div>
+  );
+}
+
+/**
+ * The picker with a big preview beside it that stays on screen while you scroll the options (pinned to the top on a
+ * phone). `children` go under the preview: the buttons that move on, save or cancel.
+ */
+export function LookStudio({ look, onChange, kit, children }: { look: FaceLook; onChange: (look: FaceLook) => void; kit?: Kit; children?: ReactNode }) {
+  return (
+    <div className="look-studio">
+      <div className="look-stage">
+        <FighterPreview look={look} height={210} kit={kit} />
+        <div className="look-stage-actions">
+          <span className="muted look-stage-build">{formatHeight(look.height ?? AVERAGE.height).split(" · ")[0]} · {look.weight ?? AVERAGE.weight} lb · {division(look.weight ?? AVERAGE.weight)}</span>
+          <button type="button" className="small" onClick={() => onChange(rollLook())}>🎲 Randomize</button>
+          {children}
+        </div>
+      </div>
+      <LookPicker look={look} onChange={onChange} />
     </div>
   );
 }
