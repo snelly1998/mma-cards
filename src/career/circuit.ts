@@ -5,7 +5,7 @@
 import { bjjMmaBot, boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
 import { AREAS, DEFAULT_CONFIG, getCard, leveledId, maxLevel, perkedId } from "../engine";
-import type { Area, DeckList } from "../engine";
+import type { Area, CornerBonus, DeckList } from "../engine";
 import { nextRandom } from "../engine/rng";
 import { autoFight } from "../match/autoFight";
 import type { AutoFighter } from "../match/autoFight";
@@ -14,6 +14,7 @@ import type { FaceLook } from "../sprites/face";
 import { afterFight, newContract } from "./contracts";
 import { GYM_PERK_SLOTS, MOVE_TIERS, WINS_PER_PERK_SLOT, XP_PER_WIN, levelCost } from "./moves";
 import type { Contract } from "./contracts";
+import { cornerBonus, cpuCrew } from "./crew";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
@@ -294,11 +295,11 @@ export function cpuMoves(c: Circuit, f: CircuitFighter): { learned: string[]; le
   return { learned, levels, perks: PERK_PLAN[f.style].slice(0, cpuPerkSlots(c, f)) };
 }
 
-/** A CPU fighter ready to fight: their style's bot with their moves and perks, and their build. */
-export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[] } {
+/** A CPU fighter ready to fight: their style's bot with their moves and perks, their build, and their corner crew. */
+export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[]; corner: CornerBonus } {
   const { learned, levels, perks } = cpuMoves(c, f);
   const base = STYLES[f.style].bot;
-  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, name: f.name, perks, ...cpuBuild(f) };
+  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, careerWins(c, f.id))), ...cpuBuild(f) };
 }
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */

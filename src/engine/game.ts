@@ -7,7 +7,7 @@ import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
 import { ROUND_FORMATS } from "./rulesets";
 import { AREAS, PHASES } from "./types";
-import type { Area, CardKind, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
+import type { Area, CardKind, CornerBonus, FighterId, FighterState, GameConfig, GameState, Phase, Pile } from "./types";
 import type { Hex } from "./hex";
 
 export const DEFAULT_CONFIG: GameConfig = {
@@ -66,6 +66,8 @@ export interface NewGameOptions {
   looks?: [FaceLook | undefined, FaceLook | undefined];
   /** Per-fighter damage added to every attack (see `FighterState.power`); none when unset. */
   power?: [number, number];
+  /** Per-fighter corner crew (a career fighter's coach and cutman): what they give back between rounds. */
+  corners?: [CornerBonus | undefined, CornerBonus | undefined];
 }
 
 export function createGame(opts: NewGameOptions = {}): GameState {
@@ -114,6 +116,7 @@ export function createGame(opts: NewGameOptions = {}): GameState {
   }) as [FighterState, FighterState];
   for (const me of fighters) {
     if (opts.power?.[me.id]) me.power = opts.power[me.id];
+    if (opts.corners?.[me.id]) me.corner = { ...opts.corners[me.id]! };
     const perks = opts.perks?.[me.id] ?? [];
     if (!perks.length) continue;
     me.perks = perks.slice();
