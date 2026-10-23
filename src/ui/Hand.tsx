@@ -117,7 +117,7 @@ export function cardFacts(c: Card): { kind: string; stats: [string, string][]; n
         circle: "Move round them, keeping the same distance",
         retreat: "Move a hex further from them",
         lunge: "Move 2 hexes in a straight line",
-        getup: "Back to your feet, unless they Block Getup",
+        getup: "Back to your feet, unless they Block Getup. Not from under mount",
         pass: c.phase === "clinch"
           ? "Pinned only: turn them onto the cage, unless they Defend Pass"
           : "Top: pass to mount. Bottom: sweep to the top, or escape mount. Block Pass stops it",

@@ -136,7 +136,7 @@ export const MOVEMENTS: MovementCard[] = [
   { kind: "movement", phase: "standing", id: "circle", name: "Circle", move: "circle", stamina: 0 },
   { kind: "movement", phase: "standing", id: "lunge", name: "Lunge", move: "lunge", stamina: 2 },
   // Ground
-  { kind: "movement", phase: "ground", id: "getup", name: "Getup", move: "getup", stamina: 2 },
+  { kind: "movement", phase: "ground", id: "getup", name: "Getup", move: "getup", stamina: 4 },
   /** Top: pass to mount. Bottom: reverse to top — or, from under mount, escape back to guard. */
   { kind: "movement", phase: "ground", id: "pass", name: "Pass", move: "pass", stamina: 2 },
   // Clinch

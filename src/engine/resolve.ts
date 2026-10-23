@@ -634,8 +634,9 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     events.push({ type: "gameOver", winner: state.winner, reason, ...(decision && { decision }), ...(countOut && { countedOut: true }) });
   } else {
     for (const me of f) {
-      // Winded (body broken this round): no free regen — Rest is the only way to get stamina back.
-      const regen = me.broken.body ? 0 : state.config.staminaRegen + (me.perks?.includes("marathon") ? MARATHON_REGEN : 0) - (me.perks?.includes("steroids") ? STEROIDS_REGEN : 0);
+      // Winded (body broken this round), or ridden (on your back on the ground): no free regen — Rest is the only way to get stamina back.
+      const ridden = state.phase === "ground" && state.top !== null && state.top !== me.id;
+      const regen = me.broken.body || ridden ? 0 : state.config.staminaRegen + (me.perks?.includes("marathon") ? MARATHON_REGEN : 0) - (me.perks?.includes("steroids") ? STEROIDS_REGEN : 0);
       me.stamina = Math.max(0, Math.min(me.maxStamina, me.stamina + regen));
     }
   }
