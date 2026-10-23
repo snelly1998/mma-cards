@@ -231,7 +231,7 @@ export function maxLevel(card: Card): number {
  * cost 1 less; defenses cost 1 less. Damage only ever goes up the once: past level 3 it's about cost. Level 4: attacks
  * cost 1 less; defenses drain 1 stamina from the attacker on a counter. Level 5, a signature move: attacks lose nothing
  * extra on a whiff (those that never did cost 1 less again); defenses drain 1 more. A strike that does no damage (the 209 Slap) gets cheaper at level 2 instead
- * of faster, and never below 1 stamina, so it never outpaces the Jab or comes free.
+ * of more damage. No attack trains below 1 stamina: a level that would make it cheaper than that gives +1 speed instead.
  */
 export function levelCard(card: Card, level: number): Card {
   const cheaper = (n: number) => Math.max(0, n - 1);
@@ -239,23 +239,28 @@ export function levelCard(card: Card, level: number): Card {
   switch (card.kind) {
     case "attack": {
       const c: AttackCard = { ...card, level };
-      // A strike or fake that does no damage never gets free: a free stun or guard-breaker every turn would be too much.
-      const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !(c.strike || c.feint) ? 0 : 1, n - 1);
+      // No attack ever gets free from training: cost stops at 1 (a base-free card like the Foot Stomp stays as it is).
+      const floor = Math.min(1, card.stamina);
+      const cheaper = () => {
+        if (c.stamina > floor) c.stamina -= 1;
+        // Already as cheap as it gets: the level makes it faster instead, so training still pays.
+        else c.speed += 1;
+      };
       if (c.damage > 0) c.damage += 1;
       else if (c.staminaDamage) c.staminaDamage += 1;
-      else if (c.strike || c.feint) c.stamina = cheaper(c.stamina);
+      else if (c.strike || c.feint) cheaper();
       else c.speed += 1;
       if (level >= 3) {
         if (c.strike === "punch") c.speed += 1;
         else if (c.strike && c.phase === "standing") c.comboFollow = true;
         else if (c.strike) c.speed += 1;
-        else c.stamina = cheaper(c.stamina);
+        else cheaper();
       }
-      if (level >= 4) c.stamina = cheaper(c.stamina);
+      if (level >= 4) cheaper();
       if (level >= 5) {
         // Clinch and ground attacks never cost anything on a whiff: theirs get cheaper again instead.
         if (c.whiffStamina) c.whiffStamina = 0;
-        else c.stamina = cheaper(c.stamina);
+        else cheaper();
       }
       return c;
     }
