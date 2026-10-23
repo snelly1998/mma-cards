@@ -7,7 +7,7 @@ import type { Card } from "./types";
 export type PerkId =
   | "heavy_hands" | "iron_chin" | "gas_tank" | "counter_puncher" | "wrestlers_base"
   | "submission_ace" | "fast_kicks" | "marathon" | "never_tap" | "cage_grabber" | "eye_pokes"
-  | "nut_shot" | "steroids" | "hammer_fists" | "body_snatcher" | "killer_instinct" | "second_wind" | "slippery" | "shooter";
+  | "nut_shot" | "steroids" | "trash_talker" | "showboat" | "hammer_fists" | "body_snatcher" | "killer_instinct" | "second_wind" | "slippery" | "shooter";
 
 export interface Perk {
   id: PerkId;
@@ -38,6 +38,8 @@ export const PERKS: Perk[] = [
   { id: "slippery", icon: "🐟", name: "Slippery", gives: "Getups, passes and Break Away cost no stamina", costs: "−2 max health" },
   { id: "hammer_fists", icon: "🔨", name: "Hammer Fists", gives: "Ground and pound +2 damage and +1 speed", costs: "Submissions drain 1 less" },
   { id: "submission_ace", icon: "🐍", name: "Submission Ace", gives: "Submissions drain +1", costs: "Ground and pound −1 damage" },
+  { id: "trash_talker", icon: "😤", name: "Trash Talker", gives: "They lose 4 stamina at the start of every round, still fuming", costs: "Lose, and it costs you 4× the usual popularity" },
+  { id: "showboat", icon: "🕺", name: "Showboat", gives: "The judges love it: +2 damage and +1 strike on their cards every round", costs: "−2 max stamina, and a loss costs you 4× the usual popularity" },
   { id: "never_tap", icon: "🙅", name: "Never Tap", gives: "Submissions on you drain 2 less", costs: "Your submissions drain 1 less" },
 ];
 
@@ -69,6 +71,14 @@ export const STEROIDS_HEALTH = 3;
 export const STEROIDS_REGEN = 1;
 /** Body Snatcher's cost: max health lost. */
 export const BODY_SNATCHER_HEALTH = 2;
+/** Trash Talker: the stamina they lose at every bell. */
+export const TRASH_TALK_STAMINA = 4;
+/** Showboat: what the judges add to your damage and strikes landed every round, and its cost, max stamina lost. */
+export const SHOWBOAT_DAMAGE = 2;
+export const SHOWBOAT_STRIKES = 1;
+export const SHOWBOAT_STAMINA = 2;
+/** Trash Talker's and Showboat's cost: a loss with either on takes this many losses' popularity more, each. */
+export const LOUD_LOSS_POP = 3;
 /** Slippery's cost: max health lost. */
 export const SLIPPERY_HEALTH = 2;
 /** Nut Shot: the chance a kick that lands clean lands low, and the stamina it takes. */

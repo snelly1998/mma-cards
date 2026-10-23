@@ -762,9 +762,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
   const nextSlot = (Math.floor(career.wins / WINS_PER_PERK_SLOT) + 1) * WINS_PER_PERK_SLOT;
   const gymSlots = GYM_PERK_SLOTS[career.training.gym] ?? 0;
   // Where the next slot comes from: the next five wins, and a better gym.
-  const moreSlots = slots >= PERKS.length
-    ? ""
-    : ` Another slot opens at ${nextSlot} wins.${gymSlots === 0
+  const moreSlots = ` Another slot opens at ${nextSlot} wins.${gymSlots === 0
       ? ` ${GYMS.summit.name} adds one more, ${GYMS.dagestan.name} two.`
       : gymSlots === 1
         ? ` ${GYMS.dagestan.name} adds two, not one.`

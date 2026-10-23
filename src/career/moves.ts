@@ -2,7 +2,7 @@
 // 1 XP, spent on learning a move (your gym has to be good enough to teach it) or on training one you know up a level.
 // Advanced moves cost more: a move costs its tier in XP to learn and to train, and the starter moves cost 1.
 
-import { CARD_INDEX, DEFAULT_DECK, PERKS, PERK_INDEX, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel, perkedId } from "../engine";
+import { CARD_INDEX, DEFAULT_DECK, PERK_INDEX, PHASES, RENAMED, getCard, levelCard, leveledId, maxLevel, perkedId } from "../engine";
 import type { CardKind, DeckList, Phase } from "../engine";
 import type { GymId } from "./gyms";
 
@@ -65,14 +65,14 @@ export interface Moves {
   perks: string[];
 }
 
-/** Every this many career wins opens another perk slot, until there's one for every perk. */
+/** Every this many career wins opens another perk slot, with no limit. */
 export const WINS_PER_PERK_SLOT = 5;
 /** The slots past those, open for as long as you train at the best gyms: the Institute a third, Dagestan a fourth. */
 export const GYM_PERK_SLOTS: Partial<Record<GymId, number>> = { summit: 1, dagestan: 2 };
 
 /** How many perks you can have on: a slot for every `WINS_PER_PERK_SLOT` wins, and your gym's. */
 export function perkSlots(wins: number, gym: GymId): number {
-  return Math.min(PERKS.length, Math.floor(wins / WINS_PER_PERK_SLOT) + (GYM_PERK_SLOTS[gym] ?? 0));
+  return Math.floor(wins / WINS_PER_PERK_SLOT) + (GYM_PERK_SLOTS[gym] ?? 0);
 }
 
 /** Turn a perk on or off; null if it's already on or there's no open slot for it. */

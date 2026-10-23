@@ -4,7 +4,7 @@ import { baseId, getCard } from "./cards";
 import { drawUpTo } from "./deck";
 import {
   CAGE_GRABBER_CHANCE, EYE_POKES_CHANCE, GAS_TANK_REST, KILLER_CRIT, MARATHON_REGEN, NEVER_TAP_RESIST, NUT_SHOT_CHANCE, NUT_SHOT_STAMINA,
-  SECOND_WIND_AREAS, SECOND_WIND_STAMINA, STEROIDS_REGEN,
+  SECOND_WIND_AREAS, SECOND_WIND_STAMINA, STEROIDS_REGEN, TRASH_TALK_STAMINA,
 } from "./perks";
 import { nextRandom } from "./rng";
 import { PIN_COUNT } from "./rulesets";
@@ -639,6 +639,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         me.broken[a] = false;
       }
     }
+    // Trash Talker: a word across the cage between rounds, and they come out fuming.
+    for (const me of f) if (me.perks?.includes("trash_talker")) { const opp = f[opponentOf(me.id)]; opp.stamina = Math.max(0, opp.stamina - TRASH_TALK_STAMINA); }
     events.push({ type: "roundStart", round: roundOf(state.config, state.turn), bell });
   }
 
