@@ -186,7 +186,7 @@ export const MOVE_PLAN: Record<Style, string[]> = {
   karate: ["jab", "push_kick", "side_kick", "cross", "high_guard", "check", "spinning_back_kick", "superman_punch"],
   boxer: ["jab", "cross", "hook", "uppercut", "body_hook", "high_guard", "clinch_punch", "spinning_back_fist"],
   muayThai: ["leg_kick", "knee", "elbow", "body_kick", "thai_plum", "check", "spinning_elbow", "flying_knee"],
-  wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "rear_naked_choke"],
+  wrestler: ["takedown", "gnp", "double_leg", "single_leg", "sub", "sprawl", "ground_elbows", "body_lock", "suplex", "rear_naked_choke"],
   bjj: ["sub", "kimura", "triangle_choke", "single_leg", "guillotine", "sweep", "rear_naked_choke", "heel_hook", "imanari_roll"],
 };
 export const LEARNED_COPIES = 2;

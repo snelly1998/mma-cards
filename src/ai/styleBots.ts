@@ -93,11 +93,11 @@ export const muayThaiBot = styled(
 export const wrestlerBot = styled(
   "Wrestler",
   KICKS,
-  { single_leg: 1, double_leg: 1, kimura: 1 },
+  { single_leg: 1, double_leg: 1, kimura: 1, suplex: 1 },
   { takedown: 9, trip: 8, clinch: 5, passToMount: 5, reversal: 4, escapeMount: 5, getupBottom: -2, getupMounted: 0 },
   {
     cards: {
-      takedown: 4, single_leg: 2, double_leg: 1.5, kimura: 0.5, clinch: 2.5, trip: 3.5, jab: 0.3, lunge: 1, gnp: 1, sub: 0.5, pass: 1, clinch_pass: 1,
+      takedown: 4, single_leg: 2, double_leg: 1.5, kimura: 0.5, clinch: 2.5, trip: 3.5, suplex: 1.5, jab: 0.3, lunge: 1, gnp: 1, sub: 0.5, pass: 1, clinch_pass: 1,
       getup: -5, break: -4, block_getup: 2,
     },
     range: { adjacent: 1.5, two: 0.3, far: -1.5 },
