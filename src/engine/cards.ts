@@ -72,6 +72,11 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "clinch", id: "thai_plum", name: "Thai Plum Knee", requires: "top", width: 1, target: "head", damage: 5, stamina: 5, speed: 5, whiffStamina: 0, stun: true, strike: "knee" },
   /** Slower and dearer than the Trip, but it hurts on the way down. */
   { kind: "attack", phase: "clinch", id: "body_lock", name: "Body Lock Takedown", width: 1, target: "trip", damage: 4, stamina: 8, speed: 6, whiffStamina: 2, stun: true },
+  /**
+   * Lift them off the mat and arch back over your own head: the hardest throw in the clinch, but slow and dear, and only
+   * from the dominant side. Defend Trip stops it.
+   */
+  { kind: "attack", phase: "clinch", id: "suplex", name: "Suplex", requires: "top", width: 1, target: "trip", damage: 7, stamina: 9, speed: 4, whiffStamina: 3, stun: true },
   /** Big and spinning: hits like a Head Kick, and you spin out of the clinch afterwards, landed or not. */
   { kind: "attack", phase: "clinch", id: "spinning_elbow", name: "Spinning Elbow", width: 1, target: "head", damage: 6, stamina: 6, speed: 4, whiffStamina: 0, stun: true, strike: "elbow", breaksClinch: true },
   /** Wrapped around the neck: Defend Head stops it. */
