@@ -1014,22 +1014,27 @@ header h1.home-title { visibility: hidden; }
 .version-tag { margin-top: 6px; font-family: var(--display); font-size: 14px; letter-spacing: 0.12em; padding: 2px 8px 1px; border-radius: 4px; color: #fde68a; background: rgba(15, 17, 20, 0.75); border: 1px solid #6b5a2a; text-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .hero-fan { animation: none; } }
 
-/* The modes: two by two under the poster, an icon on each. */
-.welcome:has(.title-hero) { justify-content: flex-start; padding-top: 0; gap: 16px; }
-.home-menu { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.home-menu .menu-card { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: start; padding: 14px 16px; }
-.home-menu .menu-icon { grid-row: 1 / span 2; margin-top: 2px; color: var(--muted); }
-.home-menu .menu-card strong { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: 0.04em; line-height: 1; }
-.home-menu .menu-card.tutorial .menu-icon { color: #93c5fd; }
-.home-menu .menu-card.career { border-color: #b45309; background: linear-gradient(135deg, #2a2216, var(--panel) 60%); }
-.home-menu .menu-card.career .menu-icon { color: #f7c948; }
-.home-menu .menu-card.career:hover { border-color: #f59e0b; }
-.home-menu .menu-card:hover .menu-icon { color: var(--text); }
+/* The modes: chunky stacked game buttons under the poster, the career on top in gold. */
+.welcome:has(.title-hero) { justify-content: flex-start; padding-top: 0; gap: 18px; }
+.home-menu { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.arcade-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 16px 8px;
+  font-family: var(--display); font-size: 26px; letter-spacing: 0.08em; line-height: 1; text-transform: uppercase;
+  color: #e8e8ea; background: #2a2e37; border: 2px solid #0b0c0f; border-radius: 4px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #0b0c0f;
+  transition: transform 0.06s, box-shadow 0.06s, background 0.12s;
+}
+.arcade-btn:hover:not(:disabled) { background: #343945; }
+.arcade-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 1px 0 #0b0c0f; }
+.arcade-btn.primary { font-size: 34px; padding: 12px 16px 10px; color: #2a1600; background: linear-gradient(180deg, #fde68a, #f7c948 55%, #d99a12); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 5px 0 #7a4a00; border-color: #3a1d00; }
+.arcade-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #fef0b0, #fbd45e 55%, #e6a51a); }
+.arcade-btn.primary:active:not(:disabled) { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 2px 0 #7a4a00; }
+.arcade-sub { font-family: system-ui, sans-serif; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.arcade-btn.primary .arcade-sub { color: #5c3a00; }
+.arcade-beta { font-size: 14px; color: var(--muted); letter-spacing: 0.06em; vertical-align: 4px; }
 @media (max-width: 600px) {
   .title-hero { margin-top: 0; aspect-ratio: 340 / 190; }
   .hero-art { height: 70%; }
-  .home-menu { grid-template-columns: 1fr; gap: 8px; }
-  .home-menu .menu-card { padding: 11px 14px; }
 }
 
 /* ---------- Side panel: the fight so far, then the turn-by-turn log ---------- */

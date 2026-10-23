@@ -33,7 +33,6 @@ import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrow
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog, FightTally } from "./EventLog";
-import { Icon } from "./icons";
 import { TitleHero } from "./TitleHero";
 import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
 import { Rules } from "./Rules";
@@ -268,40 +267,24 @@ export function App() {
         <div className={`welcome ${(screen === "career" && career && !retiring) || (screen === "gym" && gym) ? "welcome-career" : ""}`}>
           {screen === "home" && <TitleHero look={career?.look} version={VERSION} />}
           {screen === "home" && (
-            <div className="menu home-menu">
-              <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
-                <Icon name="book" size={24} className="menu-icon" />
-                <strong>Tutorials</strong>
-                <span className="muted">Learn to fight one click at a time, then pick up the tricks.</span>
-              </button>
-              <button className="menu-card" onClick={() => setScreen("friend")}>
-                <Icon name="globe" size={24} className="menu-icon" />
-                <strong>Online</strong>
-                <span className="muted">Share a game code and fight a friend over a direct connection.</span>
-              </button>
-              <button className="menu-card" onClick={() => setScreen("gym")} disabled={gym === undefined}>
-                <Icon name="gym" size={24} className="menu-icon" />
-                <strong>{gym ? "Your gym" : "Gym mode"} <span className="muted">(Beta)</span></strong>
-                <span className="muted">
-                  {gym === undefined
-                    ? <><Spinner small /> Loading your gym…</>
-                    : gym
-                    ? `${gym.name} · ${gym.roster.length} fighter${gym.roster.length === 1 ? "" : "s"}${gym.bouts ? " · fight night" : ""}`
-                    : "Hire up to three fighters, fight or watch their bouts, and take a cut of every purse."}
-                </span>
-              </button>
-              <button className="menu-card career" onClick={() => setScreen("career")} disabled={career === undefined}>
-                <Icon name="belt" size={24} className="menu-icon" />
-                <strong>{career ? "Continue career" : "Start career"}</strong>
-                <span className="muted">
-                  {career === undefined
-                    ? <><Spinner small /> Loading your career…</>
-                    : career
-                    ? career.inFight
+            // Game-menu buttons: the career first and biggest, the rest stacked under it. Only a save in progress gets a
+            // line of its own under its button.
+            <div className="home-menu">
+              <button className="arcade-btn primary" onClick={() => setScreen("career")} disabled={career === undefined}>
+                {career === undefined ? <Spinner small /> : career ? "Continue career" : "Start career"}
+                {career && (
+                  <span className="arcade-sub">
+                    {career.inFight
                       ? `${career.name} · fight with ${career.inFight.opponent} ${career.inFight.state ? "still on" : "signed"}`
-                      : `${career.name} · ${recordSummary(career)}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`
-                    : "Represent your country: climb your region's amateur league and fight for the belt."}
-                </span>
+                      : `${career.name} · ${recordSummary(career)}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`}
+                  </span>
+                )}
+              </button>
+              <button className="arcade-btn" onClick={() => setScreen("tutorial")}>Tutorials</button>
+              <button className="arcade-btn" onClick={() => setScreen("friend")}>Online</button>
+              <button className="arcade-btn" onClick={() => setScreen("gym")} disabled={gym === undefined}>
+                {gym === undefined ? <Spinner small /> : <>{gym ? "Your gym" : "Gym mode"} <span className="arcade-beta">Beta</span></>}
+                {gym && <span className="arcade-sub">{gym.name} · {gym.roster.length} fighter{gym.roster.length === 1 ? "" : "s"}{gym.bouts ? " · fight night" : ""}</span>}
               </button>
             </div>
           )}
