@@ -76,6 +76,8 @@ const STRIKES: Record<string, Partial<Pose>> = {
   thai_plum: { leadUpper: -140, leadFore: -35, rearUpper: -130, rearFore: -45, leadLeg: -90, lunge: 2, tilt: 6 },
   // Arms locked round the waist, hips in, and turned over.
   body_lock: { leadUpper: -62, leadFore: -75, rearUpper: -55, rearFore: -80, leadLeg: -40, lunge: 6, tilt: 10 },
+  // Hips sunk under theirs, arms locked tight round the waist, ready to lift.
+  suplex: { leadUpper: -70, leadFore: -80, rearUpper: -60, rearFore: -85, leadLeg: -30, rearLeg: 22, lunge: 4 },
   spinning_elbow: { leadUpper: -115, leadFore: -150, lunge: 3, tilt: 6, spin: true },
   // Arm round the neck, the other hand clasping it, and sit back to squeeze.
   guillotine: { leadUpper: -105, leadFore: -125, rearUpper: -75, rearFore: -135, lunge: 2, tilt: -12 },
@@ -135,6 +137,8 @@ export const REEL: Partial<Pose> = { leadUpper: -40, leadFore: -70, rearUpper: 8
 export const MOUNT_POSE: Pose = { ...GUARD, rearLeg: 38, leadLeg: -28, fold: 0.62, leadUpper: -38, leadFore: -22, rearUpper: 45, rearFore: -145 };
 /** Picked up for a slam: legs kicking off the mat, arms flung out. */
 export const LIFTED: Partial<Pose> = { leadLeg: -45, rearLeg: -20, leadUpper: -150, leadFore: -20, rearUpper: 140, rearFore: 30 };
+/** The Suplex at the top: arms straight up, holding them overhead, legs braced. */
+export const HOIST: Partial<Pose> = { leadUpper: -165, leadFore: -10, rearUpper: -155, rearFore: -20, leadLeg: -18, rearLeg: 18 };
 /** Legs swept out from under them: both feet up, arms out to break the fall. */
 export const SWEPT: Partial<Pose> = { leadLeg: -75, rearLeg: -55, leadUpper: 120, leadFore: 20, rearUpper: 130, rearFore: 10 };
 

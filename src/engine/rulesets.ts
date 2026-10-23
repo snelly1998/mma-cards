@@ -29,8 +29,8 @@ const WRESTLING_CARDS = [
   "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
   "sprawl",
   "step", "circle", "lunge",
-  // Clinch: trips, throws and the guillotine, no strikes.
-  "trip", "body_lock", "guillotine",
+  // Clinch: trips, throws (the suplex too) and the guillotine, no strikes.
+  "trip", "body_lock", "suplex", "guillotine",
   "defend_head", "defend_trip", "defend_pass",
   "clinch_pass", "break",
   // Ground: no strikes (no ground and pound, elbows or upkicks); position and submissions are fair game.
@@ -46,7 +46,7 @@ const BJJ_CARDS = [
   "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
   "sprawl",
   "step", "circle", "lunge",
-  // Clinch: trips, throws and the guillotine, no strikes.
+  // Clinch: trips, throws and the guillotine, no strikes, and no slams (no Suplex).
   "trip", "body_lock", "guillotine",
   "defend_head", "defend_trip", "defend_pass",
   "clinch_pass", "break",
@@ -134,7 +134,7 @@ export const SPORT_DECKS: Record<Exclude<Ruleset, "mma">, DeckList> = {
       movement: { step: 5, circle: 4, lunge: 2 },
     },
     clinch: {
-      attack: { trip: 3, body_lock: 2, guillotine: 1 },
+      attack: { trip: 3, body_lock: 2, suplex: 1, guillotine: 1 },
       defense: { defend_trip: 3, defend_head: 1, defend_pass: 2 },
       movement: { clinch_pass: 3, break: 2 },
     },
