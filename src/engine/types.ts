@@ -141,11 +141,26 @@ export interface FighterState {
   perks?: string[];
   /** Added to the damage of every attack they land (a career fighter up a weight class hits softer: below 0). */
   power?: number;
+  /** A career fighter's corner crew: what they give back between rounds, on top of the config's (see `CornerBonus`). */
+  corner?: CornerBonus;
   /** Ate a clean Calf Kick last turn: this turn, every movement card costs 1 more stamina. */
   calfKicked?: boolean;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
   piles: Record<Phase, Record<CardKind, Pile>>;
+}
+
+/**
+ * A corner crew's work between rounds, added to the config's `roundStamina` and `areaRoundRegen`: a coach's extra stamina
+ * and head / body / legs, and a cutman's health (the only way health ever comes back), never past the fighter's max.
+ * `coach` and `cutman` are their names, for the log.
+ */
+export interface CornerBonus {
+  stamina: number;
+  areas: number;
+  health: number;
+  coach?: string;
+  cutman?: string;
 }
 
 // ---------- Commits (what a player secretly chooses each turn) ----------
@@ -248,12 +263,21 @@ export interface RoundEndView {
   mount: boolean;
   fighters: [RoundEndFighter, RoundEndFighter];
 }
+/** What a corner crew got back between rounds, past what everyone gets: health, stamina, and head / body / legs added up. */
+export interface CornerGain {
+  health: number;
+  stamina: number;
+  areas: number;
+  coach?: string;
+  cutman?: string;
+}
 export type RoundEndFighter = Pick<FighterState, "hex" | "downed" | "guard" | "areas" | "broken">;
 
 export type GameEvent =
   | { type: "turnStart"; turn: number }
   /** `bell`: how the round ended (positions, guards, body areas) before the reset. */
-  | { type: "roundStart"; round: number; bell: RoundEndView }
+  /** `corner`: what each fighter's crew gave back on top of the usual, when either has one (null for one who doesn't). */
+  | { type: "roundStart"; round: number; bell: RoundEndView; corner?: [CornerGain | null, CornerGain | null] }
   | { type: "standUp"; fighter: FighterId }
   | { type: "move"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "moveBlocked"; fighter: FighterId; card: string; dest: Hex; reason: string }

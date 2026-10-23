@@ -5,6 +5,8 @@ import { AREAS, DEFAULT_CONFIG } from "../engine";
 import type { Area } from "../engine";
 import type { Level, Outcome } from "./circuit";
 import { DEFENSE_BONUS } from "./contracts";
+import { CREW_INDEX, crewFee } from "./crew";
+import type { Crew } from "./crew";
 
 export type GymId = "davis" | "iron" | "aka" | "apex" | "jww" | "summit" | "dagestan";
 
@@ -60,6 +62,8 @@ export interface Training {
   points: number;
   /** Points put into each attribute so far. */
   trained: Record<Attribute, number>;
+  /** The coach and cutman you've hired (see `crew.ts`); unset, the gym's own work your corner. */
+  crew?: Crew;
 }
 
 export function newTraining(): Training {
@@ -120,6 +124,10 @@ export interface Payday {
   points: number;
   /** The gym you were dropped from for not covering its fee, if that happened. */
   droppedFrom?: GymId;
+  /** What your hired crew took (none on saves from before). */
+  crewFee?: number;
+  /** The hired crew who walked because you couldn't pay them, by id. */
+  crewLeft?: string[];
 }
 
 /**
@@ -135,23 +143,33 @@ export function payday(t: Training, wins: number, outcome: Outcome, o: { level?:
   const c = camp({ ...t, cash: t.cash + p.show + win + bonus });
   return {
     training: c.training,
-    payday: { show: p.show, win, bonus, gym: c.gym, fee: c.fee, points: c.points, ...(c.droppedFrom && { droppedFrom: c.droppedFrom }) },
+    payday: {
+      show: p.show, win, bonus, gym: c.gym, fee: c.fee, points: c.points, crewFee: c.crewFee,
+      ...(c.droppedFrom && { droppedFrom: c.droppedFrom }), ...(c.crewLeft.length && { crewLeft: c.crewLeft }),
+    },
   };
 }
 
 /**
- * A fight camp, fought after or sat out: the gym fee comes out and its points go in. Can't cover the fee? You're dropped
- * back to Coach Davis', who trains you for free.
+ * A fight camp, fought after or sat out: the gym fee and your hired crew's come out, and the gym's points go in. Can't
+ * cover the gym and the crew? The crew walk (the gym's own take their jobs back). Can't cover the gym on its own either?
+ * You're dropped back to Coach Davis', who trains you for free.
  */
-export function camp(t: Training): { training: Training; gym: GymId; fee: number; points: number; droppedFrom?: GymId } {
+export function camp(t: Training): { training: Training; gym: GymId; fee: number; points: number; droppedFrom?: GymId; crewFee: number; crewLeft: string[] } {
   const gym = GYMS[t.gym];
   const dropped = t.cash < gym.fee;
   const now = dropped ? GYMS[FREE_GYM] : gym;
+  const owed = crewFee(t);
+  const walk = owed > 0 && t.cash - now.fee < owed;
+  const crewLeft = walk ? [t.crew?.coach, t.crew?.cutman].filter((id): id is string => !!id && !!CREW_INDEX[id]) : [];
+  const paid = walk ? 0 : owed;
   return {
-    training: { ...t, gym: now.id, cash: t.cash - now.fee, points: t.points + now.points },
+    training: { ...t, gym: now.id, cash: t.cash - now.fee - paid, points: t.points + now.points, ...(walk && { crew: {} }) },
     gym: now.id,
     fee: now.fee,
     points: now.points,
+    crewFee: paid,
+    crewLeft,
     ...(dropped && { droppedFrom: gym.id }),
   };
 }

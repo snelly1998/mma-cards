@@ -68,8 +68,17 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
   switch (e.type) {
     case "turnStart":
       return null;
-    case "roundStart":
-      return `🔔 Round ${e.round}! Back to the corners, where the cutman patches everyone up: +${cfg.areaRoundRegen} head, body and legs, +${cfg.roundStamina} stamina, and the wobbles and heavy breathing are shaken off. The rest of the damage isn't going anywhere.`;
+    case "roundStart": {
+      const usual = `🔔 Round ${e.round}! Back to the corners: +${cfg.areaRoundRegen} head, body and legs, +${cfg.roundStamina} stamina, and the wobbles and heavy breathing are shaken off.`;
+      // What each corner crew got back on top of that.
+      const crews = (e.corner ?? []).map((g, id) => {
+        if (!g) return null;
+        const got = [g.health && `+${g.health} HP`, g.stamina && `+${g.stamina} stamina`, g.areas && `+${g.areas} head/body/legs`].filter(Boolean);
+        const who = [g.coach, g.cutman].filter(Boolean).join(" and ");
+        return got.length ? `${who} ${g.coach && g.cutman ? "get" : "gets"} ${s.whom(id as FighterId)} ${got.join(", ")} more.` : null;
+      }).filter(Boolean);
+      return crews.length ? `${usual} ${crews.join(" ")}` : `${usual} The rest of the damage isn't going anywhere.`;
+    }
     case "standUp":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "beats", "beat")} the count and ${s.v(e.fighter, "gets", "get")} back up.`;
     case "areaBroken": {

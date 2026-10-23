@@ -18,6 +18,8 @@ import { DECLINE_AGE, GYMS, PURSE_BASE, age, buildOf, camp, joinGym, money, newT
 import type { Attribute, FighterBuild, GymId, Payday, Training } from "./gyms";
 import { XP_PER_WIN, learn, levelUp, newMoves, normalizeMoves, perkSlots, setCopies, togglePerk } from "./moves";
 import type { Moves } from "./moves";
+import { CREW_INDEX, cornerBonus, cornerCrew, hire, release } from "./crew";
+import type { CrewRole } from "./crew";
 import { TheLeague, leagueName, theLeague } from "./places";
 import type { Home } from "./places";
 import { BOSSES, BOSS_AFTER, BOSS_PURSE, EARLY_FIGHTS, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, bossFor, isWorldsYear, newSport, newWorlds, opponentFor, sportFights, sportLabel, worldsOpponent } from "./sport";
@@ -599,6 +601,30 @@ export function changeGym(c: Career, id: GymId): Career {
   return training ? awardAchievements({ ...c, training }) : c;
 }
 
+/** Hire a coach or cutman for your corner, if they'll come (see `cantHire`). */
+export function hireCrew(c: Career, id: string): Career {
+  const training = hire(c.training, c.popularity.score, id);
+  return training ? { ...c, training } : c;
+}
+
+/** Let your hired coach or cutman go: the gym's own take over. */
+export function releaseCrew(c: Career, role: CrewRole): Career {
+  return { ...c, training: release(c.training, role) };
+}
+
+/** What your corner gives back between rounds in your next fight. */
+export function playerCorner(c: Career) {
+  return cornerBonus(cornerCrew(c.training));
+}
+
+/** The hired crew who walked over an unpaid fee, each saying so. */
+function crewWalked(ids: string[] | undefined): Notice[] {
+  return (ids ?? []).map((id) => CREW_INDEX[id]).filter(Boolean).map((m) => ({
+    from: m.name,
+    text: `No money, no corner. Call me when you can cover my ${money(m.fee)} a fight. ${m.role === "coach" ? "Your gym's coach can have the stool back." : "Good luck with the cuts."}`,
+  }));
+}
+
 /** Put a training point into an attribute. */
 export function spendPoint(c: Career, attr: Attribute): Career {
   const training = train(c.training, attr);
@@ -735,6 +761,7 @@ export function sitOutFight(c: Career, worlds = false): Career {
   if (c.inFight || c.circuit.over || activeWorlds(c) || c.abcd?.run) return c;
   const fc = camp(c.training);
   return holdTurn(c, fc.training, [
+    ...crewWalked(fc.crewLeft),
     {
       from: "Coach Davis",
       text: fc.droppedFrom
@@ -989,6 +1016,7 @@ function recordResult(before: Career, r: FightResult): Career {
     notices: [
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      ...crewWalked(paid.payday.crewLeft),
       ...careerNews(c, circuit, r.outcome === "win", popularity.score),
       ...(superfights ? [{ ...superfightCall(superfights.offer!, c.name), action: "superfight" as const }] : []),
       ...retirementNews(c, circuit),
@@ -1083,6 +1111,7 @@ function recordSuperfight(before: Career, r: FightResult): Career {
     notices: [
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      ...crewWalked(paid.payday.crewLeft),
       superfightAfter(f, c.name, r.outcome),
       // Nothing about your contract: it didn't see this fight.
       ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score),
@@ -1227,6 +1256,7 @@ function recordSportResult(before: Career, r: FightResult): Career {
     notices: [
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
+      ...crewWalked(paid.payday.crewLeft),
       ...news,
       // News from MMA only once you're in it.
       ...(circuit.away ? [] : retirementNews(c, circuit)),

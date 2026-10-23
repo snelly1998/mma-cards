@@ -5,7 +5,9 @@ import {
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
-import { AREAS, GUARD_LABELS, PERKS, PERK_INDEX, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
+import { AREAS, DEFAULT_CONFIG, GUARD_LABELS, PERKS, PERK_INDEX, PHASES, getCard, maxLevel, perkedId, roundOf } from "../engine";
+import { HIREABLE, cantHire, cornerCrew, cpuCrew, crewFee, crewLine, gymCrew } from "../career/crew";
+import type { CrewMember, CrewRole } from "../career/crew";
 import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
@@ -196,6 +198,16 @@ function TrainedMoves({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
   );
 }
 
+/** Who works a CPU fighter's corner (see `cpuCrew`). */
+function CornerOf({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
+  const { coach, cutman } = cpuCrew(f.level, careerWins(circuit, f.id));
+  return (
+    <p>
+      <span className="muted">Corner:</span> {coach.name} ({crewLine(coach)}){cutman ? <>, cutman {cutman.name} ({crewLine(cutman)})</> : ", no cutman"}.
+    </p>
+  );
+}
+
 /** Before a fight: the opponent's style, how they win, what they like to throw and what stops it, and their habits. */
 function ScoutingReport({ career, id }: { career: Career; id: string }) {
   const { circuit } = career;
@@ -214,6 +226,7 @@ function ScoutingReport({ career, id }: { career: Career; id: string }) {
         {wins.size > 0 && <> · wins by {[...wins].map(([m, n]) => `${n} ${METHOD[m]}`).join(", ")}</>}
       </p>
       <TrainedMoves circuit={circuit} f={f} />
+      <CornerOf circuit={circuit} f={f} />
       <p><span className="muted">Tells:</span> gives away their next move on about {Math.round(tellChance(f) * 100)}% of turns{tellChance(f) >= 0.4 ? " (sloppy)" : tellChance(f) <= 0.25 ? " (hard to read)" : ""}.</p>
       <p className="muted">Favourite shots, and the card that stops each one:</p>
       <ul>
@@ -568,6 +581,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
         </div>
       </div>
       {f && !f.yours && <p className="muted screen-note">{STYLES[f.style].blurb}</p>}
+      {f && !f.yours && !retired && <div className="muted screen-note"><CornerOf circuit={circuit} f={f} /></div>}
       {retired && <p className="muted screen-note">Retired {monthLabel(monthOf(circuit, f!.retired!))}{legend ? ` · one of yours · ${legendLine(legend)}` : ""}</p>}
       <p className="muted screen-note">{formatHeight(look.height ?? AVERAGE.height)} · {formatWeight(look.weight ?? AVERAGE.weight)} · {division(look.weight ?? AVERAGE.weight)}</p>
       <h3>Fight record</h3>
@@ -602,12 +616,13 @@ function attrValue(build: FighterBuild, attr: Attribute): number {
 }
 
 /** The Gym screen: your money, your gym, what the last fight paid, points to put into your fighter, and the gyms you could move to. */
-function GymScreen({ career, midFight, onJoinGym, onTrain }: {
+function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
   career: Career;
   /** A fight's on: points spent now wouldn't count in it, so they wait. */
   midFight: boolean;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
+  onCrew: (change: CrewChange) => void;
 }) {
   const { training: t, payday } = career;
   const build = buildOf(t);
@@ -624,6 +639,7 @@ function GymScreen({ career, midFight, onJoinGym, onTrain }: {
         <p className="muted payday">
           Last fight: {money(payday.show)} to show{payday.win > 0 && <> + {money(payday.win)} to win</>}{!!payday.bonus && <> + {money(payday.bonus)} for keeping the belt</>}
           {payday.fee > 0 && <> · −{money(payday.fee)} {GYMS[payday.gym].name} fee</>}
+          {!!payday.crewFee && <> · −{money(payday.crewFee)} corner crew</>}
           {" "}· +{payday.points} training point{payday.points > 1 ? "s" : ""}
         </p>
       )}
@@ -643,11 +659,13 @@ function GymScreen({ career, midFight, onJoinGym, onTrain }: {
           </button>
         ))}
       </div>
+      <CornerCrew career={career} midFight={midFight} onCrew={onCrew} />
       <h3>Gyms</h3>
       <div className="gyms">
         {Object.values(GYMS).map((g) => {
           const mine = g.id === t.gym;
           const short = t.cash < g.signUp;
+          const own = gymCrew(g.id);
           return (
             <div key={g.id} className={`gym ${mine ? "mine" : ""}`}>
               <div className="gym-text">
@@ -656,6 +674,7 @@ function GymScreen({ career, midFight, onJoinGym, onTrain }: {
                   {g.signUp ? `${money(g.signUp)} to join · ${money(g.fee)} a fight` : "Free"} · +{g.points} point{g.points > 1 ? "s" : ""} a fight
                   {GYM_PERK_SLOTS[g.id] && <> · <span className="perk-slot-tag">+{GYM_PERK_SLOTS[g.id]} perk slot{GYM_PERK_SLOTS[g.id]! > 1 ? "s" : ""}</span></>}
                 </span>
+                <span className="muted">Corner: {own.coach.name} ({crewLine(own.coach)}){own.cutman && <>, cutman {own.cutman.name} ({crewLine(own.cutman)})</>}</span>
                 <span className="muted">{g.blurb}</span>
               </div>
               {mine ? (
@@ -672,6 +691,80 @@ function GymScreen({ career, midFight, onJoinGym, onTrain }: {
                   }}
                 >
                   Join
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+export type CrewChange = { hire: string } | { release: CrewRole };
+
+/** Your corner between rounds: who's in it, what they give back, and who else you could hire. */
+function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: boolean; onCrew: (change: CrewChange) => void }) {
+  const t = career.training;
+  const popularity = career.popularity.score;
+  const now = cornerCrew(t);
+  const fee = crewFee(t);
+  const row = (role: CrewRole, m: CrewMember | null) => (
+    <div className="gym mine">
+      <div className="gym-text">
+        <strong>{role === "coach" ? "Coach" : "Cutman"}: {m ? m.name : "nobody"}</strong>
+        <span className="muted">
+          {m ? `${crewLine(m)} between rounds` : "Nobody to close the cuts: health never comes back mid-fight."}
+          {m && (m.gym ? ` · comes with ${GYMS[m.gym].name}` : ` · ${money(m.fee)} a fight`)}
+        </span>
+        {m?.blurb && <span className="muted">{m.blurb}</span>}
+      </div>
+      {m && !m.gym && (
+        <button className="small" disabled={midFight} onClick={() => onCrew({ release: role })}>
+          Let go
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <>
+      <h3>Your corner</h3>
+      <p className="muted train-hint">
+        Between rounds everyone gets +{DEFAULT_CONFIG.roundStamina} stamina and +{DEFAULT_CONFIG.areaRoundRegen} head, body and legs. Your coach gets you more of both, and a cutman gets health back, which nothing else does.
+        {fee > 0 && ` Your hired crew cost ${money(fee)} a fight; if you can't pay, they walk.`}
+        {midFight && " Changes wait until this fight's done."}
+      </p>
+      <div className="gyms">
+        {row("coach", now.coach)}
+        {row("cutman", now.cutman)}
+      </div>
+      <h3>Hire</h3>
+      <p className="muted train-hint">They'll take your call once you're popular enough ({popularity} popularity now). Hired crew go with you if you change gyms.</p>
+      <div className="gyms">
+        {HIREABLE.map((m) => {
+          const hired = t.crew?.[m.role] === m.id;
+          const why = cantHire(t, popularity, m.id);
+          const replaces = m.role === "coach" ? now.coach : now.cutman;
+          return (
+            <div key={m.id} className={`gym ${hired ? "mine" : ""} ${popularity < m.popularity ? "locked" : ""}`}>
+              <div className="gym-text">
+                <strong>{m.name} <span className="muted">· {m.role}</span></strong>
+                <span className="muted">{crewLine(m)} between rounds · {money(m.fee)} a fight{popularity < m.popularity && ` · 🔒 ${m.popularity} popularity`}</span>
+                <span className="muted">{m.blurb}</span>
+              </div>
+              {hired ? (
+                <span className="gym-tag">In your corner</span>
+              ) : (
+                <button
+                  className="small"
+                  disabled={!!why || midFight}
+                  title={why ?? undefined}
+                  onClick={() => {
+                    const out = replaces && (replaces.gym ? ` ${replaces.name} steps back (still there if you let ${m.name} go).` : ` ${replaces.name} goes.`);
+                    if (window.confirm(`Hire ${m.name} for ${money(m.fee)} a fight?${out ?? ""}`)) onCrew({ hire: m.id });
+                  }}
+                >
+                  Hire
                 </button>
               )}
             </div>
@@ -1068,7 +1161,7 @@ function SitOut({ career, onSitOut }: { career: Career; onSitOut: () => void }) 
     <div className="lobby-card sit-out">
       <strong>Sit this one out</strong>
       <span className="muted">
-        Skip a fight and still get your camp at {gym.name}: +{gym.points} training point{gym.points > 1 ? "s" : ""}{gym.fee > 0 ? ` for ${money(gym.fee)}` : ""}. No purse.
+        Skip a fight and still get your camp at {gym.name}: +{gym.points} training point{gym.points > 1 ? "s" : ""}{gym.fee > 0 ? ` for ${money(gym.fee)}` : ""}{crewFee(career.training) > 0 ? `, and ${money(crewFee(career.training))} for your corner crew` : ""}. No purse.
       </span>
       {champ && (
         <span className="muted">
@@ -1674,7 +1767,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1702,6 +1795,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
   onChangeWeight: (to: number) => void;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
+  onCrew: (change: CrewChange) => void;
   onLearn: (id: string) => void;
   onLevel: (id: string) => void;
   onCopies: (id: string, n: number) => void;
@@ -2049,7 +2143,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onAbcd, o
               ))}
           </>
         )}
-        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} />}
+        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} onCrew={onCrew} />}
         {tab === "moves" && <MovesScreen career={career} midFight={!!unfinished} onLearn={onLearn} onLevel={onLevel} onCopies={onCopies} onPerk={onPerk} />}
         {tab === "contracts" &&
           (profiles.length > 0 ? (
