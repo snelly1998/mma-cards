@@ -15,7 +15,7 @@ import {
 } from "./rules";
 import { AREAS, isRest, isStandUp } from "./types";
 import type {
-  Area, AttackCard, Commit, DefenseCard, FighterId, FighterState, GameEvent, GameState, MovementCard, MovePlay, Phase, RoundEndView, Sweep, Target,
+  Area, AttackCard, Commit, CornerGain, DefenseCard, FighterId, FighterState, GameEvent, GameState, MovementCard, MovePlay, Phase, RoundEndView, Sweep, Target,
 } from "./types";
 
 interface PendingAttack {
@@ -638,18 +638,31 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     changePhase("standing", "round");
     delete state.pin;
     const starts = startHexes(state.config);
-    for (const me of f) {
+    // A career fighter's corner crew gives more back on top: the coach stamina and body areas, the cutman health.
+    const gains = f.map((me): CornerGain | null => {
       me.hex = starts[me.id];
       me.downed = false;
       me.counterReady = false;
       dropGuard(me.id, "round over");
-      me.stamina = Math.min(me.maxStamina, me.stamina + state.config.roundStamina);
+      const crew = me.corner;
+      const usual = Math.min(me.maxStamina, me.stamina + state.config.roundStamina);
+      const stamina = Math.min(me.maxStamina, usual + (crew?.stamina ?? 0));
+      const gain: CornerGain = { health: 0, stamina: stamina - usual, areas: 0, ...(crew?.coach && { coach: crew.coach }), ...(crew?.cutman && { cutman: crew.cutman }) };
+      me.stamina = stamina;
       for (const a of AREAS) {
-        me.areas[a] = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen);
+        const plain = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen);
+        me.areas[a] = Math.min(me.maxAreas[a], plain + (crew?.areas ?? 0));
+        gain.areas += me.areas[a] - plain;
         me.broken[a] = false;
       }
-    }
-    events.push({ type: "roundStart", round: roundOf(state.config, state.turn), bell });
+      if (crew?.health) {
+        const health = Math.min(me.maxHealth, me.health + crew.health);
+        gain.health = health - me.health;
+        me.health = health;
+      }
+      return crew ? gain : null;
+    }) as [CornerGain | null, CornerGain | null];
+    events.push({ type: "roundStart", round: roundOf(state.config, state.turn), bell, ...(gains.some(Boolean) && { corner: gains }) });
   }
 
   for (const me of f) {
