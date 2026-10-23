@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./ui/App";
 import "@fontsource/bebas-neue/latin-400.css";
+import "@fontsource/silkscreen/latin-400.css";
 import "./ui/styles.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

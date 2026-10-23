@@ -1135,3 +1135,164 @@ header h1.home-title { visibility: hidden; }
 .results-fold > summary > span:first-child { flex: 1; }
 .results-fold > summary .muted { font-weight: normal; text-transform: none; letter-spacing: 0; }
 .results-fold .fight-card-results { padding: 0 8px 8px; }
+
+/* ---------- Menus: one pixel-game skin for every screen outside the fight ----------
+   Hard 2px ink outlines, a bevel on top and a solid drop under every panel and button (pressed buttons sink into it),
+   square corners, and a pixel font for the small labels. The fight screen keeps its own look: everything here is
+   scoped to `.app:not(.fight)` or to classes only the menus use. */
+:root {
+  --ink: #0b0c0f;
+  --raised: #262a33;
+  --raised-hi: #30353f;
+  --bevel: rgba(255, 255, 255, 0.07);
+  --gold: #f7c948;
+  --cash: #4ade80;
+  --pixel: "Silkscreen", ui-monospace, monospace;
+}
+body { background-color: #121419; background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px); background-size: 8px 8px; }
+
+/* Buttons: chunky, outlined and bevelled, sinking when pressed. Primary is the title screen's gold. */
+.app:not(.fight) button:not(.link):not(.career-tab):not(.card-tab):not(.swatch):not(.sb-skip):not(.arcade-btn) {
+  background: linear-gradient(180deg, var(--raised-hi), var(--raised)); border: 2px solid var(--ink); border-radius: 3px;
+  box-shadow: inset 0 2px 0 var(--bevel), 0 3px 0 var(--ink); transition: transform 0.06s, box-shadow 0.06s, filter 0.12s;
+}
+.app:not(.fight) button:not(.link):not(.career-tab):not(.card-tab):not(.swatch):not(.sb-skip):not(.arcade-btn):hover:not(:disabled) { filter: brightness(1.15); }
+.app:not(.fight) button:not(.link):not(.career-tab):not(.card-tab):not(.swatch):not(.sb-skip):not(.arcade-btn):active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 2px 0 var(--bevel), 0 1px 0 var(--ink); }
+.app:not(.fight) button:disabled { box-shadow: none !important; }
+.app:not(.fight) button.primary { color: #2a1600 !important; font-weight: 700; background: linear-gradient(180deg, #fde68a, #f7c948 55%, #d99a12) !important; border-color: #3a1d00 !important; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 3px 0 #7a4a00 !important; }
+.app:not(.fight) button.primary:active:not(:disabled) { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #7a4a00 !important; }
+.app:not(.fight) button.danger { color: #fca5a5; background: linear-gradient(180deg, #4a2226, #3a1a1e) !important; }
+.app:not(.fight) button.small.spend { color: var(--gold); background: linear-gradient(180deg, #3d3420, #2e2817) !important; border-color: var(--ink) !important; }
+.menu-btn { display: inline-flex; align-items: center; gap: 6px; font-family: var(--pixel); font-size: 10px !important; letter-spacing: 0.04em; text-transform: uppercase; }
+.app:not(.fight) button.small { font-size: 12px; }
+
+/* Inputs: sunk into the panel. */
+.name-input, .code-input, .chat-form input { border: 2px solid var(--ink) !important; border-radius: 2px !important; background: #0c0d11 !important; box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.5), 0 1px 0 var(--bevel); }
+.name-input:focus, .code-input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* Panels: every card, row and tile on the menus. */
+.career-status, .career-tabs, .lobby-card, .menu-card, .gym, .move-row, .perk, .career-tiles .tile, .achievement, .hall-row,
+.offers .contract, .results-fold, .moves-summary, div.train-attr, .career-create-fighter, .opponent, .difficulty, .nickname-chip,
+.perk-chip, .modal, .fight-poster {
+  border: 2px solid var(--ink) !important; border-radius: 3px !important;
+  box-shadow: inset 0 0 0 1px #353a45, inset 0 3px 0 var(--bevel), 0 3px 0 var(--ink);
+}
+.lobby-card, .menu-card, .gym, .move-row, .perk, .career-tiles .tile, .achievement, .hall-row, .offers .contract, .results-fold,
+.moves-summary, div.train-attr, .career-create-fighter, .opponent, .difficulty { background: linear-gradient(180deg, #22252d, #1c1f26) !important; }
+.menu-card:hover:not(:disabled), .opponent:hover, .difficulty:hover { background: linear-gradient(180deg, #2a2e37, #23262e) !important; }
+/* A coloured panel keeps its colour as the inner line, so it still reads at a glance. */
+.fight-night, .home-nudge { box-shadow: inset 0 0 0 2px #2f9e5b, inset 0 4px 0 var(--bevel), 0 3px 0 var(--ink) !important; }
+.gym.mine, .menu-card.tutorial, .notice-modal { box-shadow: inset 0 0 0 2px #3b6fd6, inset 0 4px 0 var(--bevel), 0 3px 0 var(--ink) !important; }
+.achievement.got, .perk.on, .offers .contract.title, .hall-row.inducted, .mic, .tape-modal, .nickname-chip.on, .perk-chip[open], .fight-poster.title { box-shadow: inset 0 0 0 2px #b8901f, inset 0 4px 0 var(--bevel), 0 3px 0 var(--ink) !important; }
+.difficulty.selected, .face-option.selected { box-shadow: inset 0 0 0 2px var(--gold), 0 3px 0 var(--ink) !important; }
+.gym.locked, .perk.locked, .move-row.locked, .move-row.benched, .achievement:not(.got) { box-shadow: inset 0 0 0 1px #2b2f38, 0 3px 0 var(--ink); }
+
+/* The career shell: wider on a desktop, so the screens get room. */
+.career { width: min(760px, 100%); gap: 14px; }
+.career-screen { gap: 14px; }
+.career-screen .lobby-card { width: 100%; }
+
+/* Status bar: your fighter in a framed slot, the name big, popularity and cash as game counters. */
+.career-status { background: linear-gradient(180deg, #262a33, #1b1e25) !important; padding: 8px 12px; gap: 14px; }
+.career-status > .fighter-preview { flex: none; padding: 2px 4px 0; background: radial-gradient(ellipse at 50% 90%, rgba(59, 130, 246, 0.25), transparent 70%), #0c0d11; border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px #353a45; }
+.career-status-text strong { font-family: var(--display); font-weight: 400; font-size: 26px; letter-spacing: 0.04em; line-height: 1; }
+.career-status-text .muted { font-size: 12px; }
+.career-pop, .career-cash { display: inline-flex; align-items: center; gap: 6px; font-family: var(--pixel); font-weight: 400; font-size: 13px; padding: 5px 9px 4px; border-radius: 2px; border: 2px solid var(--ink); background: #0c0d11; box-shadow: inset 0 0 0 1px #3a3018, 0 2px 0 var(--ink); }
+.career-pop { color: var(--gold); }
+.career-cash { color: var(--cash); box-shadow: inset 0 0 0 1px #1d4a30, 0 2px 0 var(--ink); }
+
+/* Tab bar: a strip of slots; the open one lifts up in gold. */
+.career-tabs { background: #14161b !important; padding: 5px; gap: 5px; }
+.career-tab { border: 2px solid transparent; border-radius: 2px; padding: 8px 2px 6px; gap: 5px; color: #7d828c; transition: transform 0.08s, background 0.12s; }
+.career-tab:hover { background: #1f2229; color: var(--text); }
+.career-tab.active { color: var(--gold); background: linear-gradient(180deg, #343026, #24221c); border-color: var(--ink); box-shadow: inset 0 0 0 1px #8a6c1c, inset 0 3px 0 rgba(255, 255, 255, 0.06), 0 3px 0 var(--ink); transform: translateY(-2px); }
+.tab-icon { display: flex; height: 22px; }
+.tab-label { font-family: var(--pixel); font-weight: 400; font-size: 10px; letter-spacing: 0.02em; }
+.tab-badge { top: 1px; right: calc(50% - 28px); min-width: 18px; padding: 2px 4px 1px; border-radius: 2px; border: 2px solid var(--ink); background: #e0402f; font-family: var(--pixel); font-weight: 400; font-size: 9px; line-height: 12px; box-shadow: 0 2px 0 var(--ink); }
+
+/* Screen titles: display type with a gold block in front; section labels in the pixel font with a dotted rule after. */
+.screen-head h2, .welcome > h2 { display: flex; align-items: center; gap: 10px; font-size: 32px; line-height: 1; }
+.screen-head h2::before, .welcome > h2::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--gold); box-shadow: 0 0 0 2px var(--ink), 3px 3px 0 2px var(--ink); }
+.career h3, .modal-body h3 { display: flex; align-items: center; gap: 10px; font-family: var(--pixel); font-weight: 400; font-size: 11px; letter-spacing: 0.04em; color: #a3a8b2; }
+.career h3::after, .modal-body h3::after { content: ""; flex: 1; height: 2px; background: repeating-linear-gradient(90deg, #353a45 0 4px, transparent 4px 8px); }
+.screen-note { line-height: 1.45; }
+
+/* Small labels and tags in the pixel font. */
+.gym-tag, .contract-tag, .league-tag, .maxed, .achievement-xp, .career-badge, .perk-slot-tag, .phase-chip, .moves-xp span, .career-tiles .tile > .muted:first-child,
+.results-fold > summary, .card-tab, .stats-tabs button, .tape-table th, .stats-table th, .poster-foot { font-family: var(--pixel); font-weight: 400 !important; letter-spacing: 0.02em; }
+.career-tiles .tile > .muted:first-child { font-size: 10px; text-transform: uppercase; }
+.results-fold > summary { font-size: 11px; }
+.results-fold > summary .muted { font-family: system-ui, sans-serif; }
+.stats-table th, .tape-table th { font-size: 10px; }
+
+/* Tiles: the label small on top, the number big under it. */
+.career-tiles { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.career-tiles .tile strong { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: 0.04em; line-height: 1.05; }
+.train-attr strong { font-family: var(--display); font-weight: 400; font-size: 26px; line-height: 1; }
+.moves-xp { border: 2px solid var(--ink) !important; border-radius: 2px; background: #0c0d11; box-shadow: inset 0 0 0 1px #353a45; }
+.moves-xp.has { box-shadow: inset 0 0 0 1px #b8901f; }
+.moves-xp strong { font-family: var(--display); font-weight: 400; font-size: 34px; }
+.moves-xp span { font-size: 8px; }
+
+/* Chips and sub-tabs: square, outlined. */
+.phase-chip { border-radius: 2px !important; font-size: 11px !important; }
+.phase-chip.on { color: var(--gold); box-shadow: inset 0 0 0 1px #8a6c1c, 0 1px 0 var(--ink) !important; }
+.card-tab { font-size: 11px; }
+.card-tab.active { color: var(--gold); border-bottom: 3px solid var(--gold); }
+.nickname-chip, .perk-chip { border-radius: 2px !important; }
+
+/* Tables: a header strip and alternate rows, like a stats screen. */
+.career .stats-table, .modal .stats-table { border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); background: #1b1e25; }
+.career .stats-table th, .modal .stats-table th { background: #14161b; color: #a3a8b2; border-bottom: 2px solid var(--ink); }
+.career .stats-table tbody tr:nth-child(even) td, .modal .stats-table tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.025); }
+.career .stats-table td { border-bottom-color: #262a32; }
+.stats-table tr.me td { color: var(--gold) !important; }
+
+/* Modals: a framed window with a title strip. */
+.modal { background: #1c1f26 !important; }
+.modal-head { background: linear-gradient(180deg, #2a2e37, #22252d); border-bottom: 2px solid var(--ink); }
+.modal-head h2 { font-family: var(--display); font-weight: 400; font-size: 26px; letter-spacing: 0.04em; line-height: 1; }
+.modal-backdrop { background: rgba(5, 6, 9, 0.72); }
+
+/* The bar along the top of the menus. */
+.app:not(.fight) > header { padding: 2px 0 6px; border-bottom: 2px solid #1d2027; }
+.app:not(.fight) > header:has(.home-title) { border-bottom: none; }
+footer { border-top: 2px solid #1d2027; }
+
+/* Fighter tiles, mode cards and the online lobby. */
+.menu-card strong, .opponent strong { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: 0.04em; line-height: 1; }
+.lobby-card .game-code { font-family: var(--pixel); font-weight: 400; letter-spacing: 0.15em; color: var(--gold); }
+.difficulty strong { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: 0.04em; }
+
+@media (max-width: 480px) {
+  .career-status { padding: 6px 8px; gap: 8px; }
+  .career-status-text strong { font-size: 22px; }
+  .career-pop, .career-cash { font-size: 11px; padding: 4px 7px 3px; }
+  .career-tabs { padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); gap: 2px; border-width: 2px 0 0 !important; border-radius: 0 !important; box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.5) !important; }
+  .career-tab { padding: 6px 0 4px; }
+  .career-tab.active { transform: translateY(-3px); }
+  .tab-label { font-size: 7px; letter-spacing: 0; }
+  .tab-badge { right: calc(50% - 24px); }
+  .screen-head h2, .welcome > h2 { font-size: 28px; }
+  .career-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.career-tab { color: #8d929c; }
+
+/* A plain call to action (a title, a line, a button) reads left to right on a wider screen: the button sits at the end. */
+@media (min-width: 600px) {
+  .career-screen .lobby-card:not(:has(.fight-poster, .scouting, details, table, .menu, .mic-options, .row:nth-of-type(2), img, svg)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 3px; align-items: center; text-align: left; padding: 14px 16px;
+  }
+  .career-screen .lobby-card:not(:has(.fight-poster, .scouting, details, table, .menu, .mic-options, .row:nth-of-type(2), img, svg)) > :not(button):not(.row) { grid-column: 1; }
+  .career-screen .lobby-card:not(:has(.fight-poster, .scouting, details, table, .menu, .mic-options, .row:nth-of-type(2), img, svg)) > :is(button, .row) { grid-column: 2; grid-row: 1 / span 4; justify-self: end; }
+}
+.career-screen .lobby-card > strong { font-size: 16px; }
+.career-tiles .tile strong { font-size: 21px; }
+.move-pile-head strong, .move-pile-head > span:first-child { font-family: var(--pixel); font-weight: 400; font-size: 11px; color: #a3a8b2; }
+@media (max-width: 480px) { .career-tiles .tile strong { font-size: 18px; } }
+/* Achievements two by two on a wider screen: the list is long. */
+@media (min-width: 640px) { .achievements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.app:not(.fight) .build-slider input { accent-color: var(--gold); }
+/* A modal's colour goes on its frame: the title strip would cover an inner line. */
+.notice-modal { border-color: #3b6fd6 !important; box-shadow: 0 0 0 2px var(--ink), 0 6px 0 2px var(--ink) !important; }
+.tape-modal, .modal.mic { border-color: #b8901f !important; box-shadow: 0 0 0 2px var(--ink), 0 6px 0 2px var(--ink) !important; }

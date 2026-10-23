@@ -18,6 +18,8 @@ import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } fro
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, CardDetails } from "./Hand";
+import { Icon } from "./icons";
+import type { IconName } from "./icons";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportKit, sportLabel, sportRounds } from "../career/sport";
 import type { CareerPath, Sport } from "../career/sport";
@@ -1829,13 +1831,13 @@ function DealSummary({ career }: { career: Career }) {
 
 type Tab = "home" | "gym" | "moves" | "contracts" | "rankings" | "profile";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Home", icon: "🏠" },
-  { id: "gym", label: "Gym", icon: "🥊" },
-  { id: "moves", label: "Moves", icon: "🥋" },
-  { id: "contracts", label: "Contracts", icon: "📝" },
-  { id: "rankings", label: "Rankings", icon: "🏆" },
-  { id: "profile", label: "Profile", icon: "👤" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "gym", label: "Gym", icon: "punch" },
+  { id: "moves", label: "Moves", icon: "belt" },
+  { id: "contracts", label: "Contracts", icon: "scroll" },
+  { id: "rankings", label: "Rankings", icon: "trophy" },
+  { id: "profile", label: "Profile", icon: "person" },
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
@@ -2049,15 +2051,15 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
             {sport ? `${sport.wins}-${sport.losses}-${sport.draws} ${sportLabel(sport.sport).toLowerCase()}${sport.streak >= 2 ? ` · won ${sport.streak} straight` : ""} · age ${ageOf(circuit)}` : <>{me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}</>}
           </span>
         </div>
-        <div className="career-pop" title={`Popularity: ${popularityLabel(career.popularity.score)}`}>⭐ {career.popularity.score}</div>
-        <div className="career-cash">{money(career.training.cash)}</div>
-        <button className="small" onClick={onExit} title="Back to the main menu">☰ Menu</button>
+        <div className="career-pop" title={`Popularity: ${popularityLabel(career.popularity.score)}`}><Icon name="star" size={14} /> {career.popularity.score}</div>
+        <div className="career-cash"><Icon name="coin" size={14} /> {money(career.training.cash)}</div>
+        <button className="small menu-btn" onClick={onExit} title="Back to the main menu"><Icon name="menu" size={12} /> Menu</button>
       </div>
 
       <nav className="career-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={`career-tab ${tab === t.id ? "active" : ""}`} onClick={() => go(t.id)}>
-            <span className="tab-icon">{t.icon}</span>
+            <span className="tab-icon"><Icon name={t.icon} size={22} /></span>
             <span className="tab-label">{t.label}</span>
             {badge[t.id] && <span className="tab-badge">{badge[t.id]}</span>}
           </button>

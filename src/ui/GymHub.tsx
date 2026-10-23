@@ -17,6 +17,8 @@ import { scout } from "../ai";
 import { FighterPreview } from "./LookPicker";
 import { Flag } from "./Flag";
 import { brief } from "./Hand";
+import { Icon } from "./icons";
+import type { IconName } from "./icons";
 import { formatClock } from "./stats";
 
 /** No gym yet: name it, and pick the region whose leagues it's in. */
@@ -58,12 +60,12 @@ export function GymStart({ onStart }: { onStart: (name: string, home: Home) => v
 
 type Tab = "home" | "fighters" | "scout" | "gym" | "history";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Fight night", icon: "🏠" },
-  { id: "fighters", label: "Fighters", icon: "🥊" },
-  { id: "scout", label: "Hire", icon: "📝" },
-  { id: "gym", label: "Gym", icon: "🏋️" },
-  { id: "history", label: "History", icon: "📜" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "home", label: "Fight night", icon: "home" },
+  { id: "fighters", label: "Fighters", icon: "person" },
+  { id: "scout", label: "Hire", icon: "scroll" },
+  { id: "gym", label: "Gym", icon: "punch" },
+  { id: "history", label: "History", icon: "trophy" },
 ];
 
 const METHOD = { KO: "KO", submission: "Submission", pin: "Pin", decision: "Decision", towel: "Towel" } as const;
@@ -127,13 +129,13 @@ export function GymHub({ gym: g, onChange, onBout, onClose, onExit }: {
           <strong><Flag country={g.home.country} /> {g.name}</strong>
           <span className="muted">{lvl.name} · {g.roster.length}/{ROSTER_MAX} fighters · {g.home.region}</span>
         </div>
-        <div className="career-cash">{money(g.cash)}</div>
-        <button className="small" onClick={onExit} title="Back to the main menu">☰ Menu</button>
+        <div className="career-cash"><Icon name="coin" size={14} /> {money(g.cash)}</div>
+        <button className="small menu-btn" onClick={onExit} title="Back to the main menu"><Icon name="menu" size={12} /> Menu</button>
       </div>
       <nav className="career-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={`career-tab ${tab === t.id ? "active" : ""}`} onClick={() => go(t.id)}>
-            <span className="tab-icon">{t.icon}</span>
+            <span className="tab-icon"><Icon name={t.icon} size={22} /></span>
             <span className="tab-label">{t.label}</span>
             {badge[t.id] && <span className="tab-badge">{badge[t.id]}</span>}
           </button>
