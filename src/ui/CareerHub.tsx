@@ -664,7 +664,8 @@ function attrValue(build: FighterBuild, attr: Attribute): number {
   return attr === "hp" ? build.health : attr === "stamina" ? build.stamina : build.areas[attr];
 }
 
-/** The Gym screen: your money, your gym, what the last fight paid, points to put into your fighter, and the gyms you could move to. */
+/** The Gym screen, in three parts: your gym (money, what the last fight paid, points to put into your fighter, and the gyms you
+ * could move to), then your coach and the coaches you could hire, then the same for cutmen. */
 function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
   career: Career;
   /** A fight's on: points spent now wouldn't count in it, so they wait. */
@@ -676,9 +677,16 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
   const { training: t, payday } = career;
   const build = buildOf(t);
   const gym = GYMS[t.gym];
+  const [view, setView] = useState<"gym" | "coach" | "cutman">("gym");
   return (
     <>
       <div className="screen-head"><h2>Gym</h2></div>
+      <div className="card-tabs moves-tabs">
+        <button className={`card-tab ${view === "gym" ? "active" : ""}`} onClick={() => setView("gym")}>Gym{t.points > 0 && <span className="muted"> {t.points}</span>}</button>
+        <button className={`card-tab ${view === "coach" ? "active" : ""}`} onClick={() => setView("coach")}>Coaches</button>
+        <button className={`card-tab ${view === "cutman" ? "active" : ""}`} onClick={() => setView("cutman")}>Cutmen</button>
+      </div>
+      {view !== "gym" ? <CornerCrew career={career} role={view} midFight={midFight} onCrew={onCrew} /> : <>
       <div className="career-tiles training-tiles">
         <div className="tile"><span className="muted">Cash</span><strong>{money(t.cash)}</strong></div>
         <div className="tile"><span className="muted">Purse</span><strong>{money(currentPurse(career))} + {money(currentPurse(career))} to win</strong></div>
@@ -708,7 +716,6 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
           </button>
         ))}
       </div>
-      <CornerCrew career={career} midFight={midFight} onCrew={onCrew} />
       <h3>Gyms</h3>
       <div className="gyms">
         {Object.values(GYMS).map((g) => {
@@ -746,14 +753,15 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
           );
         })}
       </div>
+      </>}
     </>
   );
 }
 
 export type CrewChange = { hire: string } | { release: CrewRole };
 
-/** Your corner between rounds: who's in it, what they give back, and who else you could hire. */
-function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: boolean; onCrew: (change: CrewChange) => void }) {
+/** One seat in your corner between rounds (the coach's or the cutman's): who's in it, what they give back, and who else you could hire. */
+function CornerCrew({ career, role, midFight, onCrew }: { career: Career; role: CrewRole; midFight: boolean; onCrew: (change: CrewChange) => void }) {
   const t = career.training;
   const popularity = career.popularity.score;
   const now = cornerCrew(t);
@@ -761,7 +769,7 @@ function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: bo
   const row = (role: CrewRole, m: CrewMember | null) => (
     <div className="gym mine">
       <div className="gym-text">
-        <strong>{role === "coach" ? "Coach" : "Cutman"}: {m ? m.name : "nobody"}</strong>
+        <strong>{m ? m.name : "Nobody"}</strong>
         <span className="muted">
           {m ? `${crewLine(m)} between rounds` : "Nobody to close the cuts: health never comes back mid-fight."}
           {m && (m.gym ? ` · comes with ${GYMS[m.gym].name}` : ` · ${money(m.fee)} a fight`)}
@@ -777,27 +785,25 @@ function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: bo
   );
   return (
     <>
-      <h3>Your corner</h3>
       <p className="muted train-hint">
-        Between rounds everyone gets +{DEFAULT_CONFIG.roundStamina} stamina and +{DEFAULT_CONFIG.areaRoundRegen} head, body and legs. Your coach gets you more of both, and a cutman gets health back, which nothing else does.
+        Between rounds everyone gets +{DEFAULT_CONFIG.roundStamina} stamina and +{DEFAULT_CONFIG.areaRoundRegen} head, body and legs.{" "}
+        {role === "coach" ? "Your coach gets you more of both." : "A cutman gets health back, which nothing else does."}
         {fee > 0 && ` Your hired crew cost ${money(fee)} a fight; if you can't pay, they walk.`}
         {midFight && " Changes wait until this fight's done."}
       </p>
-      <div className="gyms">
-        {row("coach", now.coach)}
-        {row("cutman", now.cutman)}
-      </div>
-      <h3>Hire</h3>
+      <h3>{role === "coach" ? "Your coach" : "Your cutman"}</h3>
+      <div className="gyms">{row(role, role === "coach" ? now.coach : now.cutman)}</div>
+      <h3>{role === "coach" ? "Coaches for hire" : "Cutmen for hire"}</h3>
       <p className="muted train-hint">They'll take your call once you're popular enough ({popularity} popularity now). Hired crew go with you if you change gyms.</p>
       <div className="gyms">
-        {HIREABLE.map((m) => {
+        {HIREABLE.filter((m) => m.role === role).map((m) => {
           const hired = t.crew?.[m.role] === m.id;
           const why = cantHire(t, popularity, m.id);
           const replaces = m.role === "coach" ? now.coach : now.cutman;
           return (
             <div key={m.id} className={`gym ${hired ? "mine" : ""} ${popularity < m.popularity ? "locked" : ""}`}>
               <div className="gym-text">
-                <strong>{m.name} <span className="muted">· {m.role}</span></strong>
+                <strong>{m.name}</strong>
                 <span className="muted">{crewLine(m)} between rounds · {money(m.fee)} a fight{popularity < m.popularity && ` · 🔒 ${m.popularity} popularity`}</span>
                 <span className="muted">{m.blurb}</span>
               </div>
