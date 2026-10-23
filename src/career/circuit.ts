@@ -2,6 +2,7 @@
 // and the UHC), the fighters in each, their rankings, and the fight cards they all fight on. A card every two months, so a fight every four for you (three a year); everyone gets older, and retires at 45.
 // Pure and seeded: the same circuit and the same results always play out the same way.
 
+import { TUNE, sa } from "../engine/tune";
 import { bjjMmaBot, boxerBot, karateBot, muayThaiBot, wrestlerBot } from "../ai";
 import type { Bot } from "../ai";
 import { AREAS, DEFAULT_CONFIG, getCard, leveledId, maxLevel, perkedId } from "../engine";
@@ -160,9 +161,9 @@ export function healthRange(level: Level): [number, number] {
 export function cpuBuild(f: CircuitFighter): { health: number; stamina: number; areas: Record<Area, number> } {
   const t = (k: Trainable) => f.trained?.[k] ?? 0;
   return {
-    health: f.health,
+    health: Math.round(f.health * TUNE.hp),
     stamina: DEFAULT_CONFIG.maxStamina + t("stamina"),
-    areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + t(a)])) as Record<Area, number>,
+    areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + sa(t(a))])) as Record<Area, number>,
   };
 }
 

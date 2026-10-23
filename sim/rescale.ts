@@ -2,66 +2,15 @@
 // length, comebacks, upsets and perks. One variant per process (card variants are cached).
 // npx tsx sim/rescale.ts <variant> [games]
 
-import { ATTACKS, DEFENSES, DEFAULT_CONFIG, PERKS, perkedId } from "../src/engine";
+import { H, cfg2 as cfg, games, name, table } from "./rescaleApply";
+import { PERKS, perkedId } from "../src/engine";
 import type { DeckList, GameState } from "../src/engine";
-import { TUNE } from "../src/engine/tune";
 import { computeStats } from "../src/engine/stats";
 import { STYLE_BOTS, heuristicBot } from "../src/ai";
 import { STYLES } from "../src/career/circuit";
 import type { Style } from "../src/career/circuit";
 import { playBots } from "../src/match/autoFight";
 import type { AutoFighter } from "../src/match/autoFight";
-
-interface Variant {
-  hp: number; // multiplier on max health
-  area: number; // multiplier on head/body/legs
-  dmg: (d: number, id: string) => number;
-  counter: (c: number) => number;
-  bonus: number; // flat perk/training damage & health bonuses
-  card?: (c: (typeof ATTACKS)[number], orig: number) => void; // cost tweaks
-}
-const pow = (p: number, k: number) => (d: number) => (d <= 0 ? 0 : Math.max(1, Math.round(k * d ** p)));
-const V: Record<string, Variant> = {
-  today: { hp: 1, area: 1, dmg: (d) => d, counter: (c) => c, bonus: 1 },
-  linear: { hp: 10 / 3, area: 10 / 3, dmg: pow(1, 10 / 3), counter: pow(1, 10 / 3), bonus: 10 / 3 },
-  hpOnly: { hp: 1.5, area: 1.5, dmg: (d) => d, counter: (c) => c, bonus: 1 },
-  wide15: { hp: 10 / 3, area: 10 / 3, dmg: pow(1.5, 20 / 6 ** 1.5), counter: pow(1.5, 20 / 6 ** 1.5), bonus: 10 / 3 },
-  wide2: { hp: 10 / 3, area: 10 / 3, dmg: pow(2, 20 / 36), counter: pow(2, 20 / 36), bonus: 10 / 3 },
-  // wide15, but the big shots pay for it: +1 stamina and +2 whiff for every 2 points of original damage over 4.
-  wide15cost: {
-    hp: 10 / 3, area: 10 / 3, dmg: pow(1.5, 20 / 6 ** 1.5), counter: pow(1.5, 20 / 6 ** 1.5), bonus: 10 / 3,
-    card: (c, d) => { const x = Math.max(0, Math.floor((d - 4) / 2) + (d > 4 ? 1 : 0)); c.stamina += x; if (c.whiffStamina) c.whiffStamina += 2 * x; },
-  },
-  // wide15cost with bigger body bars, so one big shot doesn't drop you.
-  wide15costBars: {
-    hp: 10 / 3, area: 4.5, dmg: pow(1.5, 20 / 6 ** 1.5), counter: pow(1.5, 20 / 6 ** 1.5), bonus: 10 / 3,
-    card: (c, d) => { const x = Math.max(0, Math.floor((d - 4) / 2) + (d > 4 ? 1 : 0)); c.stamina += x; if (c.whiffStamina) c.whiffStamina += 2 * x; },
-  },
-};
-
-const name = process.argv[2] ?? "today";
-const games = Number(process.argv[3] ?? 100);
-const v = V[name];
-if (!v) throw new Error(`variant? ${Object.keys(V).join(" ")}`);
-
-// ---- apply ----
-const table: Record<string, number> = {};
-for (const c of ATTACKS) {
-  const d = c.damage;
-  if (d > 0) c.damage = v.dmg(d, c.id);
-  v.card?.(c, d);
-  table[c.id] = c.damage;
-}
-for (const c of DEFENSES) if (c.counter > 0) c.counter = v.counter(c.counter);
-const cfg = DEFAULT_CONFIG;
-const r = (n: number) => Math.round(n);
-cfg.maxHealth = r(cfg.maxHealth * v.hp);
-cfg.areaHealth = r(cfg.areaHealth * v.area);
-cfg.areaKnockdownReset = r(cfg.areaKnockdownReset * v.area);
-cfg.areaRoundRegen = r(cfg.areaRoundRegen * v.area);
-TUNE.bonus = v.bonus;
-TUNE.area = v.area;
-const H = (h: number) => r(h * v.hp);
 
 // ---- 1. styles round robin ----
 const bots = [...STYLE_BOTS, heuristicBot];
