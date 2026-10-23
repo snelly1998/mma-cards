@@ -1049,6 +1049,8 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     if (down && finisher) down.fellAt = Math.max(finisher.delayMs + 120, ownLast ? ownLast.delayMs + 260 : 0);
     const fell = f.downed || !!finisher;
     const downFx = down && ((down.rose && !fell) || (down.fellAt !== null && fell)) ? { rose: down.rose, fellAt: fell ? down.fellAt : null } : null;
+    // Knocked down, taken down, swept or tied up this turn: the label waits until they're there.
+    const labelAt = scene ? null : downFx?.fellAt != null ? downFx.fellAt + FALL_MS : slamFx ? landsAt(slamFx) : shift ? shift.at + shift.ms : null;
     // Lying, the position label goes under them (the top fighter covers their middle); kneeling or mounted, it sits
     // just over the head.
     const headY = lying ? (f.guard ? 26 : 14) : onTop ? -FIGURE_HEIGHT + lower + (state.mount ? 2 : 16) : -FIGURE_HEIGHT - 6;
@@ -1100,8 +1102,8 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
           </g>
         )}
         {!decision && !celebrate && (state.phase !== "standing" || f.downed) && (
-          // Knocked down this turn: the label waits until they've hit the canvas.
-          <text key={`label-${effects?.key ?? 0}`} x={clinched && !f.downed ? -facing * 18 : 0} y={headY} className={`guard-label ${downFx?.fellAt != null ? "after-fall" : ""}`} style={downFx?.fellAt != null ? { animationDelay: `${downFx.fellAt + FALL_MS}ms` } : undefined}>
+          // Knocked or taken down this turn: the label waits until they're there.
+          <text key={`label-${effects?.key ?? 0}`} x={clinched && !f.downed ? -facing * 18 : 0} y={headY} className={`guard-label ${labelAt !== null ? "after-fall" : ""}`} style={labelAt !== null ? { animationDelay: `${labelAt}ms` } : undefined}>
             {f.downed
               ? "DOWN"
               : state.phase === "clinch"
@@ -1630,10 +1632,12 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
           })()}
           {fx.map((a, i) => {
             const { x, y } = screen(a.at);
+            // Tied up or on the mat, the position labels sit over their heads: these float above them.
+            const labelLift = state.phase === "standing" ? 0 : 12;
             const atk = screen(state.fighters[a.fighter].hex);
             return (
               <g key={`t${i}`}>
-                {a.label && <text x={x} y={y - FIGURE_HEIGHT - 4} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + (a.clash ? CLASH_HIT_MS + 200 : a.stunned ? 420 : 120)}ms` }}>
+                {a.label && <text x={x} y={y - FIGURE_HEIGHT - 4 - labelLift} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + (a.clash ? CLASH_HIT_MS + 200 : a.stunned ? 420 : 120)}ms` }}>
                   {a.label}
                 </text>}
                 {a.counterLabel && (
