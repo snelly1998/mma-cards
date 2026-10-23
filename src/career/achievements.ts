@@ -33,7 +33,7 @@ export function winStreak(c: Career): number {
 const wonIt = (f?: FightResult) => f?.outcome === "win";
 /** You've fought at this level or higher (or signed there). */
 const reached = (c: Career, level: Level) =>
-  levelRank(c.circuit.level) >= levelRank(level) || c.history.some((h) => levelRank(h.level ?? "amateur") >= levelRank(level));
+  levelRank(c.circuit.level) >= levelRank(level) || c.history.some((h) => !h.shortNotice && levelRank(h.level ?? "amateur") >= levelRank(level));
 const heldBelt = (c: Career, level: Level) =>
   champion(c.circuit, level) === PLAYER || c.history.some((h) => h.title && h.outcome === "win" && !h.sport && (h.level ?? "amateur") === level);
 
