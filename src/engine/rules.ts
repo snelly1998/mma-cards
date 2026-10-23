@@ -57,6 +57,8 @@ export function cardUsable(state: GameState, id: FighterId, card: Card): boolean
   if (state.phase === "ground" && state.mount) {
     if (card.kind === "attack" && (card.target === "sub" || card.target === "gnp" || card.target === "trip") && pos === "bottom") return false;
     if (card.kind === "movement" && card.move === "pass" && pos === "top") return false;
+    // Nobody stands up from under mount: escape to guard with a Pass first.
+    if (card.kind === "movement" && card.move === "getup" && pos === "bottom") return false;
   }
   return true;
 }

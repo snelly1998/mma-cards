@@ -55,7 +55,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Move + Guard</strong> — one movement slot plus one defense card.</li>
             <li><strong>Double move</strong> — two movement slots (two different cards, a card and Rest, or Rest twice).</li>
           </ul>
-          <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn (unless <em>winded</em>).</p>
+          <p><strong>Rest</strong> is always available, fills a movement slot, and gives +{cfg.restStamina} stamina. Everyone also regains {cfg.staminaRegen} stamina at the end of every turn (unless <em>winded</em>, or <em>ridden</em>: ending a turn on your back on the ground).</p>
           <p>Standing movement cards: <strong>Step</strong> (any adjacent hex), <strong>Circle</strong> (an adjacent hex at the same distance from the opponent), <strong>Lunge</strong> (two hexes in a straight line). You can't move onto the opponent's hex or off the board; the outer ring is the cage.</p>
           <p>Hover a card (on a phone, press and hold it, or tap its <strong>i</strong>) to see every number on it.</p>
 
@@ -148,9 +148,9 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <p>A landed <strong>Takedown</strong> (the fastest attack; Sprawl stops it; the career-only Lunging Takedown shoots from reach 2 and carries you in, and the career-only Imanari Roll ({imanari.stamina} stamina) rolls into a heel hook that drains {imanari.staminaDamage} stamina on the way down and taps them if that leaves them at 0) or <strong>Trip</strong> puts the fight on the ground with the attacker on <strong>top</strong>, in guard. Ground attacks always reach.</p>
           <ul>
             <li><strong>Ground and Pound</strong> — top fighter only. Crits from mount. Under mount a timed Block can't counter: it just <strong>blocks</strong> the strike completely — no damage either way, no whiff cost.</li>
-            <li><strong>Armbar</strong> ({sub.stamina} stamina), the basic submission — either fighter, except from the bottom of mount. A clean one drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose.</li>
+            <li><strong>Armbar</strong> ({sub.stamina} stamina), the basic submission — either fighter, except from the bottom of mount. A clean one drains {sub.staminaDamage} stamina, and if that leaves the victim at <strong>0</strong> (checked before the end-of-turn regen), they tap. Running empty on the ground is how you lose, and on your back you're <strong>ridden</strong>: no end-of-turn stamina regen until you get out from under.</li>
             <li><strong>Pass</strong> ({card("pass").stamina} stamina) — from <strong>top</strong>: pass to <strong>mount</strong> (you can't pass further from there). From the <strong>bottom</strong> in guard: reverse and come out on top. From under <strong>mount</strong>: escape back to guard (they stay on top). Block Pass stops any of these.</li>
-            <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position: back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover ({drain("block_getup")} / {drain("block_pass")} stamina).</li>
+            <li><strong>Getup</strong> ({card("getup").stamina} stamina) — either fighter, from any position except the bottom of mount (Pass out to guard first): back to standing unless the opponent holds Block Getup. Timed Block Getup / Block Pass also drain the mover ({drain("block_getup")} / {drain("block_pass")} stamina).</li>
           </ul>
           <p>Ground movement cards: {names("ground", "movement")}, plus Rest.</p>
 

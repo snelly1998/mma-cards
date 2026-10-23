@@ -45,6 +45,7 @@ src/net/      Play-a-friend over WebRTC (PeerJS). protocol.ts is the wire format
 
 sim/simulate.ts   bot-vs-bot statistics (win rate, KO rate, landed/whiffed/countered per game)
 sim/styles.ts     the four styles round robin, both corners: win rates and how fights end
+sim/ground.ts     the ground game: time on the mat, how long trips last, mount, getups and how trips end
 sim/sports.ts     boxing and wrestling bot-vs-bot: every fight ends, no illegal cards, how they end
 ```
 
