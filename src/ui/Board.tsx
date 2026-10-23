@@ -264,7 +264,7 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         break;
       case "attackCancelled":
         // A cancelled attack is never thrown, so there's no arc to flash — just the label.
-        out.push({ ...base, arc: [], at: attackerHex, label: e.reason === "stunned" ? "STUNNED" : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, grapple: null });
+        out.push({ ...base, arc: [], at: attackerHex, label: e.reason === "stunned" ? (e.by ? "TOO SLOW" : "STUNNED") : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, grapple: null });
         break;
     }
   }

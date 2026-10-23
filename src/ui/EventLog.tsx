@@ -123,23 +123,24 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return e.reason === "hit" ? `The shot knocks ${s.whose(e.fighter)} guard out of position.` : null;
     case "attackWhiff":
       if (e.bit) return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "bites", "bite")} on ${s.whose(e.fighter)} Feint and ${s.v(other(e.fighter), "drops", "drop")} the guard!`;
-      if ((getCard(e.card) as AttackCard).feint) return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "doesn't", "don't")} bite on the Feint.`;
+      if ((getCard(e.card) as AttackCard).feint) return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "doesn't", "don't")} bite on the Feint — no guard up to drop.`;
       return e.slipped
-        ? `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "slips", "slip")} ${s.whose(e.fighter)} ${card(e.card)} — nothing but air.`
-        : `${s.Whose(e.fighter)} ${card(e.card)} misses.`;
+        ? `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "slips", "slip")} ${s.whose(e.fighter)} ${card(e.card)} — Head Movement beats head strikes, nothing but air.`
+        : `${s.Whose(e.fighter)} ${card(e.card)} misses — ${s.who(other(e.fighter)) === "You" ? "you weren't" : `${s.who(other(e.fighter))} wasn't`} in its path.`;
     case "attackParried": {
       const def = other(e.fighter);
       if (e.mounted) return `${s.who(def)} ${s.v(def, "covers", "cover")} up and ${s.v(def, "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)} — nothing gets through.`;
-      return `${s.who(def)} ${s.v(def, "sees", "see")} ${s.whose(e.fighter)} ${card(e.card)} coming and ${s.v(def, "COUNTERS", "COUNTER")}${e.counter ? ` for ${e.counter}` : ""}!`;
+      return `${s.who(def)} ${s.v(def, "sees", "see")} ${s.whose(e.fighter)} ${card(e.card)} coming and ${s.v(def, "COUNTERS", "COUNTER")}${e.counter ? ` for ${e.counter}` : ""}! A guard played the same turn stops it cold.`;
     }
     case "attackBlocked":
-      return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)}, but ${e.damage} still gets through.`;
+      return `${s.who(other(e.fighter))} ${s.v(other(e.fighter), "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)} with a guard already up${e.damage ? `, but ${e.damage} still gets through` : " — nothing gets through"}.`;
     case "attackLanded": {
       const c = getCard(e.card) as AttackCard;
       const f = e.fighter;
       const passing = e.caughtPassing ? " as they cross the strike" : "";
-      if (c.target === "sub") return `${s.who(f)} ${s.v(f, "locks", "lock")} in a submission — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (${e.damage ? `−${e.damage} health, ` : ""}drained ${e.staminaDamage}).`;
-      if (c.submits) return `${s.who(f)} ${s.v(f, "rolls", "roll")} under with the ${c.name} and ${s.v(f, "comes", "come")} up on a heel hook — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (drained ${e.staminaDamage}).`;
+      const tapsAt = `${s.they(other(f))} tap at 0 stamina`;
+      if (c.target === "sub") return `${s.who(f)} ${s.v(f, "locks", "lock")} in the ${c.name} — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (${e.damage ? `−${e.damage} health, ` : ""}drained ${e.staminaDamage}; ${tapsAt}).`;
+      if (c.submits) return `${s.who(f)} ${s.v(f, "rolls", "roll")} under with the ${c.name} and ${s.v(f, "comes", "come")} up on a heel hook — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (drained ${e.staminaDamage}; ${tapsAt}).`;
       if (!e.damage) return `${s.who(f)} ${s.v(f, "lands", "land")} the ${c.name}.`;
       if (baseId(e.card) === "suplex") return `${s.who(f)} ${s.v(f, "hoists", "hoist")} ${s.whom(other(f))} up and ${s.v(f, "arches", "arch")} back — SUPLEX! (${e.damage})`;
       if (e.crit) {
@@ -154,7 +155,9 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       return e.to ? `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} pushed back.` : `${s.who(e.fighter)} ${s.v(e.fighter, "is", "are")} driven ${edge.into}.`;
     case "attackCancelled":
       return e.reason === "stunned"
-        ? `${s.Whose(e.fighter)} ${card(e.card)} never gets off — beaten to the punch.`
+        ? e.by
+          ? `${s.Whose(e.fighter)} ${card(e.card)}${e.speed !== undefined ? ` (speed ${e.speed})` : ""} never gets off — ${s.whose(other(e.fighter))} ${card(e.by.card)} (speed ${e.by.speed}) is faster, lands first and stuns it.`
+          : `${s.Whose(e.fighter)} ${card(e.card)} never gets off — beaten to the punch by a faster clean hit.`
         : e.reason === "knocked down"
           ? null
           : e.reason === "they're down"
@@ -167,9 +170,9 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
           ? `That kick landed LOW! ${s.who(other(e.fighter))} ${s.v(other(e.fighter), "doubles", "double")} over — a stun, and it takes the wind out of ${s.them(other(e.fighter))}.`
           : `${s.who(e.fighter)} ${s.v(e.fighter, "fingers", "finger")} ${s.whom(other(e.fighter))} in the eye with the Jab — that's a stun!`;
     case "getupBlocked":
-      return `${s.who(e.fighter)} ${s.v(e.fighter, "tries", "try")} to scramble up but ${s.v(e.fighter, "gets", "get")} pinned back down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "tries", "try")} to scramble up but ${s.v(e.fighter, "gets", "get")} pinned back down by ${s.whose(other(e.fighter))} guard${e.timed ? ` — played the same turn, so it costs ${s.them(e.fighter)} stamina too` : ""}.`;
     case "passBlocked":
-      return `${s.who(e.fighter)} ${s.v(e.fighter, "works", "work")} for a pass, but ${s.whom(other(e.fighter))} ${s.v(other(e.fighter), "shuts", "shut")} it down${e.timed ? ` — and it costs ${s.them(e.fighter)}` : ""}.`;
+      return `${s.who(e.fighter)} ${s.v(e.fighter, "works", "work")} for a pass, but ${s.whom(other(e.fighter))} ${s.v(other(e.fighter), "shuts", "shut")} it down with a guard${e.timed ? ` played the same turn, and it costs ${s.them(e.fighter)} stamina too` : ""}.`;
     case "positionChange": {
       const t = e.top;
       const b = other(t);
@@ -202,7 +205,7 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     }
     case "stalemate":
       return {
-        takedown: "Both shoot at the same time and bang heads — nobody goes down.",
+        takedown: "Both land a takedown at the same time and bang heads — two at once cancel out, nobody goes down.",
         submission: `Both lock one in at once — a grinding struggle: the drains cancel out, both lose ${e.stamina ?? 0} stamina, and nobody taps.`,
         position: "A mad scramble in opposite directions — nothing changes.",
       }[e.what];
@@ -220,12 +223,26 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       if (e.winner === "draw") return `The scorecards are in… it's a ${(e.decision?.verdict ?? "draw").toUpperCase()}${e.decision?.verdict.endsWith("draw") ? "" : " DRAW"}.`;
       const w = e.winner;
       if (e.countedOut) return `…eight… nine… TEN! ${s.who(other(w))} can't beat the count. ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
-      if (e.reason === "KO") return `IT'S ALL OVER! ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
+      if (e.reason === "KO") return `IT'S ALL OVER! ${s.Whose(other(w))} health hits 0. ${s.who(w)} ${s.v(w, "wins", "win")} by KNOCKOUT!`;
       if (e.reason === "pin") return `${Array.from({ length: PIN_COUNT }, (_, i) => `${i + 1}…`).join(" ")} THE REFEREE SLAPS THE MAT! ${s.who(w)} ${s.v(w, "wins", "win")} by PIN!`;
-      if (e.reason === "submission") return `THE TAP! ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;
+      if (e.reason === "submission") {
+        const sub = finishingSub(state.log, w);
+        return `THE TAP! The ${sub ? card(sub) : "submission"} drains ${s.whom(other(w))} to 0 stamina. ${s.who(w)} ${s.v(w, "wins", "win")} by SUBMISSION!`;
+      }
       return `The judges' scorecards are in: ${s.who(w)} ${s.v(w, "takes", "take")} the ${e.decision ? `${e.decision.verdict.toUpperCase()} ` : ""}DECISION.`;
     }
   }
+}
+
+/** The submission that finished the fight: the winner's last clean sub in the log. */
+function finishingSub(log: GameEvent[], winner: FighterId): string | null {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i];
+    if (e.type !== "attackLanded" || e.fighter !== winner) continue;
+    const c = getCard(e.card) as AttackCard;
+    if (c.target === "sub" || c.submits) return e.card;
+  }
+  return null;
 }
 
 /** Who an event is about, for its colour in the log (the corner that did it). */
