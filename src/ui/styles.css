@@ -10,6 +10,7 @@
   --sta: #f59e0b;
   --anchor: #f97316;
   --dest: #22c55e;
+  --display: "Bebas Neue", Impact, "Arial Narrow", sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
@@ -247,8 +248,13 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 .fighter-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
 .fighter-name .muted { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar { display: grid; grid-template-columns: 28px 1fr 44px; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; }
-.bar-track { height: 8px; background: #0f1114; border-radius: 4px; overflow: hidden; }
-.bar-fill { height: 100%; transition: width 0.3s; }
+.bar-track { position: relative; height: 8px; background: #0f1114; border-radius: 4px; overflow: hidden; }
+.bar-fill { position: relative; height: 100%; transition: width 0.25s ease-out; }
+/* What a hit just took off: a pale chunk that hangs on, then drains after the fill. */
+.bar-chip { position: absolute; left: 0; top: 0; bottom: 0; background: #fff2d6; transition: width 0.6s ease-in 0.55s; }
+.bar-flash { position: absolute; inset: 0; background: #ff3b3b; mix-blend-mode: screen; opacity: 0; animation: bar-flash 0.5s ease-out; pointer-events: none; }
+@keyframes bar-flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bar-chip { transition: none; } .bar-flash { animation: none; } }
 .bar-fill.hp { background: var(--hp); }
 .bar-fill.sta { background: var(--sta); }
 .bar-num { text-align: right; color: var(--muted); }
@@ -325,23 +331,58 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 .card.movement { border-color: #14532d; }
 .card.rest { border-color: #52525b; border-style: dashed; }
 .card.selected { outline: 2px solid #fff; background: #2a2e37; }
-/* The name gets the card's full width (wrapping to two lines rather than cutting off); the cost is a badge on the edge. */
-.card-head { font-weight: bold; font-size: 12px; }
+/* Icon and name on top (wrapping to two lines rather than cutting off); the cost is a badge on the edge. Under them,
+   what it hits and how hard as a row of chips, so a hand reads at a glance. */
+.card-head { display: flex; align-items: flex-start; gap: 5px; font-weight: bold; font-size: 12px; }
+.card-icon { flex: none; margin-top: 1px; }
+.card.attack .card-icon { color: #fca5a5; }
+.card.defense .card-icon { color: #93c5fd; }
+.card.movement .card-icon { color: #86efac; }
+.card.rest .card-icon { color: var(--sta); }
 .card-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }
 .card-cost {
   position: absolute; top: -7px; right: 5px; color: var(--sta); white-space: nowrap; font-size: 10px; line-height: 1;
   padding: 2px 4px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border);
 }
 .card-brief { font-size: 10.5px; line-height: 1.25; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-stats { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 10px; line-height: 1; white-space: nowrap; overflow: hidden; }
+.card-stats .tgt { flex: none; padding: 2px 4px; border-radius: 3px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; background: #2a2e37; color: var(--text); }
+.card-stats .t-head, .card-stats .g-high, .card-stats .g-slip { background: #4c1d95; color: #ddd6fe; }
+.card-stats .t-body, .card-stats .g-body { background: #7c2d12; color: #fed7aa; }
+.card-stats .t-legs, .card-stats .g-check { background: #134e4a; color: #99f6e4; }
+.card-stats .t-takedown, .card-stats .t-trip, .card-stats .t-clinch, .card-stats .g-sprawl, .card-stats .g-trip { background: #713f12; color: #fde68a; }
+.card-stats .t-sub, .card-stats .g-sub { background: #831843; color: #fbcfe8; }
+.card-stats .t-gnp, .card-stats .g-gnp { background: #7f1d1d; color: #fecaca; }
+.card-stats .dmg { flex: none; font-size: 13px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.card-stats .dmg.drain { font-size: 11px; color: var(--sta); }
+.card-stats .vs { color: var(--muted); }
+.card-stats .tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+
+/* A card's full details: the numbers in a grid, then short lines for the rules that matter. */
+.card-details { display: flex; flex-direction: column; gap: 6px; }
+.cd-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cd-head strong { font-size: 14px; }
+.cd-head .muted { font-size: 11px; margin-left: auto; }
+.card-details.attack .cd-head .px-icon { color: #fca5a5; }
+.card-details.defense .cd-head .px-icon { color: #93c5fd; }
+.card-details.movement .cd-head .px-icon { color: #86efac; }
+.cd-stats { display: flex; gap: 4px; flex-wrap: wrap; }
+.cd-stats > div { flex: 1; min-width: 46px; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; border-radius: 5px; background: #1b1e24; border: 1px solid var(--border); }
+.cd-stats span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.cd-stats strong { font-size: 14px; display: block; font-variant-numeric: tabular-nums; }
+.card-details .cd-notes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.cd-notes li { padding-left: 10px; position: relative; }
+.cd-notes li::before { content: ""; position: absolute; left: 1px; top: 0.6em; width: 4px; height: 4px; border-radius: 1px; background: var(--muted); }
+.cd-notes li:first-child { font-weight: bold; }
+.cd-notes li:first-child::before { background: var(--text); }
 
 /* Full card details: hover on desktop, tap the "i" anywhere */
 .card-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
 .card-wrap .card { width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 .card-info-btn { position: absolute; top: -7px; left: 5px; width: 16px; height: 16px; padding: 0; font-size: 10px; line-height: 14px; border-radius: 50%; background: var(--bg); z-index: 1; }
 .card-info-btn:hover { border-color: var(--text); }
-.card-info { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; width: 240px; max-width: 80vw; background: #0f1114; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none; }
+.card-info { display: none; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; width: 270px; max-width: 80vw; background: #0f1114; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: none; }
 .card-wrap.info-open .card-info { pointer-events: auto; cursor: pointer; }
-.card-info strong { display: block; margin-bottom: 4px; }
 .card-wrap.info-open .card-info { display: block; }
 @media (hover: hover) { .card-wrap:hover .card-info { display: block; } }
 .card-wrap:last-child .card-info, .card-wrap:nth-last-child(2) .card-info { left: auto; right: 0; }
@@ -959,3 +1000,127 @@ button.small.spend { border-color: gold; color: gold; }
 .roster-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .offers .contract .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .hire-table td:last-child { text-align: right; white-space: nowrap; }
+
+/* The promotion's name painted on the canvas: faint, like it's been walked on all night. */
+.mat-logo text { font-family: var(--display); fill: #fff; opacity: 0.1; text-anchor: middle; letter-spacing: 0.04em; }
+.mat-logo path { stroke: #fff; stroke-width: 2.5; opacity: 0.08; }
+.board.ring .mat-logo text { fill: #1f3d8f; opacity: 0.22; }
+.board.ring .mat-logo path { stroke: #1f3d8f; opacity: 0.2; }
+
+/* ---------- Display type: the game's name, the clock, and the big calls in the cage ---------- */
+header h1, .title-row h1 { font-family: var(--display); font-weight: 400; letter-spacing: 0.04em; font-size: 26px; line-height: 1; }
+.title-row h1 { font-size: 22px; }
+.fight-clock { font-family: var(--display); font-weight: 400; font-size: 21px; letter-spacing: 0.05em; line-height: 1.1; padding: 1px 8px 0; }
+.fight-clock .muted { font-family: var(--display); font-size: 16px; }
+.screen-head h2, .welcome h2 { font-family: var(--display); font-weight: 400; letter-spacing: 0.04em; font-size: 28px; }
+.loading-screen strong { font-family: var(--display); font-weight: 400; font-size: 30px; letter-spacing: 0.05em; }
+/* The verdict over the cage, e.g. "Danny Reyes wins!": the headline in display type, everything under it as before. */
+.result { font-family: var(--display); font-weight: 400; font-size: 34px; letter-spacing: 0.04em; line-height: 1.05; }
+.result > * { font-family: system-ui, sans-serif; letter-spacing: normal; line-height: normal; }
+.fx-text { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: 0.04em; stroke-width: 4px; }
+.fx-text.crit { font-size: 27px; }
+.fx-text.block, .fx-text.whiff, .fx-text.cancel { font-size: 15px; font-weight: 400; }
+.fighter .guard-label { font-family: var(--display); font-weight: 400; font-size: 11px; letter-spacing: 0.06em; }
+.round-card text { font-family: var(--display); font-weight: 400; letter-spacing: 0.05em; }
+
+/* ---------- Title screen: a fight poster over the mode menu ---------- */
+header h1.home-title { visibility: hidden; }
+.title-hero { position: relative; width: min(760px, 100%); aspect-ratio: 340 / 150; margin-top: -28px; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, #2a2620 0%, #101115 70%); border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
+.hero-art { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 82%; }
+.hero-art image { image-rendering: pixelated; }
+.hero-shadow { fill: #000; opacity: 0.45; }
+.hero-fan { animation: hero-fan 1.4s ease-in-out infinite alternate; }
+@keyframes hero-fan { from { transform: translateY(0); } to { transform: translateY(-1.2px); } }
+.hero-logo { position: absolute; top: 5%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; font-family: var(--display); line-height: 0.85; text-shadow: 0 3px 0 #000, 0 0 24px rgba(0, 0, 0, 0.8); }
+.hero-kicker { font-size: clamp(16px, 3.4vw, 26px); letter-spacing: 0.32em; color: #f5e6c4; padding-left: 0.32em; }
+.hero-name { font-size: clamp(46px, 11vw, 92px); letter-spacing: 0.06em; background: linear-gradient(180deg, #fff3c4 0%, #f7c948 45%, #d97706 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 3px 0 #3a1d00) drop-shadow(0 0 18px rgba(0, 0, 0, 0.9)); }
+.version-tag { margin-top: 6px; font-family: var(--display); font-size: 14px; letter-spacing: 0.12em; padding: 2px 8px 1px; border-radius: 4px; color: #fde68a; background: rgba(15, 17, 20, 0.75); border: 1px solid #6b5a2a; text-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .hero-fan { animation: none; } }
+
+/* The modes: chunky stacked game buttons under the poster, the career on top in gold. */
+.welcome:has(.title-hero) { justify-content: flex-start; padding-top: 0; gap: 18px; }
+.home-menu { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.arcade-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 16px 8px;
+  font-family: var(--display); font-size: 26px; letter-spacing: 0.08em; line-height: 1; text-transform: uppercase;
+  color: #e8e8ea; background: #2a2e37; border: 2px solid #0b0c0f; border-radius: 4px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #0b0c0f;
+  transition: transform 0.06s, box-shadow 0.06s, background 0.12s;
+}
+.arcade-btn:hover:not(:disabled) { background: #343945; }
+.arcade-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 1px 0 #0b0c0f; }
+.arcade-btn.primary { font-size: 34px; padding: 12px 16px 10px; color: #2a1600; background: linear-gradient(180deg, #fde68a, #f7c948 55%, #d99a12); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 5px 0 #7a4a00; border-color: #3a1d00; }
+.arcade-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #fef0b0, #fbd45e 55%, #e6a51a); }
+.arcade-btn.primary:active:not(:disabled) { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 2px 0 #7a4a00; }
+.arcade-sub { font-family: system-ui, sans-serif; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.arcade-btn.primary .arcade-sub { color: #5c3a00; }
+.arcade-beta { font-size: 14px; color: var(--muted); letter-spacing: 0.06em; vertical-align: 4px; }
+@media (max-width: 600px) {
+  .title-hero { margin-top: 0; aspect-ratio: 340 / 190; }
+  .hero-art { height: 70%; }
+}
+
+/* ---------- Side panel: the fight so far, then the turn-by-turn log ---------- */
+.side { gap: 8px; }
+.tally { flex: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+.tally h3 { margin: 0 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.tally-row { display: grid; grid-template-columns: 34px 1fr 34px; align-items: end; gap: 6px; }
+.tally-num { font-family: var(--display); font-size: 17px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tally-row .tally-num:first-child { text-align: left; color: #93c5fd; }
+.tally-row .tally-num:last-child { text-align: right; color: #fca5a5; }
+.tally-mid { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tally-label { font-size: 10px; text-align: center; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.tally-bar { display: flex; height: 5px; border-radius: 3px; overflow: hidden; background: #0f1114; gap: 1px; }
+.tally-bar > div { transition: width 0.4s ease-out; }
+.tally-bar .f0 { background: var(--p0); }
+.tally-bar .f1 { background: var(--p1); }
+.tally-rounds { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.tally-round { font-family: var(--display); font-size: 15px; letter-spacing: 0.04em; padding: 1px 6px 0; border-radius: 4px; background: #2a2e37; }
+.tally-round .muted { font-size: 12px; }
+.tally-round.f0 { background: #1e3a8a; }
+.tally-round.f1 { background: #7f1d1d; }
+
+/* Each line marked with the corner that did it; the big moments get an icon and stand out. */
+.log .log-line { padding-left: 7px; border-left: 2px solid transparent; line-height: 1.35; }
+.log .log-line.f0 { border-left-color: rgba(59, 130, 246, 0.55); }
+.log .log-line.f1 { border-left-color: rgba(239, 68, 68, 0.55); }
+.log-icon { margin-right: 5px; vertical-align: -1px; color: var(--muted); }
+.log-line.hit .log-icon { color: #fca5a5; }
+.log-line.crit { font-weight: bold; }
+.log-line.crit .log-icon { color: #ffb020; }
+.log-line.guard .log-icon { color: #93c5fd; }
+.log-line.down { font-weight: bold; color: #fff; background: rgba(239, 68, 68, 0.12); border-radius: 0 4px 4px 0; }
+.log-line.down .log-icon, .log-line.over .log-icon { color: #f7c948; }
+.log-line.position .log-icon { color: #fde68a; }
+.log-history { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; opacity: 0.72; font-size: 12px; }
+.log-turn h4 { margin: 0 0 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+@media (max-width: 800px) { .tally { display: none; } .log-history { display: none; } }
+.tally-bar.empty > div { background: #3a3e47; }
+
+/* ---------- Career hub: your next fight as a poster ---------- */
+.fight-poster { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 10px 10px; border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 240, 200, 0.14), transparent 65%), linear-gradient(90deg, rgba(59, 130, 246, 0.18), transparent 35%, transparent 65%, rgba(239, 68, 68, 0.18)), #121418;
+  border: 1px solid var(--border); }
+.fight-poster.title { border-color: #b45309; box-shadow: inset 0 0 0 1px rgba(247, 201, 72, 0.25); }
+.poster-event { font-family: var(--display); font-size: 22px; letter-spacing: 0.08em; color: #f5e6c4; line-height: 1; }
+.poster-belt { color: #f7c948; }
+.poster-main { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; width: 100%; }
+.poster-side { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; text-align: center; }
+.poster-side strong { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poster-face { display: block; padding: 4px; border-radius: 10px; background: #0b0c0f; border: 2px solid var(--p0); }
+.poster-side.red .poster-face { border-color: var(--p1); }
+.poster-face img { display: block; image-rendering: pixelated; }
+.poster-record { font-family: var(--display); font-size: 20px; letter-spacing: 0.06em; line-height: 1; color: var(--muted); }
+.poster-vs { font-family: var(--display); font-size: 44px; line-height: 1; color: #f7c948; text-shadow: 0 3px 0 #3a1d00; }
+.poster-foot { font-size: 12px; color: var(--muted); }
+@media (max-width: 500px) { .poster-face img { width: 72px !important; height: auto !important; } .poster-vs { font-size: 34px; } }
+
+/* Results from the last card, folded away under one line each. */
+.results-fold { align-self: stretch; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.results-fold > summary { cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; list-style: none; }
+.results-fold > summary::-webkit-details-marker { display: none; }
+.results-fold > summary::before { content: "▸"; margin-right: 6px; color: var(--muted); }
+.results-fold[open] > summary::before { content: "▾"; }
+.results-fold > summary > span:first-child { flex: 1; }
+.results-fold > summary .muted { font-weight: normal; text-transform: none; letter-spacing: 0; }
+.results-fold .fight-card-results { padding: 0 8px 8px; }
