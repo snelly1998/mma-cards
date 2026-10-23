@@ -1,4 +1,5 @@
 import { PERK_INDEX, perkCard } from "./perks";
+import { sb } from "./tune";
 import type { AttackCard, Card, DefenseCard, GuardKind, MovementCard, Phase } from "./types";
 
 // Starter card set. Data only — tweak freely for balance.
@@ -226,7 +227,7 @@ export function levelCard(card: Card, level: number): Card {
       const c: AttackCard = { ...card, level };
       // A strike or fake that does no damage never gets free: a free stun or guard-breaker every turn would be too much.
       const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !(c.strike || c.feint) ? 0 : 1, n - 1);
-      if (c.damage > 0) c.damage += 1;
+      if (c.damage > 0) c.damage += sb(1);
       else if (c.staminaDamage) c.staminaDamage += 1;
       else if (c.strike || c.feint) c.stamina = cheaper(c.stamina);
       else c.speed += 1;
@@ -248,7 +249,7 @@ export function levelCard(card: Card, level: number): Card {
       const c: DefenseCard = { ...card, level };
       if (c.guard === "slip") c.stamina = cheaper(c.stamina);
       else if (c.counterStamina) c.counterStamina += 1;
-      else c.counter += 1;
+      else c.counter += sb(1);
       if (level >= 3) c.stamina = cheaper(c.stamina);
       if (level >= 4) c.counterStamina = (c.counterStamina ?? 0) + level - 3;
       return c;

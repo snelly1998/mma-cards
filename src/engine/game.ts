@@ -2,6 +2,7 @@ import { DEFAULT_DECK, expandDeck } from "./cards";
 import type { DeckList } from "./cards";
 import { drawUpTo } from "./deck";
 import { GAS_TANK_HEALTH, IRON_CHIN_HEAD, IRON_CHIN_STAMINA, KILLER_HEALTH, MARATHON_HEALTH, SECOND_WIND_MAX, SLIPPERY_HEALTH, STEROIDS_HEALTH, BODY_SNATCHER_HEALTH, SHOWBOAT_STAMINA, TRASH_TALK_STAMINA } from "./perks";
+import { sa, sb } from "./tune";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { shuffle } from "./rng";
@@ -115,20 +116,20 @@ export function createGame(opts: NewGameOptions = {}): GameState {
     };
   }) as [FighterState, FighterState];
   for (const me of fighters) {
-    if (opts.power?.[me.id]) me.power = opts.power[me.id];
+    if (opts.power?.[me.id]) me.power = sb(opts.power[me.id]);
     if (opts.corners?.[me.id]) me.corner = { ...opts.corners[me.id]! };
     const perks = opts.perks?.[me.id] ?? [];
     if (!perks.length) continue;
     me.perks = perks.slice();
     if (perks.includes("iron_chin")) {
-      me.areas.head += IRON_CHIN_HEAD;
-      me.maxAreas.head += IRON_CHIN_HEAD;
+      me.areas.head += sa(IRON_CHIN_HEAD);
+      me.maxAreas.head += sa(IRON_CHIN_HEAD);
       me.stamina -= IRON_CHIN_STAMINA;
       me.maxStamina -= IRON_CHIN_STAMINA;
     }
     // The perks that cost max health or stamina.
-    const health = (perks.includes("gas_tank") ? GAS_TANK_HEALTH : 0) + (perks.includes("killer_instinct") ? KILLER_HEALTH : 0) + (perks.includes("slippery") ? SLIPPERY_HEALTH : 0)
-      + (perks.includes("marathon") ? MARATHON_HEALTH : 0) + (perks.includes("body_snatcher") ? BODY_SNATCHER_HEALTH : 0) - (perks.includes("steroids") ? STEROIDS_HEALTH : 0);
+    const health = sb((perks.includes("gas_tank") ? GAS_TANK_HEALTH : 0) + (perks.includes("killer_instinct") ? KILLER_HEALTH : 0) + (perks.includes("slippery") ? SLIPPERY_HEALTH : 0)
+      + (perks.includes("marathon") ? MARATHON_HEALTH : 0) + (perks.includes("body_snatcher") ? BODY_SNATCHER_HEALTH : 0) - (perks.includes("steroids") ? STEROIDS_HEALTH : 0));
     me.health -= health;
     me.maxHealth -= health;
     const stamina = (perks.includes("second_wind") ? SECOND_WIND_MAX : 0) + (perks.includes("showboat") ? SHOWBOAT_STAMINA : 0);

@@ -7,6 +7,7 @@
 
 import { SHOWBOAT_DAMAGE, SHOWBOAT_STRIKES } from "./perks";
 import { nextRandom } from "./rng";
+import { sb } from "./tune";
 import { computeStats } from "./stats";
 import type { FighterStats } from "./stats";
 import type { FighterId, GameState } from "./types";
@@ -98,7 +99,7 @@ export function scoreRound(round: [FighterStats, FighterStats], style: JudgeStyl
 export function judgeFight(state: GameState, rngState: number): { decision: Decision; rngState: number } {
   // A Showboat plays to the judges: every round, they see a bit more damage and one more strike than there was.
   const show = (s: FighterStats, id: FighterId): FighterStats =>
-    state.fighters[id].perks?.includes("showboat") ? { ...s, damage: s.damage + SHOWBOAT_DAMAGE, strikesLanded: s.strikesLanded + SHOWBOAT_STRIKES } : s;
+    state.fighters[id].perks?.includes("showboat") ? { ...s, damage: s.damage + sb(SHOWBOAT_DAMAGE), strikesLanded: s.strikesLanded + SHOWBOAT_STRIKES } : s;
   const rounds = computeStats(state).slice(1).map(([a, b]): [FighterStats, FighterStats] => [show(a, 0), show(b, 1)]);
   let rng = rngState;
   const roll = () => {

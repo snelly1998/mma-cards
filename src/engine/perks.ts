@@ -3,6 +3,7 @@
 // the fighter's `perks` during the fight.
 
 import type { Card } from "./types";
+import { sb } from "./tune";
 
 export type PerkId =
   | "heavy_hands" | "iron_chin" | "gas_tank" | "counter_puncher" | "wrestlers_base"
@@ -96,32 +97,33 @@ export const EYE_POKES_CHANCE = 0.25;
 export function perkCard(card: Card, perks: readonly string[]): Card {
   if (!perks.length) return card;
   const has = (p: PerkId) => perks.includes(p);
-  const less = (n: number) => (n > 0 ? Math.max(1, n - 1) : n);
+  const less = (n: number) => (n > 0 ? Math.max(1, n - sb(1)) : n);
+  const lessS = (n: number) => (n > 0 ? Math.max(1, n - 1) : n);
   switch (card.kind) {
     case "attack": {
       const c = { ...card };
-      if (has("heavy_hands") && c.strike === "punch") { c.damage += 1; c.speed -= 1; }
+      if (has("heavy_hands") && c.strike === "punch") { c.damage += sb(1); c.speed -= 1; }
       if (has("fast_kicks") && c.strike === "kick") { c.speed += 2; c.damage = less(c.damage); }
       if (has("wrestlers_base") && c.strike === "kick") c.damage = less(c.damage);
       if (has("counter_puncher")) c.whiffStamina += 1;
       if (has("submission_ace") && c.target === "sub" && c.staminaDamage) c.staminaDamage += 1;
       if (has("submission_ace") && c.target === "gnp") c.damage = less(c.damage);
-      if (has("never_tap") && c.target === "sub" && c.staminaDamage) c.staminaDamage = less(c.staminaDamage);
+      if (has("never_tap") && c.target === "sub" && c.staminaDamage) c.staminaDamage = lessS(c.staminaDamage);
       if (has("cage_grabber") && c.target === "takedown") c.stamina += 1;
       if (has("eye_pokes") && c.id === "jab") c.speed -= 1;
       if (has("nut_shot") && c.strike === "kick") c.stamina += 1;
-      if (has("steroids") && c.strike && c.damage > 0) c.damage += 1;
-      if (has("hammer_fists") && c.target === "gnp") { c.damage += 2; c.speed += 1; }
-      if (has("hammer_fists") && c.target === "sub" && c.staminaDamage) c.staminaDamage = less(c.staminaDamage);
+      if (has("steroids") && c.strike && c.damage > 0) c.damage += sb(1);
+      if (has("hammer_fists") && c.target === "gnp") { c.damage += sb(2); c.speed += 1; }
+      if (has("hammer_fists") && c.target === "sub" && c.staminaDamage) c.staminaDamage = lessS(c.staminaDamage);
       if (has("body_snatcher") && c.target === "body" && c.strike) c.staminaDamage = (c.staminaDamage ?? 0) + 3;
-      if (has("shooter") && c.target === "takedown") { c.stamina = Math.max(0, c.stamina - 2); c.damage += 1; }
+      if (has("shooter") && c.target === "takedown") { c.stamina = Math.max(0, c.stamina - 2); c.damage += sb(1); }
       if (has("shooter") && c.strike === "kick") c.damage = less(c.damage);
       return c;
     }
     case "defense": {
       const c = { ...card };
-      if (has("counter_puncher") && c.counter > 0) c.counter += 2;
-      if (has("wrestlers_base") && (c.guard === "sprawl" || c.guard === "trip")) { c.stamina = 0; c.counter += 2; }
+      if (has("counter_puncher") && c.counter > 0) c.counter += sb(2);
+      if (has("wrestlers_base") && (c.guard === "sprawl" || c.guard === "trip")) { c.stamina = 0; c.counter += sb(2); }
       return c;
     }
     case "movement":

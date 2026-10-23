@@ -1,5 +1,6 @@
 // Turn resolution: takes both commits and produces the next state. Pure.
 
+import { sa } from "./tune";
 import { baseId, getCard } from "./cards";
 import { drawUpTo } from "./deck";
 import {
@@ -662,7 +663,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const gain: CornerGain = { health: 0, stamina: stamina - usual, areas: 0, ...(crew?.coach && { coach: crew.coach }), ...(crew?.cutman && { cutman: crew.cutman }) };
       me.stamina = stamina;
       for (const a of AREAS) {
-        const plain = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen + (wind ? SECOND_WIND_AREAS : 0));
+        const plain = Math.min(me.maxAreas[a], me.areas[a] + state.config.areaRoundRegen + (wind ? sa(SECOND_WIND_AREAS) : 0));
         me.areas[a] = Math.min(me.maxAreas[a], plain + (crew?.areas ?? 0));
         gain.areas += me.areas[a] - plain;
         me.broken[a] = false;
