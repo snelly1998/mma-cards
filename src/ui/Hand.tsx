@@ -22,7 +22,7 @@ const GUARD_SHORT: Record<Exclude<GuardKind, "slip">, string> = {
   high: "head", body: "body", check: "legs", sprawl: "TD/clinch", trip: "trip", gnp: "G&P", sub: "sub", getup: "getup", pass: "pass",
 };
 
-/** The one-line summary a card has room for; every detail is in `cardDetails` (hover, long-press or "i"). */
+/** The one-line summary a card has room for; every detail is in `CardDetails` (hover, long-press or "i"). */
 export function brief(c: Card): string {
   switch (c.kind) {
     case "attack": {
@@ -71,11 +71,12 @@ export function cardFacts(c: Card): { kind: string; stats: [string, string][]; n
       if (c.range && c.range > 1) notes.push(`Reach ${c.range}: ${c.range - 1} hex further out too`);
       if (c.phase !== "standing") notes.push("Always reaches: you're locked together");
       else notes.push(c.width === 1 ? "Throw it after any move" : "Throw it after a Circle");
+      if (c.stun && !c.damage && !c.staminaDamage && c.strike) notes.push("Interrupts: a clean hit cancels their slower attack");
       if (c.knockback) notes.push(`Shoves them back ${c.knockback} hex if you're touching`);
       if (c.strike === "punch") notes.push("Punch: crits when they're rocked, follows them down");
       if (c.strike === "kick") notes.push("Kick: illegal on a downed fighter");
       if (c.combo) notes.push("Combo: a punch can follow it");
-      if (c.comboFollow) notes.push("Can follow a Jab");
+      if (c.comboFollow) notes.push("Can follow a Jab, 209 Slap or Feint");
       if (c.phase === "clinch") notes.push("Crits from the dominant side");
       if (c.phase === "ground" && c.target === "trip") notes.push("Lands → you come up on top. Not from under mount");
       else if (c.target === "takedown" || c.target === "trip") notes.push(c.toMount ? "Lands → ground, you in mount" : "Lands → ground, you on top");
@@ -86,7 +87,9 @@ export function cardFacts(c: Card): { kind: string; stats: [string, string][]; n
       if (c.leaps) notes.push("Carries you a hex forward");
       if (c.hobbles) notes.push("Their moves cost 1 more next turn");
       if (c.target === "clinch") notes.push("Lands → clinch, you dominant");
-      if (c.target === "gnp") notes.push(c.requires === "bottom" ? "Not from under mount" : "Crits from mount");
+      if (c.crucifix) notes.push("From mount. Lands → the crucifix: their Block stops none of your ground and pound. Block Pass stops it");
+      else if (c.target === "gnp") notes.push(c.requires === "bottom" ? "Not from under mount" : "Crits from mount; Block can't stop it in the crucifix");
+      if (c.feint) notes.push("A fake: if they have a guard up, they bite and drop it, so the strike behind it finds them open");
       if (c.target === "sub") notes.push("Taps them if it drains them to 0. Not from under mount");
       return { kind: `${PHASE_NAME[c.phase]} attack`, stats, notes };
     }
@@ -154,7 +157,7 @@ export function CardDetails({ card, title = true }: { card: Card; title?: boolea
 function CardStats({ c }: { c: Card }) {
   switch (c.kind) {
     case "attack": {
-      const extra = c.knockback ? "push" : c.width === 2 ? "hook" : c.width === 3 ? "sweep" : c.range && c.range > 1 ? `reach ${c.range}` : null;
+      const extra = c.feint ? "fake" : c.stun && !c.damage && !c.staminaDamage && c.strike ? "interrupt" : c.knockback ? "push" : c.width === 2 ? "hook" : c.width === 3 ? "sweep" : c.range && c.range > 1 ? `reach ${c.range}` : null;
       return (
         <div className="card-stats">
           <span className={`tgt t-${c.target}`}>{TARGET_SHORT[c.target]}</span>

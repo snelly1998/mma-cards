@@ -303,7 +303,7 @@ export function cardIcon(c: Card): IconName {
       if (c.strike === "kick") return "kick";
       if (c.strike === "knee") return "knee";
       if (c.strike === "elbow") return "elbow";
-      if (c.strike === "punch") return "punch";
+      if (c.strike === "punch" || c.feint) return "punch";
       return "kick"; // the Foot Stomp
     case "defense":
       return c.guard === "slip" ? "slip" : "shield";
