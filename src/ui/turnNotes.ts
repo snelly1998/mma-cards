@@ -41,7 +41,22 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
   const they = state.fighters[opp].name;
   const find = <T extends GameEvent["type"]>(type: T, test: (e: Extract<GameEvent, { type: T }>) => boolean = () => true) =>
     events.find((e): e is Extract<GameEvent, { type: T }> => e.type === type && test(e as Extract<GameEvent, { type: T }>));
-  if (find("gameOver")) return null;
+  // Lost the fight: say what finished it, and what led to it.
+  const over = find("gameOver");
+  if (over) {
+    if (over.winner !== opp) return null;
+    const slow = find("attackCancelled", (e) => e.fighter === me && e.reason === "stunned" && !!e.by);
+    const why = slow?.by
+      ? ` Your ${card(slow.card).name} (speed ${slow.speed}) never went off: their ${card(slow.by.card).name} (speed ${slow.by.speed}) was faster, landed first and stunned it.`
+      : "";
+    if (over.reason === "submission") {
+      const sub = find("attackLanded", (e) => e.fighter === opp && (card(e.card).target === "sub" || !!card(e.card).submits));
+      const name = sub ? card(sub.card).name : "submission";
+      return `Their ${name} drained your stamina to 0, and a submission taps you at 0.${why} Keep your stamina up near the end of a round, or play ${sub ? stopper(card(sub.card)) : "Sub Block"} when they're hunting a sub.`;
+    }
+    if (over.reason === "KO" && !over.countedOut) return `Your health hit 0.${why}`;
+    return null;
+  }
 
   // Knocked down: what to do about it comes first.
   if (state.fighters[me].downed && state.config.ruleset === "boxing")
@@ -86,8 +101,9 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
     const mine = card(stunned.card);
     if (find("perkProc", (e) => e.fighter === opp && e.perk === "nut_shot")) return `Their Nut Shot kick landed low: you doubled over, winded for the round (no free stamina back), lost 6 stamina and your slower ${mine.name}. It's a 25% chance on every clean kick.`;
     if (find("perkProc", (e) => e.fighter === opp && e.perk === "eye_pokes")) return `Their Eye Pokes Jab caught you in the eye and cancelled your slower ${mine.name}. It's a 25% chance on every clean Jab.`;
-    return theirs
-      ? `Their ${theirs.name} (speed ${theirs.speed}) landed before your ${mine.name} (speed ${mine.speed}) and cancelled it. When both attack, the faster clean hit wins.`
+    const by = stunned.by ? card(stunned.by.card) : theirs;
+    return by
+      ? `Their ${by.name} (speed ${stunned.by?.speed ?? by.speed}) landed before your ${mine.name} (speed ${stunned.speed ?? mine.speed}) and cancelled it. When both attack, the faster clean hit wins.`
       : `Your ${mine.name} was beaten to the punch: the faster clean hit cancels slower attacks.`;
   }
   const countered = find("attackParried", (e) => e.fighter === me && !e.mounted);

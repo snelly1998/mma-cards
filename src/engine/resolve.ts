@@ -31,6 +31,8 @@ interface PendingAttack {
   sweep: Sweep;
   arc: Hex[];
   cancelled: string | null;
+  /** What cancelled it, when a faster clean hit stunned it: that strike and its speed. */
+  cancelledBy?: { card: string; speed: number };
   /** Set once this strike has been worked out, so a later knockback doesn't rewrite a finished arc. */
   resolved: boolean;
   /** The second strike of a combo: they walked into the opener, not this one, so walking in doesn't crit it. */
@@ -326,7 +328,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
 
     if (atk.cancelled) {
       atk.resolved = true;
-      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: atk.cancelled, arc: atk.arc });
+      events.push({ type: "attackCancelled", fighter: atk.fighter, card: atk.card.id, reason: atk.cancelled, arc: atk.arc, speed: atk.speed, ...(atk.cancelledBy && { by: atk.cancelledBy }) });
       continue;
     }
 
@@ -448,7 +450,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
     if (landedClean && (atk.card.stun || poked || low)) {
       for (const other of attacks) {
-        if (other.fighter === oppId && other.speed < atk.speed && !other.cancelled) other.cancelled = "stunned";
+        if (other.fighter === oppId && other.speed < atk.speed && !other.cancelled) {
+          other.cancelled = "stunned";
+          other.cancelledBy = { card: atk.card.id, speed: atk.speed };
+        }
       }
     }
   }
