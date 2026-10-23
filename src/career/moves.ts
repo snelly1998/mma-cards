@@ -73,14 +73,14 @@ export interface Moves {
   perks: string[];
 }
 
-/** Career wins that open your first perk slots. */
-export const PERK_SLOTS_AT = [5, 10];
+/** Every this many career wins opens another perk slot, with no limit. */
+export const WINS_PER_PERK_SLOT = 5;
 /** The slots past those, open for as long as you train at the best gyms: the Institute a third, Dagestan a fourth. */
 export const GYM_PERK_SLOTS: Partial<Record<GymId, number>> = { summit: 1, dagestan: 2 };
 
-/** How many perks you can have on: a slot for each win milestone reached, and your gym's. */
+/** How many perks you can have on: a slot for every `WINS_PER_PERK_SLOT` wins, and your gym's. */
 export function perkSlots(wins: number, gym: GymId): number {
-  return PERK_SLOTS_AT.filter((n) => wins >= n).length + (GYM_PERK_SLOTS[gym] ?? 0);
+  return Math.floor(wins / WINS_PER_PERK_SLOT) + (GYM_PERK_SLOTS[gym] ?? 0);
 }
 
 /** Turn a perk on or off; null if it's already on or there's no open slot for it. */

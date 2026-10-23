@@ -16,11 +16,11 @@ import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNot
 import type { MicChoice } from "../career/store";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
-import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
+import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, CardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
-import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel, sportRounds } from "../career/sport";
-import type { CareerPath } from "../career/sport";
+import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportKit, sportLabel, sportRounds } from "../career/sport";
+import type { CareerPath, Sport } from "../career/sport";
 import { superfightRounds, superfightTag } from "../career/superfights";
 import { MEDALS, PRIZES, ROUNDS, TIERS, abcdNext } from "../career/abcd";
 import { RULESETS, boutLength } from "../engine";
@@ -183,18 +183,56 @@ function grownStats(f: CircuitFighter): string[] {
   ];
 }
 
-/** What a CPU fighter has trained, learned and picked with their XP (see `cpuMoves`). */
-function TrainedMoves({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
-  const { learned, levels, perks } = cpuMoves(f, careerWins(circuit, f.id));
+/** Someone's perks, each a chip with its icon: tap one for what it gives and what it costs. */
+function PerkChips({ perks }: { perks: string[] }) {
+  return (
+    <span className="perk-chips">
+      {perks.map((id) => {
+        const p = PERK_INDEX[id];
+        return (
+          <details key={id} className="perk-chip">
+            <summary title={`${p.name}: + ${p.gives}. − ${p.costs}.`}>{p.icon} {p.name}</summary>
+            <span className="perk-gives">+ {p.gives}</span>
+            <span className="perk-costs">− {p.costs}</span>
+          </details>
+        );
+      })}
+    </span>
+  );
+}
+
+/** What a fighter who isn't yours has trained, learned and picked: their moves' levels, new moves, and perks. */
+function Kit({ learned, levels, perks, empty }: { learned: string[]; levels: Record<string, number>; perks: string[]; empty?: string }) {
   const at = (n: number) => Object.values(levels).filter((l) => l === n).length;
   const trained = [5, 4, 3, 2].map((n) => at(n) && `${at(n)} at level ${n}`).filter(Boolean);
-  if (!trained.length && !learned.length && !perks.length) return null;
+  if (!trained.length && !learned.length && !perks.length) return empty ? <p className="muted screen-note">{empty}</p> : null;
   return (
-    <p>
-      {trained.length > 0 && <><span className="muted">Trained moves:</span> {trained.join(", ")}. </>}
-      {learned.length > 0 && <><span className="muted">Learned:</span> {learned.map((id) => getCard(id).name).join(", ")}. </>}
-      {perks.length > 0 && <><span className="muted">Perks:</span> {perks.map((p) => PERK_INDEX[p].name).join(", ")}.</>}
-    </p>
+    <>
+      {(trained.length > 0 || learned.length > 0) && (
+        <p>
+          {trained.length > 0 && <><span className="muted">Trained moves:</span> {trained.join(", ")}. </>}
+          {learned.length > 0 && <><span className="muted">Learned:</span> {learned.map((id) => getCard(id).name).join(", ")}.</>}
+        </p>
+      )}
+      {perks.length > 0 && <div className="perk-line"><span className="muted">Perks:</span> <PerkChips perks={perks} /></div>}
+    </>
+  );
+}
+
+/** What a CPU fighter has trained, learned and picked with their XP and perk slots (see `cpuMoves`). */
+function TrainedMoves({ circuit, f, empty }: { circuit: Circuit; f: CircuitFighter; empty?: string }) {
+  return <Kit {...cpuMoves(circuit, f)} empty={empty} />;
+}
+
+/** What a boxing, wrestling or BJJ opponent brings: trained moves, stat points and perks (see `sportKit`). */
+function SportKit({ sport, them }: { sport: Sport; them: { health: number } }) {
+  const kit = sportKit(sport, them);
+  const extra = [kit.build.stamina - DEFAULT_CONFIG.maxStamina && `+${kit.build.stamina - DEFAULT_CONFIG.maxStamina} stamina`, ...AREAS.map((a) => kit.build.areas[a] - DEFAULT_CONFIG.areaHealth && `+${kit.build.areas[a] - DEFAULT_CONFIG.areaHealth} ${a}`)].filter(Boolean);
+  return (
+    <span className="muted sport-kit">
+      {extra.length > 0 && <span>Trained: {extra.join(", ")}</span>}
+      <Kit learned={kit.learned} levels={kit.levels} perks={kit.perks} />
+    </span>
   );
 }
 
@@ -584,6 +622,15 @@ function FighterDetail({ career, id, onOpen, onBack }: {
       {f && !f.yours && !retired && <div className="muted screen-note"><CornerOf circuit={circuit} f={f} /></div>}
       {retired && <p className="muted screen-note">Retired {monthLabel(monthOf(circuit, f!.retired!))}{legend ? ` · one of yours · ${legendLine(legend)}` : ""}</p>}
       <p className="muted screen-note">{formatHeight(look.height ?? AVERAGE.height)} · {formatWeight(look.weight ?? AVERAGE.weight)} · {division(look.weight ?? AVERAGE.weight)}</p>
+      {f && !f.yours && (
+        <>
+          <h3>Moves and perks</h3>
+          <div className="screen-note fighter-kit">
+            {grownStats(f).length > 0 && <p><span className="muted">Trained:</span> {grownStats(f).join(", ")}.</p>}
+            <TrainedMoves circuit={circuit} f={f} empty={`Nothing trained yet, and no perks: the first slot opens at ${WINS_PER_PERK_SLOT} wins.`} />
+          </div>
+        </>
+      )}
       <h3>Fight record</h3>
       {bouts.length === 0 ? (
         <p className="muted screen-note">No fights on the circuit yet.</p>
@@ -832,16 +879,14 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
 }) {
   const m = career.moves;
   const slots = perkSlots(career.wins, career.training.gym);
-  const nextSlot = PERK_SLOTS_AT.find((n) => career.wins < n);
+  const nextSlot = (Math.floor(career.wins / WINS_PER_PERK_SLOT) + 1) * WINS_PER_PERK_SLOT;
   const gymSlots = GYM_PERK_SLOTS[career.training.gym] ?? 0;
-  // Where the next slot comes from: a win milestone, or a better gym.
-  const moreSlots = nextSlot
-    ? ` Another slot opens at ${nextSlot} wins.`
-    : gymSlots === 0
-      ? ` Train at ${GYMS.summit.name} for a third slot, or ${GYMS.dagestan.name} for a third and a fourth.`
+  // Where the next slot comes from: the next five wins, and a better gym.
+  const moreSlots = ` Another slot opens at ${nextSlot} wins.${gymSlots === 0
+      ? ` ${GYMS.summit.name} adds one more, ${GYMS.dagestan.name} two.`
       : gymSlots === 1
-        ? ` ${GYMS.dagestan.name} gives you a fourth.`
-        : "";
+        ? ` ${GYMS.dagestan.name} adds two, not one.`
+        : ""}`;
   const tier = GYMS[career.training.gym].tier;
   const short = shortPiles(m);
   const learnable = Object.keys(MOVE_TIERS)
@@ -987,7 +1032,7 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
         <>
           <p className="muted train-hint">
             {slots === 0
-              ? `Your first perk slot opens at ${PERK_SLOTS_AT[0]} wins. Every perk gives something and costs something.`
+              ? `Your first perk slot opens at ${WINS_PER_PERK_SLOT} wins, and another every ${WINS_PER_PERK_SLOT} wins after. Every perk gives something and costs something.`
               : `Pick ${slots === 1 ? "one perk" : `up to ${slots} perks`}: every one gives something and costs something. Swap them any time between fights.${moreSlots}${gymSlots ? ` ${gymSlots === 1 ? "One slot comes" : "Two slots come"} from ${GYMS[career.training.gym].name}: leave and ${gymSlots === 1 ? "it goes" : "they go"}.` : ""}`}
           </p>
           <div className="perk-grid">
@@ -997,8 +1042,8 @@ function MovesScreen({ career, midFight, onLearn, onLevel, onCopies, onPerk }: {
               return (
                 <div key={p.id} className={`perk ${on ? "on" : ""} ${!on && slots === 0 ? "locked" : ""}`}>
                   <div className="perk-head">
-                    <strong>{p.name}</strong>
-                    <button className="small" disabled={midFight || full} title={full ? (slots === 0 ? `Opens at ${PERK_SLOTS_AT[0]} wins` : "Your perk slots are full: take one off first") : undefined} onClick={() => onPerk(p.id)}>
+                    <strong><span className="perk-icon" aria-hidden>{p.icon}</span> {p.name}</strong>
+                    <button className="small" disabled={midFight || full} title={full ? (slots === 0 ? `Opens at ${WINS_PER_PERK_SLOT} wins` : "Your perk slots are full: take one off first") : undefined} onClick={() => onPerk(p.id)}>
                       {on ? "Remove" : "Pick"}
                     </button>
                   </div>
@@ -1037,6 +1082,7 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
         <strong><Flag country={countryFor(next.name, career.home, !!next.boss)} /> {next.boss ? `${BOSS_PRIZE[sport.sport]} ${next.name}` : next.name}</strong>
         <span className="muted">{next.health} health · {SPORT_STYLES[sport.sport].blurb}</span>
         <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
+        <SportKit sport={sport.sport} them={next} />
         <span className="muted">{RULESETS[sport.sport].blurb}</span>
         <button className="primary contract-sign" onClick={onSign}>Sign to fight {next.name.split(" ")[0]}</button>
       </div>
@@ -1075,6 +1121,7 @@ function WorldsCard({ career, onWorlds }: { career: Career; onWorlds: (what: "en
           <>
             <strong><Flag country={countryFor(next.name, career.home, true)} /> {spec.tier === "Unicorn" ? `🦄 ${next.name}` : next.name}</strong>
             <span className="muted">{spec.tier} level · {next.health} health · {boutLength("wrestling", 1)} · {money(spec.prize)} to win{spec.tier === "Unicorn" ? " the gold" : ""}</span>
+            <SportKit sport="wrestling" them={next} />
             <span className="muted">{RULESETS.wrestling.blurb}</span>
             <button className="primary contract-sign" onClick={() => onWorlds("sign")}>Wrestle {next.name.split(" ")[0]}</button>
           </>
@@ -1147,6 +1194,7 @@ function AbcdRound({ career, onSign }: { career: Career; onSign: () => void }) {
         <strong><Flag country={countryFor(next.name, career.home, true)} /> {next.tier === "unicorn" ? `🦄 ${next.name}` : next.name}</strong>
         <span className="muted">{next.health} health · {SPORT_STYLES.bjj.blurb}</span>
         <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
+        <SportKit sport="bjj" them={next} />
         <span className="muted">
           {ROUNDS.map((r, i) => `${r}: ${i < run.won ? `beat ${run.field[i].name}` : i === run.won ? "next" : "?"}`).join(" · ")}
         </span>

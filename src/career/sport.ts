@@ -5,15 +5,16 @@
 // wrestling matches and you wrestle Joniel Cormes for Olympic gold; win enough BJJ matches and Rolles Royce wants a
 // superfight. (BJJ starters also get the ABCD every four years: see `abcd.ts`.)
 
-import { RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
-import type { CardKind, DeckList, Phase } from "../engine";
+import { AREAS, DEFAULT_CONFIG, RULESETS, SPORT_DECKS, legalIn, perkedId, leveledId, rulesetDeck } from "../engine";
+import type { Area, CardKind, DeckList, Phase } from "../engine";
 import { bjjBot } from "../ai";
 import type { Bot } from "../ai";
 import { nextRandom } from "../engine/rng";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
-import { STYLES } from "./circuit";
-import { KINDS, MAX_COPIES, fightDeck, levelOf, pileOf, pileSize } from "./moves";
+import { MOVE_PLAN, STYLES, kitDeck, planMoves } from "./circuit";
+import type { Style } from "./circuit";
+import { KINDS, MAX_COPIES, WINS_PER_PERK_SLOT, fightDeck, levelOf, pileOf, pileSize } from "./moves";
 import type { Moves } from "./moves";
 
 export type Sport = "boxing" | "wrestling" | "bjj";
@@ -193,6 +194,41 @@ export function newSport(sport: Sport, seed: number): SportCareer {
 /** The opponents' bot: the boxer, the wrestler or the jiu-jitsu player, with their sport's deck. */
 export function sportBot(sport: Sport): Bot {
   return { ...SPORT_STYLES[sport].bot, deck: SPORT_DECKS[sport] };
+}
+
+/** The circuit style each sport's opponents train like (see `MOVE_PLAN`). */
+const SPORT_STYLE: Record<Sport, Style> = { boxing: "boxer", wrestling: "wrestler", bjj: "bjj" };
+
+/** The perks each sport's opponents pick, in order, one for each slot they've earned (see `sportKit`). */
+export const SPORT_PERK_PLAN: Record<Sport, string[]> = {
+  boxing: ["heavy_hands", "steroids", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
+  wrestling: ["shooter", "marathon", "slippery", "wrestlers_base", "gas_tank", "second_wind", "iron_chin", "never_tap"],
+  bjj: ["submission_ace", "marathon", "gas_tank", "never_tap", "slippery", "shooter", "iron_chin", "second_wind"],
+};
+
+/**
+ * How many wins an opponent has behind them, read off their health (the ladder's 16 is a beginner; a world champion's
+ * 90-odd is a long career). It's what their perks, trained moves and stat points come from, like a circuit fighter's.
+ */
+export function sportWins(o: Pick<SportOpponent, "health">): number {
+  return Math.max(0, Math.round((o.health - 16) / 2.5));
+}
+
+/**
+ * An opponent as they fight: the sport's bot with their trained and learned moves and their perks (a slot every five
+ * wins, like yours), and a training point for every two wins in stamina and the body areas.
+ */
+export function sportKit(sport: Sport, o: Pick<SportOpponent, "health">): { bot: Bot; perks: string[]; build: { health: number; stamina: number; areas: Record<Area, number> }; learned: string[]; levels: Record<string, number> } {
+  const wins = sportWins(o);
+  const base = sportBot(sport);
+  const tier = wins < 6 ? 1 : wins < 12 ? 2 : 3;
+  const { learned, levels } = planMoves(base.deck!, MOVE_PLAN[SPORT_STYLE[sport]], wins, tier, (id) => legalIn(sport, id));
+  const perks = SPORT_PERK_PLAN[sport].slice(0, Math.floor(wins / WINS_PER_PERK_SLOT));
+  // Training points round the four, stamina first.
+  const points = Math.floor(wins / 2);
+  const share = (i: number) => Math.floor(points / 4) + (i < points % 4 ? 1 : 0);
+  const areas = Object.fromEntries(AREAS.map((a, i) => [a, DEFAULT_CONFIG.areaHealth + share(i + 1)])) as Record<Area, number>;
+  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, perks, build: { health: o.health, stamina: DEFAULT_CONFIG.maxStamina + share(0), areas }, learned, levels };
 }
 
 /**

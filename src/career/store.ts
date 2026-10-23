@@ -1,6 +1,6 @@
 // Career save, kept in IndexedDB so it survives reloads. One save slot for now.
 
-import { DEFAULT_CONFIG, PERK_INDEX, boutLength, freshAreas } from "../engine";
+import { DEFAULT_CONFIG, LOUD_LOSS_POP, PERK_INDEX, boutLength, freshAreas } from "../engine";
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
@@ -9,7 +9,7 @@ import {
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
-import { LEAGUE_PROFILE, addPopularity, newPopularity, popularityGain } from "./popularity";
+import { LEAGUE_PROFILE, LOSS_POP, addPopularity, newPopularity, popularityGain } from "./popularity";
 import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
 import type { Sponsorships } from "./sponsors";
 import type { Popularity } from "./popularity";
@@ -987,6 +987,26 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
+  return loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r);
+}
+
+/** Trash Talker and Showboat: run your mouth and lose, and the fans let you hear it. */
+function loudLoss(before: Career, after: Career, r: FightResult): Career {
+  const loud = before.moves.perks.filter((p) => p === "trash_talker" || p === "showboat").length;
+  if (r.outcome !== "loss" || !loud) return after;
+  const cost = -LOSS_POP * LOUD_LOSS_POP * loud * LEAGUE_PROFILE[before.circuit.level];
+  return { ...after, popularity: { score: Math.max(0, after.popularity.score - cost), last: (after.popularity.last ?? 0) - cost } };
+}
+
+/** A word from Coach Davis when a win opens another perk slot. */
+function newPerkSlot(before: Career, after: Career): Career {
+  const slots = perkSlots(after.wins, after.training.gym);
+  if (after.wins <= before.wins || slots <= perkSlots(before.wins, before.training.gym)) return after;
+  const text = `${after.wins} wins! That's another perk slot: you've got ${slots} now. Pick what goes in it under Moves, then Perks.`;
+  return { ...after, notices: [...after.notices, { from: "Coach Davis", text }] };
+}
+
+function recordFightResult(before: Career, r: FightResult): Career {
   if (before.inFight?.abcd && abcdNext(before.abcd)) return settleFight(recordAbcdResult(before, r), null);
   const after = withAbcd(withWorldsInvite(caughtUp(
     before.inFight?.worlds && activeWorlds(before) ? recordWorldsResult(before, r)

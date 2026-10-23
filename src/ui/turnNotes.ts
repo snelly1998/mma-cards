@@ -84,6 +84,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
     const beat = events.slice(0, events.indexOf(stunned)).reverse().find((e) => e.type === "attackLanded" && e.fighter === opp);
     const theirs = beat?.type === "attackLanded" ? card(beat.card) : null;
     const mine = card(stunned.card);
+    if (find("perkProc", (e) => e.fighter === opp && e.perk === "nut_shot")) return `Their Nut Shot kick landed low: you doubled over, winded for the round (no free stamina back), lost 6 stamina and your slower ${mine.name}. It's a 25% chance on every clean kick.`;
     if (find("perkProc", (e) => e.fighter === opp && e.perk === "eye_pokes")) return `Their Eye Pokes Jab caught you in the eye and cancelled your slower ${mine.name}. It's a 25% chance on every clean Jab.`;
     return theirs
       ? `Their ${theirs.name} (speed ${theirs.speed}) landed before your ${mine.name} (speed ${mine.speed}) and cancelled it. When both attack, the faster clean hit wins.`
@@ -106,7 +107,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
       : `Your ${c.name} missed: they weren't in its path.${cost} Check the arc on the board before you commit.`;
   }
   if (find("perkProc", (e) => e.fighter === opp && e.perk === "cage_grabber"))
-    return `They grabbed the fence and stuffed your takedown (Cage Grabber: 25% with their back on the cage). Shoot in open space instead.`;
+    return `They grabbed the fence and stuffed your takedown (Cage Grabber: 40% with their back on the cage). Shoot in open space instead.`;
   const blocked = find("attackBlocked", (e) => e.fighter === me);
   if (blocked) {
     const c = card(blocked.card);

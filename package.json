@@ -19,6 +19,7 @@
     "sim:favourites": "tsx sim/favourites.ts",
     "sim:gym": "tsx sim/gym.ts",
     "sim:hurt": "tsx sim/hurt.ts",
+    "sim:perks": "tsx sim/perks.ts",
     "sim:promotion": "tsx sim/promotion.ts"
   },
   "dependencies": {
