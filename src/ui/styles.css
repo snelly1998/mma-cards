@@ -68,6 +68,7 @@ footer a:hover { text-decoration: underline; }
 .fx-text.crit { fill: #ffb020; font-size: 22px; }
 .fx-text.block { fill: #8ab4ff; font-size: 13px; }
 .fx-text.parry { fill: #6fe3a5; }
+.fx-text.tap { fill: #fff; font-size: 10px; stroke-width: 3px; animation-duration: 0.7s; }
 .fx-text.whiff, .fx-text.cancel { fill: #c2c6d0; font-size: 13px; font-weight: 700; }
 @keyframes fx-float { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; transform: translateY(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
 .fighter .shake { animation: fx-shake 0.4s ease-in-out; }
@@ -202,6 +203,9 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
   42%, 58% { transform: translate(var(--lunge5), calc(var(--hop5, 0px) * -1)) rotate(var(--tilt5)); animation-timing-function: ease-in-out; }
   100% { transform: none; }
 }
+/* A held position (a submission): into it, held, and back out; or kept, when it finished the fight. */
+@keyframes limb-hold { 0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } 22%, 80% { transform: rotate(var(--hold)) scaleY(var(--fold, 1)); } 100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
+@keyframes limb-hold-stay { 0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } 22%, 100% { transform: rotate(var(--hold)) scaleY(var(--fold, 1)); } }
 @keyframes limb-settle { from { transform: rotate(var(--from)) scaleY(var(--fold-from, 1)); } to { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
 /* A spinning strike: turned side-on, back to them, and round again (a mirror flip reads as a turn on a flat sprite). */
 .figure .turn { transform-box: view-box; transform-origin: 0 0; }
@@ -949,6 +953,82 @@ button.small.spend { border-color: gold; color: gold; }
   93% { transform: rotate(calc(var(--f) * 360deg)); }
   100% { transform: rotate(calc(var(--f) * 360deg)); }
 }
+/* Both shoot (or tie up) at once: they meet in the middle, heads bang, and both are knocked back off it */
+.grapple.clashing { animation-name: clashing; animation-duration: 0.95s; }
+@keyframes clashing {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  20% { transform: translate(calc(var(--lunge-x) * 0.4), calc(var(--rise) + 2px)) rotate(calc(var(--f) * 10deg)); animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  32% { transform: translate(var(--lunge-x), calc(var(--rise) + 2px)) rotate(calc(var(--f) * 14deg)); }
+  38% { transform: translate(calc(var(--lunge-x) * 0.85), var(--rise)) rotate(calc(var(--f) * 6deg)); animation-timing-function: ease-out; }
+  58% { transform: translate(calc(var(--lunge-x) * -0.35), -3px) rotate(calc(var(--f) * -12deg)); }
+  70% { transform: translate(calc(var(--lunge-x) * -0.3), 0px) rotate(calc(var(--f) * -6deg)); }
+  82% { transform: translateX(calc(var(--lunge-x) * -0.1)) rotate(calc(var(--f) * 3deg)); }
+  100% { transform: none; }
+}
+/* Two shots: down at the level of the hips, so it's heads that meet */
+.grapple.clashing.low { animation-name: clashing-low; }
+@keyframes clashing-low {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  20% { transform: translate(calc(var(--lunge-x) * 0.4), calc(var(--rise) + 5px)) rotate(calc(var(--f) * 11deg)); animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  32% { transform: translate(var(--lunge-x), calc(var(--rise) + 5px)) rotate(calc(var(--f) * 16deg)); }
+  38% { transform: translate(calc(var(--lunge-x) * 0.8), calc(var(--rise) + 3px)) rotate(calc(var(--f) * 10deg)); animation-timing-function: ease-out; }
+  58% { transform: translate(calc(var(--lunge-x) * -0.4), -2px) rotate(calc(var(--f) * -14deg)); }
+  72% { transform: translate(calc(var(--lunge-x) * -0.3), 0px) rotate(calc(var(--f) * -5deg)); }
+  86% { transform: translateX(calc(var(--lunge-x) * -0.1)) rotate(calc(var(--f) * 2deg)); }
+  100% { transform: none; }
+}
+/* The sparks off a clash: square pixels flung out in a ring */
+.fx-clash .spark { fill: #ffe27a; stroke: #0f1114; stroke-width: 1; opacity: 0; animation: fx-spark 0.45s steps(4, end) both; }
+@keyframes fx-spark { 0% { opacity: 0; transform: translateX(-4px) scaleX(0.6); } 1% { opacity: 1; } 100% { opacity: 0; transform: translateX(10px) scaleX(1); } }
+/* Stunned: they sway back and round on their heels, a step or two, before they steady */
+.dazed { transform-box: view-box; transform-origin: 0 0; animation: dazed 1.2s ease-in-out both; }
+@keyframes dazed {
+  0% { transform: none; }
+  18% { transform: translateX(calc(var(--f, 1) * -3px)) rotate(-7deg); }
+  40% { transform: translateX(calc(var(--f, 1) * -2px)) rotate(6deg); }
+  62% { transform: rotate(-4deg); }
+  82% { transform: rotate(2deg); }
+  100% { transform: none; }
+}
+/* Seeing stars: pixel stars circling over the head while they're stunned */
+.daze-stars { opacity: 0; animation: daze-stars 1.5s linear both; }
+@keyframes daze-stars { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.daze-star { animation: daze-orbit 0.9s steps(12, end) infinite; }
+.daze-star path { fill: #ffe27a; stroke: #0f1114; stroke-width: 0.8; paint-order: stroke; }
+@keyframes daze-orbit {
+  0% { transform: translate(9px, 0px); }
+  25% { transform: translate(0px, 3px) scale(1.15); }
+  50% { transform: translate(-9px, 0px); }
+  75% { transform: translate(0px, -3px) scale(0.8); }
+  100% { transform: translate(9px, 0px); }
+}
+@media (prefers-reduced-motion: reduce) { .dazed, .fx-clash .spark { animation: none !important; } .daze-star { animation: none; } }
+/* A submission: both fighters move into the hold (from wherever the position had them), it's cranked, and they let go
+   (or, when it finished it, stay there). */
+.sub-hold { transform-box: view-box; transform-origin: 0 0; animation: sub-hold var(--ms) ease-in-out var(--at) both; }
+.sub-hold.stay { animation-name: sub-hold-stay; }
+@keyframes sub-hold {
+  0% { transform: none; }
+  22%, 80% { transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scaleX(var(--sf)); }
+  100% { transform: none; }
+}
+@keyframes sub-hold-stay {
+  0% { transform: none; }
+  22%, 100% { transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scaleX(var(--sf)); }
+}
+/* Cranking it: the hips (or the squeeze) driven in, twice */
+.sub-crank { transform-box: view-box; transform-origin: 0 0; animation: sub-crank var(--ms) ease-in-out var(--at) both; }
+@keyframes sub-crank {
+  0%, 30% { transform: none; }
+  40% { transform: translateY(var(--cy)) rotate(var(--cr)); }
+  50% { transform: none; }
+  60% { transform: translateY(var(--cy)) rotate(var(--cr)); }
+  70%, 100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sub-hold, .sub-crank { animation: none !important; } }
+/* Knocked out: no bouncing on their feet; down but conscious, just breathing */
+.fighter.lying .figure .bob { animation: fig-bob 1.6s ease-in-out infinite alternate; }
+.fighter.out .figure .bob { animation: none; }
 /* Dust kicked up off the mat where a slam or trip lands */
 .fx-dust circle { fill: #c9c2b0; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fx-dust 0.6s ease-out both; }
 @keyframes fx-dust { 0% { opacity: 0.75; transform: translateX(0) scale(0.4); } 100% { opacity: 0; transform: translateX(var(--dx)) scale(1.6); } }
@@ -1037,7 +1117,8 @@ header h1, .title-row h1 { font-family: var(--display); font-weight: 400; letter
 .result > * { font-family: system-ui, sans-serif; letter-spacing: normal; line-height: normal; }
 .fx-text { font-family: var(--display); font-weight: 400; font-size: 20px; letter-spacing: 0.04em; stroke-width: 4px; }
 .fx-text.crit { font-size: 27px; }
-.fx-text.block, .fx-text.whiff, .fx-text.cancel { font-size: 15px; font-weight: 400; }
+.fx-text.block, .fx-text.tap { fill: #fff; font-size: 10px; stroke-width: 3px; animation-duration: 0.7s; }
+.fx-text.whiff, .fx-text.cancel { font-size: 15px; font-weight: 400; }
 .fighter .guard-label { font-family: var(--display); font-weight: 400; font-size: 11px; letter-spacing: 0.06em; }
 .round-card text { font-family: var(--display); font-weight: 400; letter-spacing: 0.05em; }
 
