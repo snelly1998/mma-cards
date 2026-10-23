@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
@@ -17,7 +17,7 @@ import type { MicChoice } from "../career/store";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, PERK_SLOTS_AT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
-import { brief, cardDetails } from "./Hand";
+import { brief, CardDetails } from "./Hand";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportLabel, sportRounds } from "../career/sport";
 import type { CareerPath } from "../career/sport";
@@ -472,6 +472,33 @@ function BoutCorner({ career, id, level, won, side }: { career: Career; id: stri
   );
 }
 
+/** Your next fight as a poster: both faces under the lights, names, records and flags, and the event across the top. */
+function FightPoster({ career, opponent, event, when, rounds, title }: { career: Career; opponent: string; event: string; when: string; rounds: number; title: boolean }) {
+  const level = career.circuit.level;
+  const side = (id: string, corner: "red" | "blue") => {
+    const look = id === PLAYER ? career.look : fighter(career.circuit, id)?.look;
+    const r = shownRecordOf(career.circuit, id, level);
+    return (
+      <div className={`poster-side ${corner}`}>
+        <span className="poster-face">{look && <PixelFace src={faceDataUrl(look)} scale={4} />}</span>
+        <strong><Flag country={countryOf(career, id)} /> {nameOf(career, id)}</strong>
+        <span className="poster-record">{r.wins}-{r.losses}-{r.draws}</span>
+      </div>
+    );
+  };
+  return (
+    <div className={`fight-poster ${title ? "title" : ""}`}>
+      <div className="poster-event">{event}{title && <span className="poster-belt"> · Title fight 🏆</span>}</div>
+      <div className="poster-main">
+        {side(PLAYER, "blue")}
+        <span className="poster-vs">VS</span>
+        {side(opponent, "red")}
+      </div>
+      <div className="poster-foot">{when} · {rounds} rounds{title ? " for the belt" : ""}</div>
+    </div>
+  );
+}
+
 /**
  * A finished card, bout by bout like a results page: both fighters, a tick on the winner, and how and when it ended.
  * Every league fights on every card: tabs switch between them, starting on yours. Main event first.
@@ -765,7 +792,7 @@ function MoveDetails({ id, level }: { id: string; level: number }) {
   const tier = MOVE_TIERS[id];
   return (
     <div className="move-details">
-      <ul>{cardDetails(card).map((line) => <li key={line}>{line}</li>)}</ul>
+      <CardDetails card={card} title={false} />
       {max > 1 && (
         <ul className="move-levels">
           {Array.from({ length: max - 1 }, (_, i) => i + 2).map((lv) => (
@@ -2064,10 +2091,19 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
                     <span className="muted">3 rounds · win and they'll offer you a contract · off your record and your contract</span>
                     <ScoutingReport career={career} id={signed.opponentId} />
                   </>
+                ) : bout ? (
+                  <FightPoster
+                    career={career}
+                    opponent={opponentIn(bout, PLAYER)}
+                    event={cardName(career.home, circuit.card!.number, circuit.level)}
+                    when={monthLabel(monthOf(circuit, circuit.card!.number))}
+                    rounds={bout.rounds ?? 3}
+                    title={!!signed.title}
+                  />
                 ) : (
                   <>
                     <strong>{cardName(career.home, circuit.card!.number, circuit.level)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}{signed.title && " 🏆"}</strong>
-                    <span className="muted">{bout?.rounds ?? 3} rounds{signed.title ? " for the belt" : ""} · the card before yours is in the books below</span>
+                    <span className="muted">3 rounds{signed.title ? " for the belt" : ""} · the card before yours is in the books below</span>
                   </>
                 )}
                 {bout && <ScoutingReport career={career} id={opponentIn(bout, PLAYER)} />}
@@ -2137,13 +2173,14 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
               .filter((card): card is FightCard => !!card && card.bouts.length > 0)
               .sort((a, b) => b.number - a.number)
               .map((card) => (
-                <Fragment key={card.number}>
-                  <h3>
-                    Results · {cardName(career.home, card.number, circuit.level)}
-                    {card !== circuit.last && <span className="muted"> · in between your fights</span>}
-                  </h3>
+                // Folded away: the results are there to look up, not to scroll past to get to your next fight.
+                <details key={card.number} className="results-fold">
+                  <summary>
+                    <span>Results · {cardName(career.home, card.number, circuit.level)}</span>
+                    <span className="muted">{card !== circuit.last ? "in between your fights" : `${card.bouts.filter((b) => b.result).length} bouts`}</span>
+                  </summary>
                   <CardResults career={career} card={card} />
-                </Fragment>
+                </details>
               ))}
           </>
         )}
