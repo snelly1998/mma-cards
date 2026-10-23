@@ -203,6 +203,9 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
   42%, 58% { transform: translate(var(--lunge5), calc(var(--hop5, 0px) * -1)) rotate(var(--tilt5)); animation-timing-function: ease-in-out; }
   100% { transform: none; }
 }
+/* A held position (a submission): into it, held, and back out; or kept, when it finished the fight. */
+@keyframes limb-hold { 0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } 22%, 80% { transform: rotate(var(--hold)) scaleY(var(--fold, 1)); } 100% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
+@keyframes limb-hold-stay { 0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } 22%, 100% { transform: rotate(var(--hold)) scaleY(var(--fold, 1)); } }
 @keyframes limb-settle { from { transform: rotate(var(--from)) scaleY(var(--fold-from, 1)); } to { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
 /* A spinning strike: turned side-on, back to them, and round again (a mirror flip reads as a turn on a flat sprite). */
 .figure .turn { transform-box: view-box; transform-origin: 0 0; }
@@ -1000,6 +1003,32 @@ button.small.spend { border-color: gold; color: gold; }
   100% { transform: translate(9px, 0px); }
 }
 @media (prefers-reduced-motion: reduce) { .dazed, .fx-clash .spark { animation: none !important; } .daze-star { animation: none; } }
+/* A submission: both fighters move into the hold (from wherever the position had them), it's cranked, and they let go
+   (or, when it finished it, stay there). */
+.sub-hold { transform-box: view-box; transform-origin: 0 0; animation: sub-hold var(--ms) ease-in-out var(--at) both; }
+.sub-hold.stay { animation-name: sub-hold-stay; }
+@keyframes sub-hold {
+  0% { transform: none; }
+  22%, 80% { transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scaleX(var(--sf)); }
+  100% { transform: none; }
+}
+@keyframes sub-hold-stay {
+  0% { transform: none; }
+  22%, 100% { transform: translate(var(--sx), var(--sy)) rotate(var(--sr)) scaleX(var(--sf)); }
+}
+/* Cranking it: the hips (or the squeeze) driven in, twice */
+.sub-crank { transform-box: view-box; transform-origin: 0 0; animation: sub-crank var(--ms) ease-in-out var(--at) both; }
+@keyframes sub-crank {
+  0%, 30% { transform: none; }
+  40% { transform: translateY(var(--cy)) rotate(var(--cr)); }
+  50% { transform: none; }
+  60% { transform: translateY(var(--cy)) rotate(var(--cr)); }
+  70%, 100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sub-hold, .sub-crank { animation: none !important; } }
+/* Knocked out: no bouncing on their feet; down but conscious, just breathing */
+.fighter.lying .figure .bob { animation: fig-bob 1.6s ease-in-out infinite alternate; }
+.fighter.out .figure .bob { animation: none; }
 /* Dust kicked up off the mat where a slam or trip lands */
 .fx-dust circle { fill: #c9c2b0; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fx-dust 0.6s ease-out both; }
 @keyframes fx-dust { 0% { opacity: 0.75; transform: translateX(0) scale(0.4); } 100% { opacity: 0; transform: translateX(var(--dx)) scale(1.6); } }

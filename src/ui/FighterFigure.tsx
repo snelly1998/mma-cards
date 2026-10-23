@@ -38,7 +38,7 @@ const slotted = (swings: Swing[]) => [...swings].sort((a, b) => a.delayMs - b.de
  * CSS for one joint: sits at its resting angle, and for each swing that moves it runs a limb-N animation whose target
  * angle is in --toN.
  */
-function jointStyle(joint: Joint, swings: Swing[], rest: Pose, settle?: Settle): CSSProperties {
+function jointStyle(joint: Joint, swings: Swing[], rest: Pose, settle?: Settle, hold?: Hold): CSSProperties {
   const style: Record<string, string> = { "--rest": `${rest[joint]}deg` };
   const leg = joint === "leadLeg" || joint === "rearLeg";
   if (leg && rest.fold) style["--fold"] = String(rest.fold);
@@ -48,6 +48,12 @@ function jointStyle(joint: Joint, swings: Swing[], rest: Pose, settle?: Settle):
     style["--from"] = `${settle.from[joint]}deg`;
     if (leg) style["--fold-from"] = String(settle.from.fold ?? 1);
     anims.push(`limb-settle ${settle.dur ?? 260}ms ease-in-out ${settle.ms}ms backwards`);
+  }
+  // Then the hold, which any swing (a tap on the mat) still overrides.
+  const held = hold?.pose[joint];
+  if (hold && held !== undefined) {
+    style["--hold"] = `${held}deg`;
+    anims.push(`${hold.stay ? "limb-hold-stay" : "limb-hold"} ${hold.ms}ms ease-in-out ${hold.at}ms ${hold.stay ? "forwards" : "none"}`);
   }
   slotted(swings).forEach((s, i) => {
     const to = s.pose[joint];
@@ -90,6 +96,17 @@ export interface Settle {
   dur?: number;
 }
 
+/**
+ * A held position (a submission): from `at`, ease into `pose`, hold it, and ease back out by `at + ms`; or, with
+ * `stay`, keep it (the hold that finished the fight).
+ */
+export interface Hold {
+  pose: Partial<Pose>;
+  at: number;
+  ms: number;
+  stay?: boolean;
+}
+
 /** Tip from `deg` to the figure's lean, `ms` in, over `dur`: rolling over, sitting up, getting up. */
 export interface LeanFrom {
   deg: number;
@@ -119,10 +136,11 @@ interface FigureProps {
   /** Hold `from` until `ms` in, then ease into `rest` (e.g. standing until a takedown has landed). */
   settle?: Settle;
   leanFrom?: LeanFrom;
+  hold?: Hold;
 }
 
 /** A pixel-art person standing at the origin (feet), limbs hung from their joints so they can swing. */
-export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build, cape, leanMs, settle, leanFrom }: FigureProps) {
+export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, build, cape, leanMs, settle, leanFrom, hold }: FigureProps) {
   const legW = limbs.leg[0].length;
   const legH = limbs.leg.length;
   // A build stretches the torso and legs out from the feet. The head and arms stay their own size: the head sits on the
@@ -136,10 +154,10 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
     const at = { x: FEET.x + (joint.x - FEET.x) * bx, y: FEET.y + (joint.y - FEET.y) * by };
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Upper`, swings, rest, settle)}>
+        <g className="limb" style={jointStyle(`${side}Upper`, swings, rest, settle, hold)}>
           <image href={sprites.upperArm} x={-3} y={-1} width={6} height={limbs.upperArm.length} />
           <g transform={`translate(0 ${ELBOW})`}>
-            <g className="limb" style={jointStyle(`${side}Fore`, swings, rest, settle)}>
+            <g className="limb" style={jointStyle(`${side}Fore`, swings, rest, settle, hold)}>
               {side === "rear" && sprites.rearForearm && limbs.rearForearm ? (
                 <image href={sprites.rearForearm} x={-3} y={-1} width={6} height={limbs.rearForearm.length} />
               ) : (
@@ -156,7 +174,7 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
     const at = JOINTS[`${side}Hip`];
     return (
       <g transform={`translate(${at.x} ${at.y})`}>
-        <g className="limb" style={jointStyle(`${side}Leg`, swings, rest, settle)}>
+        <g className="limb" style={jointStyle(`${side}Leg`, swings, rest, settle, hold)}>
           {/* Feet point outward: the rear leg is the lead leg mirrored */}
           <image href={sprites.leg} x={-legW / 2} y={0} width={legW} height={legH} transform={side === "rear" ? "scale(-1 1)" : undefined} />
         </g>
@@ -231,6 +249,7 @@ interface Props {
   leanMs?: number;
   settle?: Settle;
   leanFrom?: LeanFrom;
+  hold?: Hold;
 }
 
 /** A fighter in their corner's colours and their sport's kit, in guard between strikes. */
