@@ -5,7 +5,7 @@
 // on it, matched on the cards like everyone else, with their bouts left for you.
 
 import { PHASES } from "../engine";
-import type { DeckList, GameState, Phase } from "../engine";
+import type { CornerBonus, DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
 import { CPU_GYM_TIER, LEVELS, STYLES, careerWins, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
@@ -280,11 +280,11 @@ export function gymBot(c: Circuit, f: GymFighter): Bot {
  * Whoever's in a corner, as they fight when nobody's playing them: one of yours with their loadout and perks, anyone
  * else as the circuit fights them (see `cpuFighter`).
  */
-export function corner(g: GymSave, id: string): { bot: Bot; perks: string[] } {
+export function corner(g: GymSave, id: string): { bot: Bot; perks: string[]; corner: CornerBonus } {
   const mine = rosterFighter(g, id);
-  if (mine) return { bot: gymBot(g.circuit, mine), perks: mine.moves.perks };
   const cpu = cpuFighter(g.circuit, fighter(g.circuit, id)!);
-  return { bot: cpu.bot, perks: cpu.perks };
+  if (mine) return { bot: gymBot(g.circuit, mine), perks: mine.moves.perks, corner: cpu.corner };
+  return { bot: cpu.bot, perks: cpu.perks, corner: cpu.corner };
 }
 
 /**
