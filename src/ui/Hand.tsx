@@ -59,7 +59,7 @@ export function cardDetails(c: Card): string[] {
       else lines.push(c.width === 1 ? "Can be thrown with any movement (move first, then strike)" : "Can be thrown while circling (Circle first, then strike)");
       if (c.range && c.range > 1) lines.push(`Reach ${c.range}: also hits ${c.range - 1} hex further out`);
       lines.push(`Target: ${c.target === "gnp" ? "ground & pound" : c.target === "sub" ? "submission" : c.target}${guardFor(c) ? ` (stopped by ${GUARD_LABELS[guardFor(c)!]} guard)` : ""}`);
-      lines.push(c.damage ? `Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}` : `No damage; drains ${c.staminaDamage ?? 0} stamina`);
+      lines.push(c.damage ? `Damage ${c.damage}${c.staminaDamage ? ` + drains ${c.staminaDamage} stamina` : ""}` : c.staminaDamage ? `No damage; drains ${c.staminaDamage} stamina` : "No damage");
       lines.push(`Speed ${c.speed} (higher resolves first)`);
       lines.push(c.stun ? "Stun: a clean hit cancels their slower attack" : "No stun");
       lines.push(c.whiffStamina ? `Whiff: lose ${c.whiffStamina} extra stamina on a miss` : "No whiff penalty");
@@ -67,7 +67,7 @@ export function cardDetails(c: Card): string[] {
       if (c.strike === "punch") lines.push("Punch: crits a rocked opponent; follows a downed one to the ground (→ you on top, in mount if it lands clean)");
       if (c.strike === "kick") lines.push("Kick: illegal against a downed opponent");
       if (c.combo) lines.push("Combo: once it's aimed, pick a punch to throw right behind it");
-      if (c.comboFollow) lines.push("Trained: can follow a Jab like a punch");
+      if (c.comboFollow) lines.push("Trained: can follow a Jab or a 209 Slap like a punch");
       if (c.phase === "clinch") lines.push("Dominant fighter's clinch strikes crit — the pinned fighter is against the cage");
       if (c.phase === "ground" && c.target === "trip") lines.push("Lands → you roll them and come up on top, in guard. Not from under mount");
       else if (c.target === "takedown" || c.target === "trip") lines.push(c.toMount ? "Lands → fight goes to the ground, you in mount" : "Lands → fight goes to the ground, you on top");

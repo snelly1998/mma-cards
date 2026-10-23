@@ -289,7 +289,7 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
       if (!opener) return "Illegal attack";
       if (commit.followUp) {
         const f = commit.followUp;
-        if (!opener.card.combo) return "Only a Jab can be followed by another strike";
+        if (!opener.card.combo) return "Only a Jab or a 209 Slap can be followed by another strike";
         const ok = legalFollowUps(state, id, opener, origin, left, withMove).some((a) => a.cardIndex === f.cardIndex && hexEquals(a.anchor, f.anchor) && a.sweep === f.sweep);
         if (!ok) return "Illegal follow-up strike";
       }

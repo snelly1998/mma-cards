@@ -36,6 +36,8 @@ const STRIKES: Record<string, Partial<Pose>> = {
   cross: { rearUpper: -92, rearFore: 0, lunge: 6, tilt: 7, reach: 1.3 },
   body_straight: { rearUpper: -72, rearFore: -5, lunge: 6, tilt: 10, reach: 1.3 },
   hook: { rearUpper: -98, rearFore: -38, lunge: 7, tilt: 8, reach: 1.3 },
+  // Open hand, round and flat from the rear side: quicker and wider than the hook.
+  slap: { rearUpper: -100, rearFore: -15, lunge: 5, tilt: 7, reach: 1.35 },
   body_hook: { rearUpper: -60, rearFore: -60, lunge: 4, tilt: 9, reach: 1.3 },
   uppercut: { rearUpper: -45, rearFore: -125, lunge: 4, tilt: 4, reach: 1.3 },
   overhand: { rearUpper: -135, rearFore: -30, lunge: 6, tilt: 12, reach: 1.3 },

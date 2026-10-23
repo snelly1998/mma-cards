@@ -48,6 +48,11 @@ export const ATTACKS: AttackCard[] = [
    * and taps them if it leaves them at 0, then the fight's on the ground with you on top. Costs half a tank. Sprawl stops it.
    */
   { kind: "attack", phase: "standing", id: "imanari_roll", name: "Imanari Roll", width: 1, target: "takedown", damage: 0, staminaDamage: 7, stamina: 10, speed: 5, whiffStamina: 10, stun: true, submits: true },
+  /**
+   * An open-handed hook, all speed and no damage: a clean one still stuns (their slower strike is cancelled) and, like
+   * the Jab, it opens a combo, so the real shot can come right behind it.
+   */
+  { kind: "attack", phase: "standing", id: "slap", name: "209 Slap", width: 2, target: "head", damage: 0, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "punch", combo: true },
   /** Quick and straight at the shin: a clean one makes every movement card cost them 1 more stamina next turn. */
   { kind: "attack", phase: "standing", id: "calf_kick", name: "Calf Kick", width: 1, target: "legs", damage: 2, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "kick", hobbles: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.
@@ -182,18 +187,23 @@ function variantCard(id: string): Card | undefined {
   return (VARIANTS[id] = { ...perkCard(levelCard(base, level), perks), id });
 }
 
+/** The highest level an attack or defense can be trained to. */
+export const MAX_LEVEL = 5;
+
 /** How far a card can be trained: movement that's already free can't get cheaper, other movement (and Head Movement) stops at 2. */
 export function maxLevel(card: Card): number {
   if (card.kind === "movement") return card.stamina > 0 ? 2 : 1;
   if (card.kind === "defense" && card.guard === "slip") return 2;
-  return 3;
+  return MAX_LEVEL;
 }
 
 /**
  * A card trained up. Level 2: attacks +1 damage (+1 drain for submissions, +1 speed for the Clinch), defenses +1 counter
  * (+1 drain for those that drain instead; Head Movement, which never counters, costs 1 less), movement −1 stamina. Level 3: punches +1 speed, standing kicks / knees
  * can follow a Jab (clinch and ground strikes, which can never be in a hand with one, get +1 speed instead), grapples
- * cost 1 less; defenses cost 1 less.
+ * cost 1 less; defenses cost 1 less. Level 4: level 2's bonus again. Level 5, a signature move: attacks cost 1 less and
+ * lose half as much on a whiff; defenses +1 counter (or drain) again. A strike that does no damage (the 209 Slap) gets
+ * cheaper at levels 2 and 4 instead of faster (never below 1 stamina), so it never outpaces the Jab.
  */
 export function levelCard(card: Card, level: number): Card {
   const cheaper = (n: number) => Math.max(0, n - 1);
@@ -201,14 +211,25 @@ export function levelCard(card: Card, level: number): Card {
   switch (card.kind) {
     case "attack": {
       const c: AttackCard = { ...card, level };
-      if (c.damage > 0) c.damage += 1;
-      else if (c.staminaDamage) c.staminaDamage += 1;
-      else c.speed += 1;
+      // A strike that does no damage never gets free: a free stun every turn would be too much.
+      const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !c.strike ? 0 : 1, n - 1);
+      const bonus = () => {
+        if (c.damage > 0) c.damage += 1;
+        else if (c.staminaDamage) c.staminaDamage += 1;
+        else if (c.strike) c.stamina = cheaper(c.stamina);
+        else c.speed += 1;
+      };
+      bonus();
       if (level >= 3) {
         if (c.strike === "punch") c.speed += 1;
         else if (c.strike && c.phase === "standing") c.comboFollow = true;
         else if (c.strike) c.speed += 1;
         else c.stamina = cheaper(c.stamina);
+      }
+      if (level >= 4) bonus();
+      if (level >= 5) {
+        c.stamina = cheaper(c.stamina);
+        c.whiffStamina = Math.floor(c.whiffStamina / 2);
       }
       return c;
     }
@@ -217,7 +238,13 @@ export function levelCard(card: Card, level: number): Card {
       if (c.guard === "slip") c.stamina = cheaper(c.stamina);
       else if (c.counterStamina) c.counterStamina += 1;
       else c.counter += 1;
+      const bonus = () => {
+        if (c.counterStamina) c.counterStamina += 1;
+        else c.counter += 1;
+      };
       if (level >= 3) c.stamina = cheaper(c.stamina);
+      if (level >= 4) bonus();
+      if (level >= 5) bonus();
       return c;
     }
     case "movement":

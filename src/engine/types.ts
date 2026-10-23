@@ -32,7 +32,7 @@ interface CardBase {
   phase: Phase;
   stamina: number;
   requires?: Position;
-  /** A career fighter's trained-up copy of the card (2 or 3); unset is the plain card. See `levelCard`. */
+  /** A career fighter's trained-up copy of the card (2 to 5); unset is the plain card. See `levelCard`. */
   level?: number;
 }
 
@@ -56,7 +56,7 @@ export interface AttackCard extends CardBase {
   knockback?: number;
   /** What the strike is thrown with: punches crit on a rocked fighter and finish a knockdown; kicks can't hit a downed fighter. */
   strike?: "punch" | "kick" | "knee" | "elbow";
-  /** Opens a combo: one more strike can follow it in the same commit (the Jab). */
+  /** Opens a combo: one more strike can follow it in the same commit (the Jab, the 209 Slap). */
   combo?: boolean;
   /** The guard that stops it, when it isn't the usual one for its target (the Guillotine: Defend Head). */
   guardedBy?: GuardKind;

@@ -346,7 +346,7 @@ const ADVANCED: Lesson[] = [
     },
     coach: coachStrike("hook"),
     act(s, b) {
-      if (!b.attack) return play(s, "attack", "jab", "The Jab has no stun, but it's the only card that opens a **combo**: one more punch or kick, same turn. Start with the **Jab**.");
+      if (!b.attack) return play(s, "attack", "jab", "The Jab has no stun, but it opens a **combo**: one more punch or kick, same turn. Start with the **Jab**.");
       if (!b.attack.anchor) return aim(s, b, "Aim it at Coach.");
       if (!b.followUp) return play(s, "attack", "cross", `Now stack a second strike behind it. **Cross** (speed ${atk("cross").speed}) still beats his Hook (${atk("hook").speed}), and it stuns.`);
       return aim(s, b, "Aim the Cross.");
