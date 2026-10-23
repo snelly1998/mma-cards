@@ -11,13 +11,13 @@ import { WORLDS_ROUNDS, sportDeck, sportKit, sportLabel, sportRounds } from "../
 import { superfightBot, superfightPerks, superfightRounds, superfightTag } from "../career/superfights";
 import { ROUNDS, abcdNext } from "../career/abcd";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
-import { cardName, countryFor, fromText, leagueName } from "../career/places";
+import { cardName, countryFor, fromText, leagueName, NATIONAL_NAMES } from "../career/places";
 import type { Home } from "../career/places";
 import type { Sport } from "../career/sport";
 import { botMatch, watchMatch } from "../match/botMatch";
 import { boutProgress, corner, deleteGym, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
 import type { GymBout, GymSave } from "../career/gymMode";
-import type { CircuitFighter } from "../career/circuit";
+import type { CircuitFighter, Level } from "../career/circuit";
 import { GymHub, GymStart } from "./GymHub";
 import { tutorialMatch } from "../match/tutorialMatch";
 import type { Match } from "../match/types";
@@ -33,7 +33,8 @@ import { computeStats, endTime, formatClock, roundSeconds, secondsPerTurn } from
 import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
-import { EventLog } from "./EventLog";
+import { EventLog, FightTally } from "./EventLog";
+import { TitleHero } from "./TitleHero";
 import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
 import { Rules } from "./Rules";
 import { CardResults, CareerHub, CareerStart, MicCard } from "./CareerHub";
@@ -261,43 +262,33 @@ export function App() {
     return (
       <div className="app">
         <header>
-          <h1>King of the Hexagon</h1>
+          {/* On the title screen the poster carries the name. */}
+          <h1 className={screen === "home" ? "home-title" : undefined}>King of the Hexagon</h1>
           <button className="small" onClick={() => setShowRules(true)}>How to play</button>
         </header>
         {showRules && <Rules onClose={() => setShowRules(false)} />}
         {/* The career hub is its own game screen: pinned to the top, with its own way back to the menu. */}
         <div className={`welcome ${(screen === "career" && career && !retiring) || (screen === "gym" && gym) ? "welcome-career" : ""}`}>
+          {screen === "home" && <TitleHero look={career?.look} version={VERSION} />}
           {screen === "home" && (
-            <div className="menu">
-              <button className="menu-card tutorial" onClick={() => setScreen("tutorial")}>
-                <strong>Tutorials</strong>
-                <span className="muted">Learn to fight one click at a time, then pick up the tricks.</span>
-              </button>
-              <button className="menu-card" onClick={() => setScreen("friend")}>
-                <strong>Online</strong>
-                <span className="muted">Share a game code and fight a friend over a direct connection.</span>
-              </button>
-              <button className="menu-card" onClick={() => setScreen("gym")} disabled={gym === undefined}>
-                <strong>{gym ? "Your gym" : "Gym mode"} <span className="muted">(Beta)</span></strong>
-                <span className="muted">
-                  {gym === undefined
-                    ? <><Spinner small /> Loading your gym…</>
-                    : gym
-                    ? `${gym.name} · ${gym.roster.length} fighter${gym.roster.length === 1 ? "" : "s"}${gym.bouts ? " · fight night" : ""}`
-                    : "Hire up to three fighters, fight or watch their bouts, and take a cut of every purse."}
-                </span>
-              </button>
-              <button className="menu-card" onClick={() => setScreen("career")} disabled={career === undefined}>
-                <strong>{career ? "Continue career" : "Start career"}</strong>
-                <span className="muted">
-                  {career === undefined
-                    ? <><Spinner small /> Loading your career…</>
-                    : career
-                    ? career.inFight
+            // Game-menu buttons: the career first and biggest, the rest stacked under it. Only a save in progress gets a
+            // line of its own under its button.
+            <div className="home-menu">
+              <button className="arcade-btn primary" onClick={() => setScreen("career")} disabled={career === undefined}>
+                {career === undefined ? <Spinner small /> : career ? "Continue career" : "Start career"}
+                {career && (
+                  <span className="arcade-sub">
+                    {career.inFight
                       ? `${career.name} · fight with ${career.inFight.opponent} ${career.inFight.state ? "still on" : "signed"}`
-                      : `${career.name} · ${recordSummary(career)}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`
-                    : "Represent your country: climb your region's amateur league and fight for the belt."}
-                </span>
+                      : `${career.name} · ${recordSummary(career)}${champion(career.circuit) === PLAYER ? " · Champion" : ""}`}
+                  </span>
+                )}
+              </button>
+              <button className="arcade-btn" onClick={() => setScreen("tutorial")}>Tutorials</button>
+              <button className="arcade-btn" onClick={() => setScreen("friend")}>Online</button>
+              <button className="arcade-btn" onClick={() => setScreen("gym")} disabled={gym === undefined}>
+                {gym === undefined ? <Spinner small /> : <>{gym ? "Your gym" : "Gym mode"} <span className="arcade-beta">Beta</span></>}
+                {gym && <span className="arcade-sub">{gym.name} · {gym.roster.length} fighter{gym.roster.length === 1 ? "" : "s"}{gym.bouts ? " · fight night" : ""}</span>}
               </button>
             </div>
           )}
@@ -423,6 +414,7 @@ export function App() {
       <Fight
         key={`gym-${fighterId}-${mode}`}
         match={match}
+        logo={leagueLogo(gym.home, gb.level)}
         subtitle={`${cardName(gym.home, card, gb.level)} · ${leagueName(gym.home, gb.level)}${gb.title ? " · Title fight" : ""} · ${mode === "watch" ? "watching" : `in ${me.name.split(" ")[0]}'s corner`}`}
         career={{
           playerName: me.name,
@@ -448,6 +440,7 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
+      logo={bout && career ? (bout.sport || bout.worlds || bout.event ? GAME_LOGO : leagueLogo(career.home, career.circuit.level)) : GAME_LOGO}
       subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.event && career ? `${bout.event} · ${monthLabel(monthOf(career.circuit, bout.card))}` : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : bout.sport === "bjj" ? " · Superfight" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, career.circuit.level)} · ${leagueName(career.home, career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
@@ -518,6 +511,18 @@ function Footer() {
   );
 }
 
+const GAME_LOGO = "King of the Hexagon";
+/** Shown on the title screen. */
+const VERSION = "V0.6";
+
+/** A promotion's name as it's painted on the canvas: "UHC", "TWO FC", "Ontario MMA". */
+function leagueLogo(home: Home | undefined, level: Level): string {
+  const national = NATIONAL_NAMES[level];
+  if (national) return national.short;
+  const where = home?.region;
+  return level === "regional" ? `${where ? `${where} ` : ""}FC` : `${where ? `${where} ` : ""}MMA`;
+}
+
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
 
@@ -565,9 +570,11 @@ interface CareerFight {
   sport?: boolean;
 }
 
-function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
+function Fight({ match, subtitle, logo = GAME_LOGO, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
   match: Match;
   subtitle: string;
+  /** Painted on the middle of the canvas: the promotion's name, or the game's. */
+  logo?: string;
   tutorial?: TutorialKind | null;
   career?: CareerFight;
   onNextTutorial?: (kind: TutorialKind) => void;
@@ -1079,6 +1086,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
             announcing={walkingOut && announce !== null ? { corner: announce, from: fromLine(announce), nickname: announce === PLAYER ? career?.playerNickname : undefined } : null}
             announcerLine={announcerLine}
             playerId={PLAYER}
+            logo={logo}
             clickable={clickable}
             clickableRole={role}
             attackPreview={attackCard && aimed ? { width: attackCard.width, range: attackCard.range, sweep: aimed.sweep, anchor: aimed.anchor, origin: strikeOrigin(state, PLAYER, builder) } : null}
@@ -1177,6 +1185,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
           <button className="log-toggle small" data-tut="log-toggle" onClick={() => setLogOpen((o) => !o)}>
             Last turn {logOpen ? "▾" : "▸"}
           </button>
+          {!tutorial && <FightTally state={state} playerId={PLAYER} />}
           <EventLog state={state} events={lastEvents} note={note} />
           {match.sendChat && (
             <Chat
@@ -1353,12 +1362,25 @@ function useFightClock(state: GameState, roundBreak: boolean): { round: number; 
   return { round, seconds: shown };
 }
 
+/**
+ * A health or stamina bar. On the health bar, a drop shows as a pale chunk where the bar was, which hangs on a moment and then drains away
+ * after the fill, and the track flashes: the bigger the hit, the bigger the chunk.
+ */
 function Bar({ label, value, max, cls, tut }: { label: string; value: number; max: number; cls: string; tut?: string }) {
+  const prev = useRef(value);
+  const [hits, setHits] = useState(0);
+  useEffect(() => {
+    if (value < prev.current) setHits((n) => n + 1);
+    prev.current = value;
+  }, [value]);
+  const width = `${(100 * value) / max}%`;
   return (
     <div className="bar" data-tut={tut}>
       <span className="bar-label">{label}</span>
       <div className="bar-track">
-        <div className={`bar-fill ${cls}`} style={{ width: `${(100 * value) / max}%` }} />
+        {cls === "hp" && <div className="bar-chip" style={{ width }} />}
+        <div className={`bar-fill ${cls}`} style={{ width }} />
+        {cls === "hp" && hits > 0 && <div key={hits} className="bar-flash" />}
       </div>
       <span className="bar-num">{value}/{max}</span>
     </div>
