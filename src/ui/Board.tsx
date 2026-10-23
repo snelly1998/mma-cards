@@ -967,7 +967,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               ? "DOWN"
               : state.phase === "clinch"
                 ? state.top === f.id ? "DOMINANT" : EDGE[venue].label
-                : state.top === f.id ? (state.mount ? (state.pin?.by === f.id ? `PIN ${state.pin.count}/${PIN_COUNT}` : "MOUNT") : "TOP") : "BOTTOM"}
+                : state.top === f.id ? (state.mount ? (state.pin?.by === f.id ? `PIN ${state.pin.count}/${PIN_COUNT}` : state.crucifix ? "CRUCIFIX" : "MOUNT") : "TOP") : "BOTTOM"}
           </text>
         )}
         {f.guard && !decision && (

@@ -53,6 +53,11 @@ export const ATTACKS: AttackCard[] = [
    * the Jab, it opens a combo, so the real shot can come right behind it.
    */
   { kind: "attack", phase: "standing", id: "slap", name: "209 Slap", width: 2, target: "head", damage: 0, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "punch", combo: true },
+  /**
+   * A fake, faster than anything: it does nothing on its own, but if they've got a guard up when it reaches them they
+   * bite and drop it, so the strike that follows it (it opens a combo) finds them open.
+   */
+  { kind: "attack", phase: "standing", id: "feint", name: "Feint", width: 1, range: 2, target: "head", damage: 0, stamina: 1, speed: 11, whiffStamina: 0, combo: true, feint: true },
   /** Quick and straight at the shin: a clean one makes every movement card cost them 1 more stamina next turn. */
   { kind: "attack", phase: "standing", id: "calf_kick", name: "Calf Kick", width: 1, target: "legs", damage: 2, stamina: 3, speed: 8, whiffStamina: 2, stun: true, strike: "kick", hobbles: true },
   // Clinch — you're locked together, so these always reach. The dominant fighter's strikes crit against the cage.
@@ -88,6 +93,8 @@ export const ATTACKS: AttackCard[] = [
   { kind: "attack", phase: "ground", id: "heel_hook", name: "Heel Hook", width: 1, target: "sub", guardedBy: "gnp", damage: 0, staminaDamage: 9, stamina: 8, speed: 3, whiffStamina: 0, stun: true },
   /** From the bottom of guard (not under mount): roll them and come up on top. Block Pass stops it. */
   { kind: "attack", phase: "ground", id: "sweep", name: "Sweep", requires: "bottom", width: 1, target: "trip", guardedBy: "pass", damage: 2, stamina: 5, speed: 6, whiffStamina: 0, stun: true },
+  /** From mount, trap an arm with your legs: their Block stops nothing until they get out, and getting out only gets them back to mount. Block Pass stops it. */
+  { kind: "attack", phase: "ground", id: "crucifix", name: "Crucifix", requires: "top", mountOnly: true, width: 1, target: "gnp", guardedBy: "pass", damage: 0, stamina: 4, speed: 6, whiffStamina: 0, stun: true, crucifix: true },
   { kind: "attack", phase: "ground", id: "triangle_choke", name: "Triangle Choke", requires: "bottom", width: 1, target: "sub", damage: 0, staminaDamage: 7, stamina: 7, speed: 3, whiffStamina: 0, stun: true },
 ];
 
@@ -212,11 +219,11 @@ export function levelCard(card: Card, level: number): Card {
   switch (card.kind) {
     case "attack": {
       const c: AttackCard = { ...card, level };
-      // A strike that does no damage never gets free: a free stun every turn would be too much.
-      const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !c.strike ? 0 : 1, n - 1);
+      // A strike or fake that does no damage never gets free: a free stun or guard-breaker every turn would be too much.
+      const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !(c.strike || c.feint) ? 0 : 1, n - 1);
       if (c.damage > 0) c.damage += 1;
       else if (c.staminaDamage) c.staminaDamage += 1;
-      else if (c.strike) c.stamina = cheaper(c.stamina);
+      else if (c.strike || c.feint) c.stamina = cheaper(c.stamina);
       else c.speed += 1;
       if (level >= 3) {
         if (c.strike === "punch") c.speed += 1;

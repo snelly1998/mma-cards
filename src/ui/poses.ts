@@ -36,6 +36,8 @@ const STRIKES: Record<string, Partial<Pose>> = {
   cross: { rearUpper: -92, rearFore: 0, lunge: 6, tilt: 7, reach: 1.3 },
   body_straight: { rearUpper: -72, rearFore: -5, lunge: 6, tilt: 10, reach: 1.3 },
   hook: { rearUpper: -98, rearFore: -38, lunge: 7, tilt: 8, reach: 1.3 },
+  // A dip of the shoulder and half a jab, pulled back before it's out.
+  feint: { leadUpper: -70, leadFore: -40, lunge: 2, tilt: 6 },
   // Open hand, round and flat from the rear side: quicker and wider than the hook.
   slap: { rearUpper: -100, rearFore: -15, lunge: 5, tilt: 7, reach: 1.35 },
   body_hook: { rearUpper: -60, rearFore: -60, lunge: 4, tilt: 9, reach: 1.3 },
@@ -86,6 +88,8 @@ const STRIKES: Record<string, Partial<Pose>> = {
   // From their back, a leg fired straight up into the face.
   upkick: { leadLeg: -105, rearLeg: -30, leadUpper: -40, leadFore: -20, lunge: 0, reach: 1.3 },
   // Arms snaked round the neck, chest pressed down on them.
+  // Leaning across, one arm hooked under theirs and pinned with the legs.
+  crucifix: { leadUpper: -120, leadFore: -100, rearUpper: -30, rearFore: -90, lunge: 2, tilt: 18 },
   rear_naked_choke: { leadUpper: -100, leadFore: -115, rearUpper: -70, rearFore: -150, lunge: 3, tilt: 12 },
   // Their wrist in both hands, cranked back round behind them.
   kimura: { leadUpper: -70, leadFore: -100, rearUpper: -35, rearFore: -150, lunge: 2, tilt: -10 },
