@@ -136,6 +136,25 @@ export const GUARD_POSES: Record<GuardKind, Partial<Pose>> = {
   pass: { leadUpper: -85, leadFore: -30, rearUpper: -75, rearFore: -35 },
 };
 
+/**
+ * The heavy counters each have their own: how they meet the attack (`meet`, over whatever they're doing, like a held
+ * guard), the strike they fire back with (`counter`, a card id for `strikePose`), and the word that pops up (`label`).
+ */
+export const COUNTER_MOVES: Record<string, { meet: Partial<Pose>; counter: string; label: string }> = {
+  // The lead hand swats across the face, palm out, the rear one stays home; then the cross straight down the middle.
+  parry: { meet: { leadUpper: -118, leadFore: -8, rearUpper: -95, rearFore: -95, tilt: -4 }, counter: "cross", label: "PARRY" },
+  // The elbow drops onto the ribs to take it, the other glove up; then the hook back over the top.
+  catch_and_return: { meet: { leadUpper: -10, leadFore: -155, rearUpper: -95, rearFore: -90, rearLeg: 12, leadLeg: -12 }, counter: "hook", label: "CATCH" },
+  // Off the back foot and turned side on as they come in; then the hook as they go past.
+  check_hook: { meet: { rearLeg: 26, leadLeg: 6, leadUpper: -95, leadFore: -70, rearUpper: -90, rearFore: -95, tilt: -10 }, counter: "hook", label: "CHECK" },
+  // Both hands on the back of their head, driving it down; then a knee up into it.
+  snap_down: { meet: { leadUpper: -95, leadFore: 45, rearUpper: -85, rearFore: 40, rearLeg: 20, tilt: 14 }, counter: "knee", label: "SNAP" },
+  // The arm wrapped over theirs, hips back and wide; then a knee as they come up.
+  whizzer: { meet: { leadUpper: -135, leadFore: -125, rearUpper: -60, rearFore: -80, rearLeg: 30, leadLeg: -20, tilt: -6 }, counter: "knee", label: "WHIZZER" },
+  // Arms in tight to free the arm; then cranking theirs round.
+  counter_lock: { meet: { leadUpper: -12, leadFore: -165, rearUpper: -4, rearFore: -170 }, counter: "kimura", label: "LOCK" },
+};
+
 /** Rocked by a clean shot: the guard knocked open and the head snapped back. */
 export const REEL: Partial<Pose> = { leadUpper: -40, leadFore: -70, rearUpper: 85, rearFore: 70 };
 

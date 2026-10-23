@@ -2,7 +2,7 @@
 // it. The fight log says what happened; this says why. Read from the turn's events, from the player's side.
 
 import { DEFENSES, getCard, guardFor } from "../engine";
-import type { AttackCard, FighterId, GameEvent, GameState } from "../engine";
+import type { AttackCard, DefenseCard, FighterId, GameEvent, GameState } from "../engine";
 import { EDGE, venueOf } from "./venue";
 
 const TIPS_KEY = "mma-cards:coach-tips";
@@ -111,7 +111,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
     const c = card(countered.card);
     const hurt = countered.counter ? `you took ${countered.counter}` : "it drained you";
     const next = ["head", "body", "legs"].includes(c.target) ? "Hit an area they aren't guarding." : "Save it for when their guard is on something else.";
-    return `${they} played ${stopper(c)} this very turn, so your ${c.name} was countered: no damage, and ${hurt}. ${next}`;
+    return `${they} played ${countered.defense ? getCard(countered.defense).name : stopper(c)} this very turn, so your ${c.name} was countered: no damage, and ${hurt}. ${next}`;
   }
   const whiff = find("attackWhiff", (e) => e.fighter === me);
   if (whiff) {
@@ -142,6 +142,9 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
 
   // Things that went right, so you know to do them again.
   const iCountered = find("attackParried", (e) => e.fighter === opp && !e.mounted);
+  const heavy = iCountered?.defense ? (getCard(iCountered.defense) as DefenseCard) : null;
+  if (iCountered && heavy?.heavy)
+    return `Big read: your ${heavy.name} met their ${card(iCountered.card).name} for ${iCountered.counter}. Heavy counters cost more, so save them for when you know what's coming.`;
   if (iCountered) return `Good read: a guard played the same turn as their ${card(iCountered.card).name} counters it.`;
   const myCrit = find("attackLanded", (e) => e.fighter === me && e.crit && e.critWhy === "they walked into it");
   if (myCrit) return `They walked into your ${card(myCrit.card).name}: moving into a strike makes it a crit. Attack where they're heading.`;

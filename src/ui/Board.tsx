@@ -11,7 +11,7 @@ import {
   TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
 import { submissionOut, type Scene } from "./fightNight";
-import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, DAZED, GUARD, KNOCKED_DOWN, GUARD_POSES, HOIST, LIFTED, MOUNT_POSE, MOUNTED_POSE, OUT_COLD, REEL, SORE, STRUGGLE, SWEPT, TAP, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
+import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, COUNTER_MOVES, DAZED, GUARD, KNOCKED_DOWN, GUARD_POSES, HOIST, LIFTED, MOUNT_POSE, MOUNTED_POSE, OUT_COLD, REEL, SORE, STRUGGLE, SWEPT, TAP, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
@@ -249,6 +249,8 @@ interface AttackFx {
   clashDamage?: number;
   /** Their slower attack never came out: a quicker clean shot stunned them first. */
   stunned?: boolean;
+  /** The defense card that countered it, for the heavy counters' own animations. */
+  counterCard?: string;
 }
 
 const GRAPPLE_KIND = { takedown: "shot", trip: "trip", clinch: "tie", sub: "sub" } as const;
@@ -294,7 +296,9 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
           out.push({ ...base, at: e.at, label: "BLOCK", cls: "block", hitFighter: null, defense: "block" });
           break;
         }
-        out.push({ ...base, at: e.at, label: grapple === "shot" || grapple === "roll" ? "SPRAWL" : "COUNTER", cls: "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, defense: "counter" });
+        // The heavy counters shout their own word.
+        const heavy = e.defense ? COUNTER_MOVES[baseId(e.defense)]?.label ?? null : null;
+        out.push({ ...base, at: e.at, label: heavy ?? (grapple === "shot" || grapple === "roll" ? "SPRAWL" : "COUNTER"), cls: heavy ? "parry heavy" : "parry", hitFighter: e.counter ? e.fighter : null, counterLabel: e.counter ? `-${e.counter}` : undefined, defense: "counter", counterCard: e.defense });
         break;
       case "attackWhiff":
         out.push({ ...base, at: e.slipped ? e.arc[0] : attackerHex, label: e.slipped ? "SLIP" : "whiff", cls: e.slipped ? "parry" : "whiff", hitFighter: null, defense: e.slipped ? "slip" : null });
@@ -463,6 +467,13 @@ function DownReplay({ rose, fellAt, lying, upright, runKey, children }: { rose: 
 function defenseSwings(defended: AttackFx[], lying: boolean, phase: GameState["phase"]): Swing[] {
   return defended.flatMap((a): Swing[] => {
     if (a.defense === "slip") return [{ pose: { ...GUARD_POSES.slip, lunge: -9 }, delayMs: a.delayMs - 60, ms: 480 }];
+    const own = a.defense === "counter" && a.counterCard ? COUNTER_MOVES[baseId(a.counterCard)] : undefined;
+    if (own) {
+      // A heavy counter: its own way of meeting it, a beat held, then the shot back, harder and further in.
+      const out: Swing[] = [{ pose: { ...own.meet, lunge: lying ? 0 : -3 }, delayMs: a.delayMs - 90, ms: 460 }];
+      if (a.counterLabel) out.push({ pose: { ...strikePose(own.counter), lunge: lying ? 0 : (strikePose(own.counter).lunge ?? 0) + 3 }, delayMs: a.delayMs + 180 });
+      return out;
+    }
     const kind = guardFor(getCard(a.card) as AttackCard);
     if (!kind) return [];
     const guard = GUARD_POSES[kind];

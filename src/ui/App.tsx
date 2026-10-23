@@ -540,7 +540,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.92";
+const VERSION = "V0.93";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };

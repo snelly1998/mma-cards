@@ -1,3 +1,4 @@
+import { baseId } from "../engine";
 import type { Card } from "../engine";
 
 // Small pixel-art icons, drawn from text grids like the fighters are: `#` is solid, `+` is half-tone, `.` is empty.
@@ -142,6 +143,96 @@ const GRIDS = {
     "......####..",
     "+.+.+.......",
     ".+.+.+......",
+    "............",
+  ],
+  // A fist and the shot it knocked away, glancing off up and out.
+  parry: [
+    "........####",
+    "..........##",
+    "..####...#.#",
+    ".######.#..#",
+    "#+#+#+##....",
+    "########....",
+    "#######.....",
+    ".######.....",
+    "..#####.....",
+    "..#####.....",
+    "..+++++.....",
+    "............",
+  ],
+  // Theirs coming in, yours going back.
+  catch: [
+    "............",
+    "#######.....",
+    "....###.....",
+    "...###......",
+    "..###.......",
+    "............",
+    ".......#####",
+    "......###...",
+    ".....###....",
+    "......###...",
+    ".......#####",
+    "............",
+  ],
+  // Pivot round and hook them on the way in.
+  check_hook: [
+    "...#####....",
+    ".###...###..",
+    ".#.......##.",
+    "##........#.",
+    "#........###",
+    "#.........#.",
+    "#...........",
+    "##..........",
+    ".##....+....",
+    "..###.+++...",
+    "....#####...",
+    "............",
+  ],
+  // Hands on the head as they shoot, driving it down to the mat.
+  snap_down: [
+    "....####....",
+    "....####....",
+    "..########..",
+    "...######...",
+    "....####....",
+    ".....##.....",
+    "............",
+    "....####....",
+    "...######...",
+    "...######...",
+    "....####....",
+    "++++++++++++",
+  ],
+  // An overhook: your arm wrapped over and round theirs.
+  whizzer: [
+    "............",
+    "...######...",
+    "..##....##..",
+    ".##......##.",
+    ".#........#.",
+    "############",
+    "#++++++++++#",
+    "############",
+    ".#..........",
+    ".##.........",
+    "..####......",
+    "............",
+  ],
+  // A lock, and a turn back the other way.
+  counter_lock: [
+    "...####.....",
+    "..##..##..#.",
+    "..#....#.###",
+    "..#....#..#.",
+    ".########.#.",
+    ".#++++++#.#.",
+    ".#++##++#.#.",
+    ".#++##++###.",
+    ".#+++#++#...",
+    ".#++++++#...",
+    ".########...",
     "............",
   ],
   step: [
@@ -405,7 +496,8 @@ export function cardIcon(c: Card): IconName {
       if (c.strike === "punch" || c.feint) return "punch";
       return "kick"; // the Foot Stomp
     case "defense":
-      return c.guard === "slip" ? "slip" : "shield";
+      if (c.guard === "slip") return "slip";
+      return ({ parry: "parry", catch_and_return: "catch", check_hook: "check_hook", snap_down: "snap_down", whizzer: "whizzer", counter_lock: "counter_lock" } as const)[baseId(c.id)] ?? "shield";
     case "movement":
       return ({ step: "step", circle: "circle", retreat: "step", lunge: "lunge", getup: "getup", pass: "pass", break: "break" } as const)[c.move];
   }

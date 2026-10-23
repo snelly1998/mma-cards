@@ -89,6 +89,8 @@ export interface DefenseCard extends CardBase {
   counter: number;
   /** Stamina drained from the opponent on a timed parry (used by Block Getup / Block Pass / Defend Pass). */
   counterStamina?: number;
+  /** A heavy counter (the Parry and the others learned in career mode): dearer than the plain guard, and counters harder. */
+  heavy?: boolean;
 }
 
 export interface MovementCard extends CardBase {
@@ -282,14 +284,16 @@ export type GameEvent =
   | { type: "move"; fighter: FighterId; card: string; from: Hex; to: Hex }
   | { type: "moveBlocked"; fighter: FighterId; card: string; dest: Hex; reason: string }
   | { type: "rest"; fighter: FighterId; stamina: number }
-  | { type: "guardSet"; fighter: FighterId; guard: GuardKind }
+  /** `card`: the defense card played. */
+  | { type: "guardSet"; fighter: FighterId; guard: GuardKind; card?: string }
   | { type: "guardDropped"; fighter: FighterId; reason: string }
   /** All attack events carry the arc (for replay/animation); hits also carry the victim's hex `at`. */
   /** `bit`: it was a Feint, and the defender fell for it and dropped their guard. */
   | { type: "attackWhiff"; fighter: FighterId; card: string; arc: Hex[]; slipped?: boolean; bit?: boolean }
   /** A timed guard ("counter" to players). */
   /** `mounted`: the attacker was in mount, so the timed guard only blocks it outright — no counter, no whiff cost. */
-  | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex; mounted?: boolean }
+  /** `defense`: the defense card that countered it. */
+  | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex; mounted?: boolean; defense?: string }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
   /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
   | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex }
