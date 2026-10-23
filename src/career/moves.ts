@@ -220,7 +220,7 @@ export function levelPerk(id: string, level: number): string {
   const cost = num(was, "stamina") - num(now, "stamina");
   if (cost) out.push(`−${cost} stamina`);
   const whiff = num(was, "whiffStamina") - num(now, "whiffStamina");
-  if (whiff) out.push(`−${whiff} on a whiff`);
+  if (whiff) out.push(num(now, "whiffStamina") ? `−${whiff} on a whiff` : "no whiff penalty");
   if (now.comboFollow && !was.comboFollow) out.push("can follow a Jab");
   return out.join(", ");
 }

@@ -201,9 +201,10 @@ export function maxLevel(card: Card): number {
  * A card trained up. Level 2: attacks +1 damage (+1 drain for submissions, +1 speed for the Clinch), defenses +1 counter
  * (+1 drain for those that drain instead; Head Movement, which never counters, costs 1 less), movement −1 stamina. Level 3: punches +1 speed, standing kicks / knees
  * can follow a Jab (clinch and ground strikes, which can never be in a hand with one, get +1 speed instead), grapples
- * cost 1 less; defenses cost 1 less. Level 4: level 2's bonus again. Level 5, a signature move: attacks cost 1 less and
- * lose half as much on a whiff; defenses +1 counter (or drain) again. A strike that does no damage (the 209 Slap) gets
- * cheaper at levels 2 and 4 instead of faster (never below 1 stamina), so it never outpaces the Jab.
+ * cost 1 less; defenses cost 1 less. Damage only ever goes up the once: past level 3 it's about cost. Level 4: attacks
+ * cost 1 less; defenses drain 1 stamina from the attacker on a counter. Level 5, a signature move: attacks lose nothing
+ * extra on a whiff (those that never did cost 1 less again); defenses drain 1 more. A strike that does no damage (the 209 Slap) gets cheaper at level 2 instead
+ * of faster, and never below 1 stamina, so it never outpaces the Jab or comes free.
  */
 export function levelCard(card: Card, level: number): Card {
   const cheaper = (n: number) => Math.max(0, n - 1);
@@ -213,23 +214,21 @@ export function levelCard(card: Card, level: number): Card {
       const c: AttackCard = { ...card, level };
       // A strike that does no damage never gets free: a free stun every turn would be too much.
       const cheaper = (n: number) => Math.max(c.damage > 0 || c.staminaDamage || !c.strike ? 0 : 1, n - 1);
-      const bonus = () => {
-        if (c.damage > 0) c.damage += 1;
-        else if (c.staminaDamage) c.staminaDamage += 1;
-        else if (c.strike) c.stamina = cheaper(c.stamina);
-        else c.speed += 1;
-      };
-      bonus();
+      if (c.damage > 0) c.damage += 1;
+      else if (c.staminaDamage) c.staminaDamage += 1;
+      else if (c.strike) c.stamina = cheaper(c.stamina);
+      else c.speed += 1;
       if (level >= 3) {
         if (c.strike === "punch") c.speed += 1;
         else if (c.strike && c.phase === "standing") c.comboFollow = true;
         else if (c.strike) c.speed += 1;
         else c.stamina = cheaper(c.stamina);
       }
-      if (level >= 4) bonus();
+      if (level >= 4) c.stamina = cheaper(c.stamina);
       if (level >= 5) {
-        c.stamina = cheaper(c.stamina);
-        c.whiffStamina = Math.floor(c.whiffStamina / 2);
+        // Clinch and ground attacks never cost anything on a whiff: theirs get cheaper again instead.
+        if (c.whiffStamina) c.whiffStamina = 0;
+        else c.stamina = cheaper(c.stamina);
       }
       return c;
     }
@@ -238,13 +237,8 @@ export function levelCard(card: Card, level: number): Card {
       if (c.guard === "slip") c.stamina = cheaper(c.stamina);
       else if (c.counterStamina) c.counterStamina += 1;
       else c.counter += 1;
-      const bonus = () => {
-        if (c.counterStamina) c.counterStamina += 1;
-        else c.counter += 1;
-      };
       if (level >= 3) c.stamina = cheaper(c.stamina);
-      if (level >= 4) bonus();
-      if (level >= 5) bonus();
+      if (level >= 4) c.counterStamina = (c.counterStamina ?? 0) + level - 3;
       return c;
     }
     case "movement":
