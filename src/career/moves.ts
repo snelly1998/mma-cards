@@ -20,10 +20,11 @@ export const MOVE_TIERS: Record<string, 1 | 2 | 3> = {
   uppercut: 1, body_hook: 1, feint: 1, push_kick: 1, oblique_kick: 1, single_leg: 1, calf_kick: 1,
   overhand: 2, body_kick: 2, side_kick: 2, superman_punch: 2, slap: 2, lunging_takedown: 2, double_leg: 2, spinning_back_fist: 2, head_movement: 2,
   head_kick: 3, spinning_back_kick: 3, flying_knee: 3, imanari_roll: 3,
+  parry: 2, catch_and_return: 2, snap_down: 2, check_hook: 3,
   // Clinch
-  trip: 1, thai_plum: 2, body_lock: 2, spinning_elbow: 2, guillotine: 3, suplex: 3,
+  trip: 1, whizzer: 1, thai_plum: 2, body_lock: 2, spinning_elbow: 2, guillotine: 3, suplex: 3,
   // Ground
-  ground_elbows: 1, kimura: 1, sweep: 2, crucifix: 2, upkick: 2, triangle_choke: 2, heel_hook: 3, rear_naked_choke: 3,
+  ground_elbows: 1, kimura: 1, counter_lock: 2, sweep: 2, crucifix: 2, upkick: 2, triangle_choke: 2, heel_hook: 3, rear_naked_choke: 3,
 };
 
 /** XP to learn a move, or to train it up a level: its tier, so the basics stay cheap and the showpieces cost 3. */

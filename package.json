@@ -1,7 +1,7 @@
 {
   "name": "mma-cards",
   "private": true,
-  "version": "0.92.0",
+  "version": "0.93.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -21,7 +21,8 @@
     "sim:hurt": "tsx sim/hurt.ts",
     "sim:perks": "tsx sim/perks.ts",
     "sim:promotion": "tsx sim/promotion.ts",
-    "sim:ground": "tsx sim/ground.ts"
+    "sim:ground": "tsx sim/ground.ts",
+    "sim:counters": "tsx sim/counters.ts"
   },
   "dependencies": {
     "@fontsource/bebas-neue": "^5.3.0",

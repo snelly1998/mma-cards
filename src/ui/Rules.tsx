@@ -99,6 +99,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Block</strong> — the matching guard was already up: {blockPct}% damage, no stun, guard drops.</li>
             <li><strong>Counter</strong> — you played the matching guard <em>this turn</em>: no damage, you hit back for the card's counter value, the attacker pays a whiff penalty, and your guard stays up.</li>
             <li><strong>Head Movement</strong> — a gamble rather than a block. Every head strike that reaches you is <strong>slipped</strong>: it misses, the attacker pays its whiff stamina, and the guard stays up. Slip a strike and you're set up to <strong>counter</strong>: next turn, every clean hit you land is a crit. Anything else — body, legs, takedown, clinch — lands as a <strong>crit</strong> and the guard drops. It's public, so expect them to go to the body.</li>
+            <li><strong>Heavy counters</strong> (career moves: {list(DEFENSES.filter((d) => d.heavy).map((d) => d.name))}) — the same guards, dearer to play, and they hit back much harder on a counter. A big stamina bill for a read that doesn't come.</li>
           </ul>
           <p>Standing guards: {names("standing", "defense")}. Clinch guards: {names("clinch", "defense")}. Ground guards: {names("ground", "defense")}.</p>
 

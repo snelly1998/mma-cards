@@ -117,17 +117,32 @@ export const DEFENSES: DefenseCard[] = [
   { kind: "defense", phase: "standing", id: "sprawl", name: "Sprawl", guard: "sprawl", counter: 3, stamina: 2 },
   /** Head strikes miss you; anything else lands as a crit. */
   { kind: "defense", phase: "standing", id: "head_movement", name: "Head Movement", guard: "slip", counter: 0, stamina: 2 },
+  // Standing — learned in career mode. Heavy counters: twice the cost of the plain guard, and about twice the counter.
+  /** Palm the punch or kick away and fire straight back down the middle. */
+  { kind: "defense", phase: "standing", id: "parry", name: "Parry", guard: "high", counter: 6, stamina: 4, heavy: true },
+  /** Take the body shot on the elbow and return fire before they can reset. */
+  { kind: "defense", phase: "standing", id: "catch_and_return", name: "Catch and Return", guard: "body", counter: 6, stamina: 4, heavy: true },
+  /** Pivot off their entry and hook them on the way in: takedowns and tie-ups. */
+  { kind: "defense", phase: "standing", id: "check_hook", name: "Check Hook", guard: "sprawl", counter: 6, stamina: 4, heavy: true },
+  /** Hands on the head as they shoot and drive it into the mat: less damage than the Check Hook, but it takes their gas too. */
+  { kind: "defense", phase: "standing", id: "snap_down", name: "Snap Down", guard: "sprawl", counter: 3, counterStamina: 3, stamina: 4, heavy: true },
   // Clinch
   { kind: "defense", phase: "clinch", id: "defend_head", name: "Defend Head", guard: "high", counter: 2, stamina: 2 },
   { kind: "defense", phase: "clinch", id: "defend_body", name: "Defend Body", guard: "body", counter: 2, stamina: 2 },
   { kind: "defense", phase: "clinch", id: "defend_trip", name: "Defend Trip", guard: "trip", counter: 2, stamina: 2 },
   /** Dominant only: stops the pinned fighter reversing position. */
   { kind: "defense", phase: "clinch", id: "defend_pass", name: "Defend Pass", requires: "top", guard: "pass", counter: 0, counterStamina: 4, stamina: 2 },
+  // Clinch — learned in career mode.
+  /** Overhook the arm as they go for the trip, kill it, and knee them as they come back up. */
+  { kind: "defense", phase: "clinch", id: "whizzer", name: "Whizzer", guard: "trip", counter: 4, stamina: 4, heavy: true },
   // Ground
   { kind: "defense", phase: "ground", id: "block", name: "Block", guard: "gnp", counter: 2, stamina: 2 },
   { kind: "defense", phase: "ground", id: "sub_block", name: "Sub Block", guard: "sub", counter: 2, stamina: 2 },
   { kind: "defense", phase: "ground", id: "block_getup", name: "Block Getup", guard: "getup", counter: 0, counterStamina: 4, stamina: 2 },
   { kind: "defense", phase: "ground", id: "block_pass", name: "Block Pass", guard: "pass", counter: 0, counterStamina: 4, stamina: 2 },
+  // Ground — learned in career mode.
+  /** Slip the arm out of the submission and crank one of theirs on the way: it stops submissions, not leg locks. */
+  { kind: "defense", phase: "ground", id: "counter_lock", name: "Counter Lock", guard: "sub", counter: 4, stamina: 4, heavy: true },
 ];
 
 export const MOVEMENTS: MovementCard[] = [

@@ -69,6 +69,7 @@ footer a:hover { text-decoration: underline; }
 .fx-text.block { fill: #8ab4ff; font-size: 13px; }
 .fx-text.parry { fill: #6fe3a5; }
 .fx-text.tap { fill: #fff; font-size: 10px; stroke-width: 3px; animation-duration: 0.7s; }
+.fx-text.parry.heavy { fill: #fb923c; font-size: 20px; }
 .fx-text.whiff, .fx-text.cancel { fill: #c2c6d0; font-size: 13px; font-weight: 700; }
 @keyframes fx-float { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; transform: translateY(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
 .fighter .shake { animation: fx-shake 0.4s ease-in-out; }
@@ -361,6 +362,7 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 .card-stats .dmg.drain { font-size: 11px; color: var(--sta); }
 .card-stats .vs { color: var(--muted); }
 .card-stats .tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.card-stats .tag.heavy { color: #fb923c; font-weight: bold; }
 
 /* A card's full details: the numbers in a grid, then short lines for the rules that matter. */
 .card-details { display: flex; flex-direction: column; gap: 6px; }

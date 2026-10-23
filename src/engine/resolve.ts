@@ -212,7 +212,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
         me.stamina -= def.stamina;
         me.guard = def.guard;
         timedGuard[id] = def;
-        events.push({ type: "guardSet", fighter: id, guard: def.guard });
+        events.push({ type: "guardSet", fighter: id, guard: def.guard, card: def.id });
         discard(me, "movement", cardIndices([commit.move]));
         discard(me, "defense", [commit.defenseIndex]);
         break;
@@ -379,7 +379,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     const parry = timedGuard[oppId];
     if (needed && parry?.guard === needed && state.phase === "ground" && state.mount && state.top === atk.fighter) {
       // Stuck under mount there's no hitting back: the timed guard just blocks it. Nothing else happens, guard stays.
-      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: 0, arc: atk.arc, at: opp.hex, mounted: true });
+      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: 0, arc: atk.arc, at: opp.hex, mounted: true, defense: parry.id });
       continue;
     }
     if (needed && parry?.guard === needed) {
@@ -387,7 +387,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       me.stamina -= atk.card.whiffStamina;
       me.health -= parry.counter;
       me.stamina -= parry.counterStamina ?? 0;
-      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: parry.counter, arc: atk.arc, at: opp.hex });
+      events.push({ type: "attackParried", fighter: atk.fighter, card: atk.card.id, counter: parry.counter, arc: atk.arc, at: opp.hex, defense: parry.id });
       if (downed) finishedDowned = { by: atk.fighter, mount: false };
       continue;
     }

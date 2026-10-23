@@ -16,7 +16,7 @@ export interface RulesetSpec {
 const BOXING_CARDS = [
   // Standing: punches only, and tying up to dirty box. No kicks, no takedowns.
   "jab", "cross", "uppercut", "body_straight", "hook", "body_hook", "overhand", "superman_punch", "feint", "clinch",
-  "high_guard", "body_guard", "head_movement",
+  "high_guard", "body_guard", "head_movement", "parry", "catch_and_return",
   "step", "circle", "lunge",
   // Clinch: dirty boxing, and fighting for (or out of) position. No knees, elbows or trips.
   "clinch_punch",
@@ -27,15 +27,15 @@ const BOXING_CARDS = [
 const WRESTLING_CARDS = [
   // Standing: takedowns and tie-ups only.
   "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
-  "sprawl",
+  "sprawl", "snap_down",
   "step", "circle", "lunge",
   // Clinch: trips, throws (the suplex too) and the guillotine, no strikes.
   "trip", "body_lock", "suplex", "guillotine",
-  "defend_head", "defend_trip", "defend_pass",
+  "defend_head", "defend_trip", "defend_pass", "whizzer",
   "clinch_pass", "break",
   // Ground: no strikes (no ground and pound, elbows or upkicks); position and submissions are fair game.
   "sub", "kimura", "heel_hook", "rear_naked_choke", "triangle_choke", "sweep",
-  "block", "sub_block", "block_getup", "block_pass",
+  "block", "sub_block", "block_getup", "block_pass", "counter_lock",
   "getup", "pass",
 ];
 
@@ -44,15 +44,15 @@ export const PIN_COUNT = 3;
 const BJJ_CARDS = [
   // Standing: takedowns, tie-ups, and rolling for the legs.
   "takedown", "single_leg", "lunging_takedown", "double_leg", "imanari_roll", "clinch",
-  "sprawl",
+  "sprawl", "snap_down",
   "step", "circle", "lunge",
   // Clinch: trips, throws and the guillotine, no strikes, and no slams (no Suplex).
   "trip", "body_lock", "guillotine",
-  "defend_head", "defend_trip", "defend_pass",
+  "defend_head", "defend_trip", "defend_pass", "whizzer",
   "clinch_pass", "break",
   // Ground: every submission and sweep, and no strikes at all.
   "sub", "kimura", "heel_hook", "rear_naked_choke", "triangle_choke", "sweep",
-  "block", "sub_block", "block_getup", "block_pass",
+  "block", "sub_block", "block_getup", "block_pass", "counter_lock",
   "getup", "pass",
 ];
 

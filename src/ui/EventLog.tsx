@@ -130,6 +130,8 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
     case "attackParried": {
       const def = other(e.fighter);
       if (e.mounted) return `${s.who(def)} ${s.v(def, "covers", "cover")} up and ${s.v(def, "blocks", "block")} ${s.whose(e.fighter)} ${card(e.card)} — nothing gets through.`;
+      const heavy = e.defense ? getCard(e.defense) : null;
+      if (heavy?.kind === "defense" && heavy.heavy) return `${s.who(def)} ${s.v(def, "reads", "read")} ${s.whose(e.fighter)} ${card(e.card)} and ${s.v(def, "answers", "answer")} with a ${heavy.name.toUpperCase()}${e.counter ? ` for ${e.counter}` : ""}!`;
       return `${s.who(def)} ${s.v(def, "sees", "see")} ${s.whose(e.fighter)} ${card(e.card)} coming and ${s.v(def, "COUNTERS", "COUNTER")}${e.counter ? ` for ${e.counter}` : ""}! A guard played the same turn stops it cold.`;
     }
     case "attackBlocked":

@@ -35,7 +35,7 @@ export function brief(c: Card): string {
       return bits.join(" · ");
     }
     case "defense":
-      return c.guard === "slip" ? "slips head" : `vs ${GUARD_SHORT[c.guard]}${c.counter ? ` · ${c.counter}` : ""}`;
+      return c.guard === "slip" ? "slips head" : `vs ${GUARD_SHORT[c.guard]}${c.counter ? ` · ${c.counter}` : ""}${c.heavy ? " · heavy" : ""}`;
     case "movement":
       return { step: "1 hex", circle: "around", retreat: "away", lunge: "2 hexes", getup: "stand up", pass: c.phase === "clinch" ? "turn them" : "mount / sweep", break: "break off" }[c.move];
   }
@@ -108,6 +108,8 @@ export function cardFacts(c: Card): { kind: string; stats: [string, string][]; n
       notes.push("Already up when hit: half damage, then it drops");
       if (c.guard === "gnp") notes.push("Under mount: blocks it all, no counter");
       if (c.guard === "high" && c.phase === "clinch") notes.push("Also stops the Guillotine");
+      if (c.heavy) notes.push("Heavy counter: dearer than the plain guard, and hits back much harder");
+      if (c.guard === "sub") notes.push("Doesn't stop leg locks: Block does");
       notes.push("Drops when you attack or the fight changes phase");
       return { kind: `${PHASE_NAME[c.phase]} defense`, stats, notes };
     case "movement":
@@ -173,6 +175,7 @@ function CardStats({ c }: { c: Card }) {
           <span className="vs">vs</span>
           <span className={`tgt g-${c.guard}`}>{GUARD_SHORT_LABEL[c.guard]}</span>
           {c.counter > 0 && <span className="tag" title="Counter damage">↩{c.counter}</span>}
+          {c.heavy && <span className="tag heavy" title="Heavy counter: dearer, and hits back harder">heavy</span>}
         </div>
       );
     case "movement":

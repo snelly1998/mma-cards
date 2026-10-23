@@ -58,6 +58,8 @@ export interface BotWeights {
   guardGnpBottom: number;
   guardGnpMounted: number;
   guardDefendPass: number;
+  /** A heavy counter (the Parry): its bonus over a plain guard while there's gas to spare, a penalty when there isn't. */
+  heavyCounter: number;
   /** Standing spacing. */
   leavePocket: number;
   endAdjacent: number;
@@ -109,6 +111,7 @@ export const DEFAULT_WEIGHTS: BotWeights = {
   passClinch: 4, passToMount: 3.5, escapeMount: 4.5, reversal: 2.5, getupBottom: 2.2, getupMounted: 3.5, breakPinned: 2.5, escapePin: 4, holdPin: 2,
   guardHigh: 1.2, guardBody: 0.9, guardCheck: 0.6, guardSprawl: 0.8, guardSlip: 0.7, guardTrip: 0.8, guardSub: 1.3,
   guardGnpBottom: 1.4, guardGnpMounted: 2.2, guardDefendPass: 2,
+  heavyCounter: 0.5,
   leavePocket: 1.6, endAdjacent: 0.35, endTwo: 0.4, endFar: -0.4,
   // Tuned by self-play: beats the same bot without them 54% over 1,000 games, and gets tapped 6% of fights vs 17%.
   dangerSubBlock: 6, dangerGetup: 2, dangerRest: 1.5, dangerAttack: 0,
@@ -283,6 +286,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
       };
       let s = scores[def.guard];
       s += me.guard === def.guard ? -0.6 : 0.4; // re-upping the same guard is a parry gamble
+      // A heavy counter: worth the extra cost while there's gas left over, not when it would leave them running on empty.
+      if (def.heavy) s += afterCost >= def.stamina ? W.heavyCounter : -W.heavyCounter;
       if (state.phase === "standing" && !me.downed) s += endDist === 1 ? (hpRatio > 0.4 || hurtPlan ? 0.4 : -0.5) : endDist === 2 ? 0.3 : -0.8;
       return s + scoreMove(commit.move) + bias(def.id) + rangeBonus(endHex([commit.move]));
     }
