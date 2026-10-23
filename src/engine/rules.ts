@@ -53,6 +53,7 @@ export function cardUsable(state: GameState, id: FighterId, card: Card): boolean
   if (card.requires && pos !== card.requires) return false;
   if (state.fighters[id].downed && card.kind !== "defense") return false;
   if (card.kind === "attack" && card.mountOnly && !(state.phase === "ground" && state.mount && pos === "top")) return false;
+  if (card.kind === "attack" && card.crucifix && state.crucifix) return false;
   if (state.phase === "ground" && state.mount) {
     if (card.kind === "attack" && (card.target === "sub" || card.target === "gnp" || card.target === "trip") && pos === "bottom") return false;
     if (card.kind === "movement" && card.move === "pass" && pos === "top") return false;
@@ -289,7 +290,7 @@ export function validateCommit(state: GameState, id: FighterId, commit: Commit):
       if (!opener) return "Illegal attack";
       if (commit.followUp) {
         const f = commit.followUp;
-        if (!opener.card.combo) return "Only a Jab can be followed by another strike";
+        if (!opener.card.combo) return "Only a Jab, a 209 Slap or a Feint can be followed by another strike";
         const ok = legalFollowUps(state, id, opener, origin, left, withMove).some((a) => a.cardIndex === f.cardIndex && hexEquals(a.anchor, f.anchor) && a.sweep === f.sweep);
         if (!ok) return "Illegal follow-up strike";
       }

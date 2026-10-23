@@ -138,6 +138,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     if (state.phase === phase) return;
     const old = state.phase;
     const was = { phase: old, top: state.top, mount: state.mount };
+    delete state.crucifix;
     state.phase = phase;
     state.top = null;
     state.mount = false;
@@ -350,6 +351,16 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
     }
 
     const downed = opp.downed;
+    // A Feint: nothing lands, but a fighter with a guard up bites on it and drops it, timed or not.
+    if (atk.card.feint) {
+      const bit = !!opp.guard && !downed;
+      if (bit) {
+        timedGuard[oppId] = null;
+        dropGuard(oppId, "feint");
+      }
+      events.push({ type: "attackWhiff", fighter: atk.fighter, card: atk.card.id, arc: atk.arc, bit });
+      continue;
+    }
     // Head movement: head strikes slip past (a whiff for the attacker); the guard stays up. Not from the canvas.
     if (!downed && opp.guard === "slip" && atk.card.target === "head") {
       me.stamina -= atk.card.whiffStamina;
@@ -358,7 +369,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       continue;
     }
 
-    const needed = guardFor(atk.card);
+    // In the crucifix an arm's trapped: nothing stops the top fighter's ground and pound.
+    const needed = state.crucifix && state.top === atk.fighter && atk.card.target === "gnp" ? null : guardFor(atk.card);
     const parry = timedGuard[oppId];
     if (needed && parry?.guard === needed && state.phase === "ground" && state.mount && state.top === atk.fighter) {
       // Stuck under mount there's no hitting back: the timed guard just blocks it. Nothing else happens, guard stays.
@@ -409,6 +421,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
       if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target, card: atk.card });
       if (atk.card.hobbles) opp.calfKicked = true;
+      if (atk.card.crucifix && state.phase === "ground" && state.mount && state.top === atk.fighter) {
+        state.crucifix = true;
+        events.push({ type: "positionChange", top: atk.fighter, reason: "crucifix" });
+      }
       if (atk.card.target === "sub" || atk.card.submits) cleanSubs.push({ by: atk.fighter, drain: staminaDamage });
       else opp.stamina -= staminaDamage;
       dropGuard(oppId, "hit");
@@ -530,6 +546,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       } else if (state.top === passer) {
         state.mount = true;
         events.push({ type: "positionChange", top: passer, reason: "mount" });
+      } else if (state.crucifix) {
+        // Out of the crucifix, but only as far as mount.
+        delete state.crucifix;
+        events.push({ type: "positionChange", top: state.top!, reason: "crucifixEscape" });
       } else if (state.mount) {
         state.mount = false;
         events.push({ type: "positionChange", top: state.top!, reason: "escape" });
@@ -539,6 +559,8 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       }
     }
   }
+
+  if (!state.mount) delete state.crucifix;
 
   // A Spinning Elbow spins you out of the tie-up: whatever it did, the clinch is over.
   if (startPhase === "clinch" && state.phase === "clinch" && attacks.some((a) => a.card.breaksClinch)) changePhase("standing", "break");

@@ -963,7 +963,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
   const venue = venueOf(view.config.ruleset);
   const phaseText =
     view.phase === "ground"
-      ? `GROUND · ${view.top === PLAYER ? (view.mount ? "mount" : "top") : view.mount ? "mounted" : "bottom"}`
+      ? `GROUND · ${view.top === PLAYER ? (view.crucifix ? "crucifix" : view.mount ? "mount" : "top") : view.crucifix ? "crucified" : view.mount ? "mounted" : "bottom"}`
       : view.phase === "clinch"
         ? `CLINCH · ${view.top === PLAYER ? "dominant" : EDGE[venue].on}`
         : view.fighters[PLAYER].downed
@@ -1029,7 +1029,7 @@ function Fight({ match, subtitle, tutorial, career, onNextTutorial, careerAfterT
                   <strong>{f.name}</strong>
                   <span className="muted" data-tut={`guard-${f.id}`}>
                     {f.guard ? `guarding ${GUARD_LABELS[f.guard]}` : "no guard"}
-                    {view.phase === "ground" && ` · ${view.top === f.id ? (view.mount ? "mount" : "top") : "bottom"}`}
+                    {view.phase === "ground" && ` · ${view.top === f.id ? (view.crucifix ? "crucifix" : view.mount ? "mount" : "top") : "bottom"}`}
                     {view.phase === "clinch" && ` · ${view.top === f.id ? "dominant" : EDGE[venue].on}`}
                   </span>
                 </div>
