@@ -11,7 +11,7 @@ import {
   TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
 import type { Scene } from "./fightNight";
-import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, GUARD, GUARD_POSES, LIFTED, MOUNT_POSE, MOUNTED_POSE, REEL, STRUGGLE, SWEPT, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
+import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, GUARD, GUARD_POSES, HOIST, LIFTED, MOUNT_POSE, MOUNTED_POSE, REEL, STRUGGLE, SWEPT, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
@@ -198,9 +198,9 @@ interface AttackFx {
   delayMs: number;
   /**
    * Grapples animate as grapples, not strikes: a shot (takedown), a trip, a roll under them (the Imanari Roll), a
-   * tie-up (clinch), a sweep from the bottom, a sub.
+   * tie-up (clinch), a sweep from the bottom, a sub, a suplex (lifted overhead, flipped and dumped on their back).
    */
-  grapple: "shot" | "trip" | "roll" | "tie" | "sweep" | "sub" | null;
+  grapple: "shot" | "trip" | "roll" | "tie" | "sweep" | "sub" | "suplex" | null;
   /** A clean takedown or trip: the victim is lifted (or swept) and dumped on the mat. */
   slam: boolean;
   /** How the victim stopped it, for their reaction: covered up, countered through a timed guard, or swayed off it. */
@@ -215,11 +215,12 @@ function grappleKind(card: string): AttackFx["grapple"] {
   // A trip off your back is a sweep: you roll them over, nobody gets dumped.
   if (kind === "trip" && c.phase === "ground") return "sweep";
   if (baseId(card) === "imanari_roll") return "roll";
+  if (baseId(card) === "suplex") return "suplex";
   return kind;
 }
 
 /** How long after a slam starts the victim hits the mat. */
-const LAND_MS = { shot: 640, trip: 500, roll: 600 } as Record<string, number>;
+const LAND_MS = { shot: 640, trip: 500, roll: 600, suplex: 980 } as Record<string, number>;
 const landsAt = (a: AttackFx) => a.delayMs + (LAND_MS[a.grapple ?? "shot"] ?? 640);
 
 function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
@@ -237,8 +238,8 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
     switch (e.type) {
       case "attackLanded": {
         const dmg = e.damage ? ` -${e.damage}` : "";
-        const label = grapple === "shot" || grapple === "roll" ? `SLAM${dmg}${e.staminaDamage ? ` -${e.staminaDamage}⚡` : ""}` : grapple === "trip" ? `TRIPPED${dmg}` : grapple === "sweep" ? `SWEPT${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
-        out.push({ ...base, at: e.at, label, cls: e.crit ? "crit" : "hit", hitFighter: struck, slam: grapple === "shot" || grapple === "trip" || grapple === "roll" });
+        const label = grapple === "shot" || grapple === "roll" ? `SLAM${dmg}${e.staminaDamage ? ` -${e.staminaDamage}⚡` : ""}` : grapple === "trip" ? `TRIPPED${dmg}` : grapple === "sweep" ? `SWEPT${dmg}` : grapple === "suplex" ? `SUPLEX${dmg}` : grapple === "tie" ? "CLINCH" : grapple === "sub" ? `SUB -${e.staminaDamage}⚡` : `${e.crit ? "CRIT " : ""}-${e.damage}`;
+        out.push({ ...base, at: e.at, label, cls: e.crit ? "crit" : "hit", hitFighter: struck, slam: grapple === "shot" || grapple === "trip" || grapple === "roll" || grapple === "suplex" });
         break;
       }
       case "attackBlocked":
@@ -869,7 +870,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const toNeutral = !!effects?.events.some((e) => e.type === "neutralCorner" && e.fighter === f.id);
     const moveMs = scene?.kind === "corner" || toNeutral ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
     // Carried over and dumped: both go to the pile as they come down.
-    const moveDelay = slamFx ? slamFx.delayMs + 280 : shift ? shift.at : 0;
+    const moveDelay = slamFx ? slamFx.delayMs + (slamFx.grapple === "suplex" ? 860 : 280) : shift ? shift.at : 0;
     // Taken down this turn: both keep the stance they were in until they've hit the mat.
     const landedMs = slamFx ? landsAt(slamFx) : 0;
     // Kneeling or sat astride sits lower than standing.
@@ -881,12 +882,12 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     const mine = fx.filter((a) => a.fighter === f.id && a.grapple && a.cls !== "cancel");
     const slammed = fx.find((a) => a.slam && a.fighter !== f.id);
     const unlean = `${-facing * lean}deg`;
-    const shot = mine.find((a) => a.grapple === "shot" || a.grapple === "trip" || a.grapple === "roll");
+    const shot = mine.find((a) => a.grapple === "shot" || a.grapple === "trip" || a.grapple === "roll" || a.grapple === "suplex");
     const grappleAnim =
       slammed
-        ? { className: `grapple ${slammed.grapple === "shot" ? "slammed" : "tripped"}`, delay: slammed.delayMs + (slammed.grapple === "roll" ? 160 : 60) }
+        ? { className: `grapple ${slammed.grapple === "shot" ? "slammed" : slammed.grapple === "suplex" ? "suplexed" : "tripped"}`, delay: slammed.delayMs + (slammed.grapple === "roll" ? 160 : 60) }
         : shot
-          ? { className: `grapple ${shot.grapple === "roll" ? "rolling" : "shooting"}`, delay: shot.delayMs - 40 }
+          ? { className: `grapple ${shot.grapple === "roll" ? "rolling" : shot.grapple === "suplex" ? "suplexing" : "shooting"}`, delay: shot.delayMs - 40 }
           : null;
     const stage =
       winner
@@ -903,12 +904,14 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
     swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
     swings.push(...reelSwings(fx.filter((a) => a.hitFighter === f.id && !a.defense), lying));
     // Lifted or swept: legs up and arms flung out on the way down.
-    if (slammed) swings.push({ pose: slammed.grapple === "shot" ? LIFTED : SWEPT, delayMs: slammed.delayMs + (slammed.grapple === "trip" ? 140 : slammed.grapple === "roll" ? 260 : 200), ms: slammed.grapple === "trip" ? 520 : 640 });
+    if (slammed) swings.push({ pose: slammed.grapple === "shot" || slammed.grapple === "suplex" ? LIFTED : SWEPT, delayMs: slammed.delayMs + (slammed.grapple === "trip" ? 140 : slammed.grapple === "roll" ? 260 : 200), ms: slammed.grapple === "trip" ? 520 : 640 });
+    // Suplexing: arms up overhead with them at the top of the lift.
+    for (const a of mine.filter((a) => a.grapple === "suplex" && (a.cls === "hit" || a.cls === "crit"))) swings.push({ pose: HOIST, delayMs: a.delayMs + 280, ms: 620 });
     // Caught in a submission: they thrash to get out of it.
     for (const a of fx.filter((a) => a.grapple === "sub" && a.fighter !== f.id && (a.cls === "hit" || a.cls === "crit"))) swings.push({ pose: STRUGGLE, delayMs: a.delayMs + 60, ms: 760 });
     // A shot drives all the way in to them from where they stood, and stops chest to chest.
     // A trip comes out of the clinch, where they're already chest to chest.
-    const drive = mine.some((a) => a.grapple === "trip") ? 6 : Math.max(10, Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x) - 16);
+    const drive = mine.some((a) => a.grapple === "trip" || a.grapple === "suplex") ? 6 : Math.max(10, Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x) - 16);
     const grappleStyle = grappleAnim && {
       "--unlean": unlean,
       "--shoot": `${-facing * lean + facing * 38}deg`,
@@ -918,6 +921,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
       "--carry-x": `${facing * 10}px`,
       "--roll": `${facing * 360}deg`,
       "--rise": `${-lower}px`,
+      "--f": facing,
       animationDelay: `${grappleAnim.delay}ms`,
     };
     const shakes = fx.filter((a) => a.hitFighter === f.id);
@@ -944,7 +948,7 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
               <g key={`grapple-${effects?.key ?? 0}`} className={grappleAnim?.className} style={grappleStyle as CSSProperties | undefined}>
                 <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
                   <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} cape={cape} asleep={finished && celebrate?.out === "asleep"} leanMs={winner ? STAND_UP_MS : undefined}
-                    settle={slamFx ? { from: slamFx.grapple === "trip" ? (slamFx.fighter === f.id ? COLLAR_TIE_POSE : UNDERHOOK_POSE) : GUARD, ms: landedMs } : was && was.pose !== stance?.pose ? { from: was.pose, ms: shift!.at, dur: shift!.ms } : undefined}
+                    settle={slamFx ? { from: slamFx.grapple === "trip" || slamFx.grapple === "suplex" ? (slamFx.fighter === f.id ? COLLAR_TIE_POSE : UNDERHOOK_POSE) : GUARD, ms: landedMs } : was && was.pose !== stance?.pose ? { from: was.pose, ms: shift!.at, dur: shift!.ms } : undefined}
                     leanFrom={was && was.lean !== lean && !downFx ? { deg: was.lean, ms: shift!.at, dur: shift!.ms } : undefined}
                   />
                 </g>
