@@ -11,7 +11,9 @@ import { WORLDS_ROUNDS, sportDeck, sportKit, sportLabel, sportRounds } from "../
 import { superfightBot, superfightPerks, superfightRounds, superfightTag } from "../career/superfights";
 import { ROUNDS, abcdNext } from "../career/abcd";
 import type { Career, FightResult, Method, MicChoice } from "../career/store";
-import { cardName, countryFor, fromText, leagueName, NATIONAL_NAMES } from "../career/places";
+import { cardName, countryFor, fromText, leagueName } from "../career/places";
+import { gameLogo, leagueLogo, sportLogo } from "./floorLogo";
+import type { FloorLogo } from "./floorLogo";
 import type { Home } from "../career/places";
 import type { Sport } from "../career/sport";
 import { botMatch, watchMatch } from "../match/botMatch";
@@ -56,6 +58,30 @@ function tutorialParam(p: URLSearchParams): TutorialKind | null {
   const t = p.get("tutorial");
   if (t === null) return null;
   return (TUTORIAL_KINDS as string[]).includes(t) ? (t as TutorialKind) : "basic";
+}
+
+/**
+ * `&logo=<league>` paints that league's logo on the floor of a `?vs=` fight (handy for checking them): amateur, regional,
+ * snellator, two, uhc, or a sport's (boxing, money, wrestling, gold, worlds, bjj, superfight, abcd); `&home=Canada/Ontario`
+ * says where the amateur and regional leagues are.
+ */
+function logoParam(p: URLSearchParams): FloorLogo | null {
+  const which = p.get("logo");
+  if (!which) return null;
+  const [country = "Canada", region = "Ontario"] = (p.get("home") ?? "").split("/").filter(Boolean);
+  const home = { country, region };
+  if (which === "amateur" || which === "regional" || which === "snellator" || which === "two" || which === "uhc") return leagueLogo(home, which);
+  const sports: Record<string, Parameters<typeof sportLogo>> = {
+    boxing: ["boxing", { home }],
+    money: ["boxing", { home, boss: true }],
+    wrestling: ["wrestling", { home }],
+    gold: ["wrestling", { home, boss: true }],
+    worlds: ["wrestling", { home, worlds: true }],
+    bjj: ["bjj", { home }],
+    superfight: ["bjj", { home, boss: true }],
+    abcd: ["bjj", { home, event: true }],
+  };
+  return sports[which] ? sportLogo(...sports[which]) : gameLogo();
 }
 
 const CONTACT_EMAIL = "dev@bigreddev.info";
@@ -442,7 +468,7 @@ export function App() {
     <Fight
       key={`${match.label}${match.playerId}${tutorial ?? ""}${bout?.card ?? ""}`}
       match={match}
-      logo={bout && career ? (bout.sport || bout.worlds || bout.event ? GAME_LOGO : leagueLogo(career.home, bout.level ?? career.circuit.level)) : GAME_LOGO}
+      logo={logoParam(params) ?? (bout && career ? (bout.sport ? sportLogo(bout.sport, { home: career.home, boss: bout.boss, tag: bout.tag, worlds: !!bout.worlds, event: !!bout.event }) : leagueLogo(career.home, bout.level ?? career.circuit.level)) : gameLogo())}
       subtitle={tutorial ? `${TUTORIALS[tutorial].title} tutorial` : match.sendChat ? "vs a friend" : bout?.worlds ? bout.worlds : bout?.event && career ? `${bout.event} · ${monthLabel(monthOf(career.circuit, bout.card))}` : bout?.sport && career ? `${sportLabel(bout.sport)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? (bout.sport === "wrestling" ? " · Gold medal match" : bout.sport === "bjj" ? " · Superfight" : " · For the belt") : ""}` : bout && career ? `${cardName(career.home, bout.card, bout.level ?? career.circuit.level)} · ${leagueName(career.home, bout.level ?? career.circuit.level)} · ${monthLabel(monthOf(career.circuit, bout.card))}${bout.tag ? ` · ${bout.tag}` : ""}${bout.title ? " · Title fight" : ""}` : difficulty.label}
       tutorial={tutorial}
       career={
@@ -513,17 +539,8 @@ function Footer() {
   );
 }
 
-const GAME_LOGO = "King of the Hexagon";
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.9";
-
-/** A promotion's name as it's painted on the canvas: "UHC", "TWO FC", "Ontario MMA". */
-function leagueLogo(home: Home | undefined, level: Level): string {
-  const national = NATIONAL_NAMES[level];
-  if (national) return national.short;
-  const where = home?.region;
-  return level === "regional" ? `${where ? `${where} ` : ""}FC` : `${where ? `${where} ` : ""}MMA`;
-}
+const VERSION = "V0.91";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
@@ -574,11 +591,11 @@ interface CareerFight {
   sport?: boolean;
 }
 
-function Fight({ match, subtitle, logo = GAME_LOGO, tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
+function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTutorial, careerAfterTutorial, onQuit }: {
   match: Match;
   subtitle: string;
-  /** Painted on the middle of the canvas: the promotion's name, or the game's. */
-  logo?: string;
+  /** Painted on the middle of the floor: the league's logo, or the game's. */
+  logo?: FloorLogo;
   tutorial?: TutorialKind | null;
   career?: CareerFight;
   onNextTutorial?: (kind: TutorialKind) => void;
