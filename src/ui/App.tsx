@@ -514,8 +514,8 @@ function Footer() {
 }
 
 const GAME_LOGO = "King of the Hexagon";
-/** Shown on the title screen. */
-const VERSION = "V0.6";
+/** Shown on the title screen. Every update bumps it. */
+const VERSION = "V0.7";
 
 /** A promotion's name as it's painted on the canvas: "UHC", "TWO FC", "Ontario MMA". */
 function leagueLogo(home: Home | undefined, level: Level): string {

@@ -18,6 +18,8 @@ import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } fro
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
 import { brief, CardDetails } from "./Hand";
+import { Icon } from "./icons";
+import type { IconName } from "./icons";
 import { ACHIEVEMENTS } from "../career/achievements";
 import { BOSSES, EARLY_FIGHTS, BOSS_PRIZE, PATHS, SPORT_STYLES, SWITCH_STREAK, WORLDS_FINISH, WORLDS_ROUNDS, sportBot, sportFights, sportKit, sportLabel, sportRounds } from "../career/sport";
 import type { CareerPath, Sport } from "../career/sport";
@@ -662,7 +664,8 @@ function attrValue(build: FighterBuild, attr: Attribute): number {
   return attr === "hp" ? build.health : attr === "stamina" ? build.stamina : build.areas[attr];
 }
 
-/** The Gym screen: your money, your gym, what the last fight paid, points to put into your fighter, and the gyms you could move to. */
+/** The Gym screen, in three parts: your gym (money, what the last fight paid, points to put into your fighter, and the gyms you
+ * could move to), then your coach and the coaches you could hire, then the same for cutmen. */
 function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
   career: Career;
   /** A fight's on: points spent now wouldn't count in it, so they wait. */
@@ -674,9 +677,16 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
   const { training: t, payday } = career;
   const build = buildOf(t);
   const gym = GYMS[t.gym];
+  const [view, setView] = useState<"gym" | "coach" | "cutman">("gym");
   return (
     <>
       <div className="screen-head"><h2>Gym</h2></div>
+      <div className="card-tabs moves-tabs">
+        <button className={`card-tab ${view === "gym" ? "active" : ""}`} onClick={() => setView("gym")}>Gym{t.points > 0 && <span className="muted"> {t.points}</span>}</button>
+        <button className={`card-tab ${view === "coach" ? "active" : ""}`} onClick={() => setView("coach")}>Coaches</button>
+        <button className={`card-tab ${view === "cutman" ? "active" : ""}`} onClick={() => setView("cutman")}>Cutmen</button>
+      </div>
+      {view !== "gym" ? <CornerCrew career={career} role={view} midFight={midFight} onCrew={onCrew} /> : <>
       <div className="career-tiles training-tiles">
         <div className="tile"><span className="muted">Cash</span><strong>{money(t.cash)}</strong></div>
         <div className="tile"><span className="muted">Purse</span><strong>{money(currentPurse(career))} + {money(currentPurse(career))} to win</strong></div>
@@ -706,7 +716,6 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
           </button>
         ))}
       </div>
-      <CornerCrew career={career} midFight={midFight} onCrew={onCrew} />
       <h3>Gyms</h3>
       <div className="gyms">
         {Object.values(GYMS).map((g) => {
@@ -744,22 +753,23 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
           );
         })}
       </div>
+      </>}
     </>
   );
 }
 
 export type CrewChange = { hire: string } | { release: CrewRole };
 
-/** Your corner between rounds: who's in it, what they give back, and who else you could hire. */
-function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: boolean; onCrew: (change: CrewChange) => void }) {
+/** One seat in your corner between rounds (the coach's or the cutman's): who's in it, what they give back, and who else you could hire. */
+function CornerCrew({ career, role, midFight, onCrew }: { career: Career; role: CrewRole; midFight: boolean; onCrew: (change: CrewChange) => void }) {
   const t = career.training;
   const popularity = career.popularity.score;
   const now = cornerCrew(t);
   const fee = crewFee(t);
   const row = (role: CrewRole, m: CrewMember | null) => (
-    <div className="gym mine">
+    <div className={`gym ${m ? "mine" : ""}`}>
       <div className="gym-text">
-        <strong>{role === "coach" ? "Coach" : "Cutman"}: {m ? m.name : "nobody"}</strong>
+        <strong>{m ? m.name : "Nobody"}</strong>
         <span className="muted">
           {m ? `${crewLine(m)} between rounds` : "Nobody to close the cuts: health never comes back mid-fight."}
           {m && (m.gym ? ` · comes with ${GYMS[m.gym].name}` : ` · ${money(m.fee)} a fight`)}
@@ -775,27 +785,25 @@ function CornerCrew({ career, midFight, onCrew }: { career: Career; midFight: bo
   );
   return (
     <>
-      <h3>Your corner</h3>
       <p className="muted train-hint">
-        Between rounds everyone gets +{DEFAULT_CONFIG.roundStamina} stamina and +{DEFAULT_CONFIG.areaRoundRegen} head, body and legs. Your coach gets you more of both, and a cutman gets health back, which nothing else does.
+        Between rounds everyone gets +{DEFAULT_CONFIG.roundStamina} stamina and +{DEFAULT_CONFIG.areaRoundRegen} head, body and legs.{" "}
+        {role === "coach" ? "Your coach gets you more of both." : "A cutman gets health back, which nothing else does."}
         {fee > 0 && ` Your hired crew cost ${money(fee)} a fight; if you can't pay, they walk.`}
         {midFight && " Changes wait until this fight's done."}
       </p>
-      <div className="gyms">
-        {row("coach", now.coach)}
-        {row("cutman", now.cutman)}
-      </div>
-      <h3>Hire</h3>
+      <h3>{role === "coach" ? "Your coach" : "Your cutman"}</h3>
+      <div className="gyms">{row(role, role === "coach" ? now.coach : now.cutman)}</div>
+      <h3>{role === "coach" ? "Coaches for hire" : "Cutmen for hire"}</h3>
       <p className="muted train-hint">They'll take your call once you're popular enough ({popularity} popularity now). Hired crew go with you if you change gyms.</p>
       <div className="gyms">
-        {HIREABLE.map((m) => {
+        {HIREABLE.filter((m) => m.role === role).map((m) => {
           const hired = t.crew?.[m.role] === m.id;
           const why = cantHire(t, popularity, m.id);
           const replaces = m.role === "coach" ? now.coach : now.cutman;
           return (
             <div key={m.id} className={`gym ${hired ? "mine" : ""} ${popularity < m.popularity ? "locked" : ""}`}>
               <div className="gym-text">
-                <strong>{m.name} <span className="muted">· {m.role}</span></strong>
+                <strong>{m.name}</strong>
                 <span className="muted">{crewLine(m)} between rounds · {money(m.fee)} a fight{popularity < m.popularity && ` · 🔒 ${m.popularity} popularity`}</span>
                 <span className="muted">{m.blurb}</span>
               </div>
@@ -1829,13 +1837,13 @@ function DealSummary({ career }: { career: Career }) {
 
 type Tab = "home" | "gym" | "moves" | "contracts" | "rankings" | "profile";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "home", label: "Home", icon: "🏠" },
-  { id: "gym", label: "Gym", icon: "🥊" },
-  { id: "moves", label: "Moves", icon: "🥋" },
-  { id: "contracts", label: "Contracts", icon: "📝" },
-  { id: "rankings", label: "Rankings", icon: "🏆" },
-  { id: "profile", label: "Profile", icon: "👤" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "home", label: "Home", icon: "home" },
+  { id: "gym", label: "Gym", icon: "punch" },
+  { id: "moves", label: "Moves", icon: "belt" },
+  { id: "contracts", label: "Contracts", icon: "scroll" },
+  { id: "rankings", label: "Rankings", icon: "trophy" },
+  { id: "profile", label: "Profile", icon: "person" },
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
@@ -2049,15 +2057,15 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
             {sport ? `${sport.wins}-${sport.losses}-${sport.draws} ${sportLabel(sport.sport).toLowerCase()}${sport.streak >= 2 ? ` · won ${sport.streak} straight` : ""} · age ${ageOf(circuit)}` : <>{me.wins}-{me.losses}-{me.draws} {levelRank(circuit.level) <= 1 ? DIVISIONS[circuit.level].label.toLowerCase() : leagueShort(circuit.level)} · {champ ? `Champion${defenses ? ` · ${defenses} defense${defenses > 1 ? "s" : ""}` : ""}` : rankLabel(rank)} · age {ageOf(circuit)}</>}
           </span>
         </div>
-        <div className="career-pop" title={`Popularity: ${popularityLabel(career.popularity.score)}`}>⭐ {career.popularity.score}</div>
-        <div className="career-cash">{money(career.training.cash)}</div>
-        <button className="small" onClick={onExit} title="Back to the main menu">☰ Menu</button>
+        <div className="career-pop" title={`Popularity: ${popularityLabel(career.popularity.score)}`}><Icon name="star" size={14} /> {career.popularity.score}</div>
+        <div className="career-cash"><Icon name="coin" size={14} /> {money(career.training.cash)}</div>
+        <button className="small menu-btn" onClick={onExit} title="Back to the main menu"><Icon name="menu" size={12} /> Menu</button>
       </div>
 
       <nav className="career-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={`career-tab ${tab === t.id ? "active" : ""}`} onClick={() => go(t.id)}>
-            <span className="tab-icon">{t.icon}</span>
+            <span className="tab-icon"><Icon name={t.icon} size={22} /></span>
             <span className="tab-label">{t.label}</span>
             {badge[t.id] && <span className="tab-badge">{badge[t.id]}</span>}
           </button>
