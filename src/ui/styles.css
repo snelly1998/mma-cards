@@ -916,6 +916,29 @@ button.small.spend { border-color: gold; color: gold; }
   86% { transform: none; }
   100% { transform: none; }
 }
+/* The Suplex: sink the hips under them, explode up and lean back with them overhead, then drive them down */
+.grapple.suplexing { animation-name: suplexing; animation-duration: 1.15s; }
+.grapple.suplexed { animation-name: suplexed; animation-duration: 1.15s; }
+@keyframes suplexing {
+  0% { transform: translateY(var(--rise)) rotate(var(--unlean)); }
+  18% { transform: translate(calc(var(--lunge-x) * 0.6), calc(var(--rise) + 7px)) rotate(calc(var(--unlean) + var(--f) * 14deg)); animation-timing-function: cubic-bezier(0.2, 0, 0.3, 1); }
+  36% { transform: translate(calc(var(--f) * -2px), -10px) rotate(calc(var(--f) * -22deg)); }
+  54% { transform: translate(calc(var(--f) * -6px), -4px) rotate(calc(var(--f) * -48deg)); animation-timing-function: ease-in; }
+  72% { transform: translate(calc(var(--f) * 4px), 3px) rotate(calc(var(--f) * 18deg)); }
+  84% { transform: translateY(1px) rotate(calc(var(--f) * 8deg)); }
+  100% { transform: none; }
+}
+/* Gripped round the waist, hoisted up, held upside down overhead, then flipped over and spiked onto their back */
+@keyframes suplexed {
+  0%, 16% { transform: rotate(var(--unlean)); }
+  34% { transform: translate(calc(var(--f) * 14px), -30px) rotate(calc(var(--unlean) + var(--f) * 40deg)); }
+  52% { transform: translate(calc(var(--f) * 46px), -100px) rotate(calc(var(--unlean) + var(--f) * 165deg)); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5); }
+  70% { transform: translate(calc(var(--f) * 18px), -40px) rotate(calc(var(--unlean) + var(--f) * 238deg)); animation-timing-function: ease-in; }
+  80% { transform: translate(calc(var(--f) * -2px), 0px) rotate(calc(var(--f) * 356deg)); }
+  87% { transform: translateY(-5px) rotate(calc(var(--f) * 360deg)); animation-timing-function: ease-in; }
+  93% { transform: rotate(calc(var(--f) * 360deg)); }
+  100% { transform: rotate(calc(var(--f) * 360deg)); }
+}
 /* Dust kicked up off the mat where a slam or trip lands */
 .fx-dust circle { fill: #c9c2b0; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fx-dust 0.6s ease-out both; }
 @keyframes fx-dust { 0% { opacity: 0.75; transform: translateX(0) scale(0.4); } 100% { opacity: 0; transform: translateX(var(--dx)) scale(1.6); } }
