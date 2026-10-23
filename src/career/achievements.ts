@@ -71,6 +71,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "dagestan", name: "Send Me to Dagestan", description: "Train in Dagestan.", xp: 2, done: (c) => c.training.gym === "dagestan" },
   { id: "student", name: "Student of the Game", description: "Learn 5 new moves.", xp: 1, done: (c) => c.moves.known.filter((id) => id in MOVE_TIERS).length >= 5 },
   { id: "mastered", name: "Mastered", description: "Train an attack or defense to level 3.", xp: 1, done: (c) => c.moves.known.some((id) => maxLevel(getCard(id)) >= 3 && levelOf(c.moves, id) >= 3) },
+  { id: "signature", name: "Signature Move", description: "Train an attack or defense all the way to level 5.", xp: 2, done: (c) => c.moves.known.some((id) => levelOf(c.moves, id) >= 5) },
   // The fans
   { id: "fan_favourite", name: "Fan Favourite", description: "Reach 30 popularity.", xp: 1, done: (c) => c.popularity.score >= 30 },
   { id: "money", name: "Money Fight", description: "Beat Money Maywezzer.", xp: 3, secret: true, done: (c) => !!c.sport?.belt && c.sport.sport === "boxing" },

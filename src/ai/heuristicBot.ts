@@ -240,7 +240,8 @@ function scoreCommit(state: GameState, id: FighterId, commit: Commit, oppDist: D
         const breakValue = area && opp.areas[area] <= dmg ? (state.phase === "ground" ? W.breakGround : W.breakStanding) : 0;
         // Punching a downed fighter who stays down: into mount, or just on top if their guard takes it.
         const downedValue = opp.downed ? W.downedPunch * (needed && guard === needed ? 0.5 : 1) : 0;
-        const grapple = c.target === "takedown" ? W.takedown : c.target === "trip" ? W.trip : c.target === "clinch" ? W.clinch : 0;
+        // The crucifix is worth about what a trip is: a better position for the ground and pound to come.
+        const grapple = c.target === "takedown" ? W.takedown : c.target === "trip" || c.crucifix ? W.trip : c.target === "clinch" ? W.clinch : 0;
         const value = dmg + subValue + breakValue + downedValue + grapple * factor;
         return { pHit, ev: pHit * value * W.aggression - (1 - pHit) * c.whiffStamina * W.whiffPenalty };
       };

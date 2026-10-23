@@ -45,6 +45,8 @@ export const CELEBRITY_LOSSES = 2;
 
 /** Money Maywezzer, ten years on and better for it: more health, no tells, every punch maxed out, and heavy hands. */
 export const MAYWEZZER_PERKS = ["heavy_hands", "iron_chin"];
+/** How far Maywezzer has trained every punch: the old maximum, so moves going to level 5 didn't make him harder. */
+const MAYWEZZER_LEVEL = 3;
 const MAYWEZZER_PURSE = 5_000_000;
 const MAYWEZZER_POP = 400;
 
@@ -119,14 +121,14 @@ export function superfightAfter(f: Superfight, name: string, outcome: Outcome): 
     : { from: "Coach Davis", text: `You lost to ${who}, ${name}. ${who}. We don't talk about this one. Back to work.` };
 }
 
-/** Their corner: Maywezzer's the boxer at his best, every punch maxed out and perked; a celebrity swings at random. */
+/** Their corner: Maywezzer's the boxer at his best, every punch trained to level 3 and perked; a celebrity swings at random. */
 export function superfightBot(f: Superfight): Bot {
   if (f.kind === "celebrity") return { ...randomBot, deck: SPORT_DECKS.boxing };
   const deck = structuredClone(SPORT_DECKS.boxing) as DeckList;
   for (const phase of Object.values(deck))
     for (const [kind, pile] of Object.entries(phase))
       (phase as Record<string, Record<string, number>>)[kind] = Object.fromEntries(
-        Object.entries(pile).map(([id, n]) => [perkedId(leveledId(id, maxLevel(getCard(id))), MAYWEZZER_PERKS), n]),
+        Object.entries(pile).map(([id, n]) => [perkedId(leveledId(id, Math.min(MAYWEZZER_LEVEL, maxLevel(getCard(id)))), MAYWEZZER_PERKS), n]),
       );
   return { ...boxerBot, deck };
 }
