@@ -1,5 +1,9 @@
-import { PIN_COUNT, getCard } from "../engine";
+import { PIN_COUNT, getCard, roundOf, scoreRound } from "../engine";
 import type { AttackCard, FighterId, GameEvent, GameState, GuardKind } from "../engine";
+import { cardIcon, Icon } from "./icons";
+import type { IconName } from "./icons";
+import { computeStats, formatClock } from "./stats";
+import type { FighterStats } from "./stats";
 import { EDGE, venueOf } from "./venue";
 
 // The fight log reads like commentary: what happened in the cage, with the numbers kept light. The Rules page is where
@@ -206,13 +210,146 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
   }
 }
 
+/** Who an event is about, for its colour in the log (the corner that did it). */
+function actor(e: GameEvent): FighterId | null {
+  if (e.type === "positionChange") return e.reason === "escape" ? (e.top === 0 ? 1 : 0) : e.top;
+  if (e.type === "areaBroken") return e.fighter === 0 ? 1 : 0;
+  if (e.type === "attackParried") return e.fighter === 0 ? 1 : 0;
+  if (e.type === "gameOver") return e.winner === "draw" ? null : e.winner;
+  return "fighter" in e && (e.fighter === 0 || e.fighter === 1) ? e.fighter : null;
+}
+
+/** A marker for the lines worth spotting at a glance: big hits, knockdowns, position changes. */
+function mark(e: GameEvent): { icon: IconName; cls: string } | null {
+  switch (e.type) {
+    case "attackLanded": {
+      const c = getCard(e.card) as AttackCard;
+      return { icon: cardIcon(c), cls: e.crit ? "crit" : "hit" };
+    }
+    case "attackParried":
+    case "attackBlocked":
+      return { icon: "shield", cls: "guard" };
+    case "areaBroken":
+      return e.knockdown ? { icon: "takedown", cls: "down" } : null;
+    case "positionChange":
+      return { icon: e.reason === "clinch" ? "clinch" : "takedown", cls: "position" };
+    case "gameOver":
+      return { icon: "belt", cls: "over" };
+    default:
+      return null;
+  }
+}
+
+/** The fight's turns from the log, oldest first: each one's number and what happened in it. */
+function turns(log: GameEvent[]): { turn: number; events: GameEvent[] }[] {
+  const out: { turn: number; events: GameEvent[] }[] = [];
+  for (const e of log) {
+    if (e.type === "turnStart") out.push({ turn: e.turn, events: [] });
+    else out[out.length - 1]?.events.push(e);
+  }
+  return out;
+}
+
+function Lines({ state, events }: { state: GameState; events: GameEvent[] }) {
+  return (
+    <>
+      {events.map((e, i) => {
+        const text = describeEvent(state, e);
+        if (!text) return null;
+        const who = actor(e);
+        const m = mark(e);
+        return (
+          <p key={i} className={`log-line ${who !== null ? `f${who}` : ""} ${m?.cls ?? ""}`}>
+            {m && <Icon name={m.icon} size={12} className="log-icon" />}
+            {text}
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
+/** How many turns back the log keeps, under the last one. */
+const HISTORY = 8;
+
 export function EventLog({ state, events, note }: { state: GameState; events: GameEvent[]; note?: string | null }) {
-  const lines = events.map((e) => describeEvent(state, e)).filter((s): s is string => !!s);
+  const hasLines = events.some((e) => describeEvent(state, e));
+  // The turns before the last one: the last is `events` (it can be held back while the replay plays), these are settled.
+  const all = turns(state.log);
+  const lastTurn = events.find((e): e is Extract<GameEvent, { type: "turnStart" }> => e.type === "turnStart")?.turn;
+  const earlier = all.filter((t) => lastTurn === undefined || t.turn < lastTurn).slice(-HISTORY).reverse();
   return (
     <div className="log" data-tut="log">
       <h3>Last turn</h3>
       {note && <p className="log-note"><span className="turn-note-tag">Coach</span> {note}</p>}
-      {lines.length === 0 ? <p className="muted">Nothing yet — make your first commit.</p> : lines.map((l, i) => <p key={i}>{l}</p>)}
+      {!hasLines ? <p className="muted">Nothing yet — make your first commit.</p> : <Lines state={state} events={events} />}
+      {earlier.length > 0 && (
+        <div className="log-history">
+          {earlier.map((t) => (
+            <div key={t.turn} className="log-turn">
+              <h4>Turn {t.turn + 1}</h4>
+              <Lines state={state} events={t.events} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TALLY: { label: string; value: (s: FighterStats) => number; show?: (n: number) => string }[] = [
+  { label: "Strikes", value: (s) => s.strikesLanded },
+  { label: "Damage", value: (s) => s.damage },
+  { label: "Takedowns", value: (s) => s.takedownsLanded },
+  { label: "Knockdowns", value: (s) => s.knockdowns },
+  { label: "Control", value: (s) => s.control, show: formatClock },
+];
+
+/**
+ * The fight so far, desktop only: the main numbers side by side as a tug-of-war bar, and each finished round as a
+ * by-the-book judge would score it.
+ */
+export function FightTally({ state, playerId }: { state: GameState; playerId: FighterId }) {
+  const stats = computeStats(state);
+  const other: FighterId = playerId === 0 ? 1 : 0;
+  const [whole, ...rounds] = stats;
+  const current = roundOf(state.config, state.turn);
+  const done = state.winner !== null ? rounds : rounds.slice(0, current - 1);
+  return (
+    <div className="tally" data-tut="tally">
+      <h3>The fight so far</h3>
+      {TALLY.map(({ label, value, show }) => {
+        const a = value(whole[playerId]);
+        const b = value(whole[other]);
+        const share = a + b ? (100 * a) / (a + b) : 50;
+        return (
+          <div key={label} className="tally-row">
+            <span className="tally-num">{show ? show(a) : a}</span>
+            <div className="tally-mid">
+              <span className="tally-label">{label}</span>
+              <div className={`tally-bar ${a + b ? "" : "empty"}`}>
+                <div className={`f${playerId}`} style={{ width: `${share}%` }} />
+                <div className={`f${other}`} style={{ width: `${100 - share}%` }} />
+              </div>
+            </div>
+            <span className="tally-num">{show ? show(b) : b}</span>
+          </div>
+        );
+      })}
+      {state.config.rounds > 1 && done.length > 0 && (
+        <div className="tally-rounds" title="How a by-the-book judge would score each finished round. The real judges can see it differently.">
+          {done.map((r, i) => {
+            const [a, b] = scoreRound(r, "mamato");
+            const mine = playerId === 0 ? [a, b] : [b, a];
+            const won = mine[0] > mine[1] ? playerId : mine[1] > mine[0] ? other : null;
+            return (
+              <span key={i} className={`tally-round ${won !== null ? `f${won}` : ""}`}>
+                <span className="muted">R{i + 1}</span> {mine[0]}-{mine[1]}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

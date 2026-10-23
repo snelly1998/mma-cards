@@ -31,6 +31,8 @@ const RING_POST_H = 36;
 interface Props {
   state: GameState;
   playerId: FighterId;
+  /** The promotion's name, painted across the middle of the canvas. */
+  logo?: string;
   clickable: Hex[];
   clickableRole: "anchor" | "dest" | null;
   /** Committed attack preview; `origin` is where the strike is thrown from (after any planned movement). */
@@ -52,6 +54,11 @@ interface Props {
    * name (on a line of its own) and the corner he throws his arm out to.
    */
   announcerLine?: { key: number; text: string; winner?: { corner: FighterId; name: string } } | null;
+}
+
+/** How wide the canvas logo is painted: the name at its own width, squeezed to fit across the middle three hexes. */
+function logoLength(logo: string): number {
+  return Math.min(logo.length * SIZE * 0.42, SIZE * 5.2);
 }
 
 let measurer: CanvasRenderingContext2D | null = null;
@@ -613,7 +620,7 @@ function CageDoor({ door, moves, runKey }: { door: ReturnType<typeof cageDoor>; 
   );
 }
 
-export function Board({ state, playerId, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects, scene, flags, announcing, announcerLine }: Props) {
+export function Board({ state, playerId, logo, clickable, clickableRole, attackPreview, lockedArc, plannedMoves, onHexClick, effects, scene, flags, announcing, announcerLine }: Props) {
   const [hover, setHover] = useState<Hex | null>(null);
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
@@ -1348,6 +1355,13 @@ export function Board({ state, playerId, clickable, clickableRole, attackPreview
             </g>
           );
         })}
+        {logo && venue !== "mat" && (
+          // The promotion's name painted on the canvas, flattened into the floor's tilt with everything else down here.
+          <g className="mat-logo" pointerEvents="none">
+            <text x={0} y={SIZE * 0.36} fontSize={SIZE * 1.05} textLength={logoLength(logo)} lengthAdjust="spacingAndGlyphs">{logo.toUpperCase()}</text>
+            <path d={`M ${-logoLength(logo) / 2} ${SIZE * 0.62} H ${logoLength(logo) / 2} M ${-logoLength(logo) / 2} ${-SIZE * 0.62} H ${logoLength(logo) / 2}`} />
+          </g>
+        )}
         {venue === "mat" && (
           // The wrestling circle painted on the mat, and the little one in the middle where they start.
           <g pointerEvents="none">
