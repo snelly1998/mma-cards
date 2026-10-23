@@ -10,8 +10,8 @@ import {
   DOOR_SWING_MS, RED_WALK_AT_MS, ROUND_START_MS, SEATED, TEAM_GAP_MS, TEAM_IN_AT_MS, TEAM_LOOKS, TEAM_OUT_GAP_MS, TEAM_SIZE,
   TEAM_WALK_MS, TO_CAGE_MS, TO_CORNER_MS, TUNNEL, WALK_MS, WALKOUT_MS, RING_CARD_POSE, RING_GIRL_LOOK, RING_IN_AT_MS, RING_WALK_MS,
 } from "./fightNight";
-import type { Scene } from "./fightNight";
-import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, GUARD, GUARD_POSES, HOIST, LIFTED, MOUNT_POSE, MOUNTED_POSE, REEL, STRUGGLE, SWEPT, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
+import { submissionOut, type Scene } from "./fightNight";
+import { BOTTOM_GUARD_POSE, COLLAR_TIE_POSE, DAZED, GUARD, KNOCKED_DOWN, GUARD_POSES, HOIST, LIFTED, MOUNT_POSE, MOUNTED_POSE, OUT_COLD, REEL, SORE, STRUGGLE, SWEPT, TAP, TOP_GUARD_POSE, UNDERHOOK_POSE, strikePose, strikeReach, type Pose } from "./poses";
 import { REFEREE_POINT, REFEREE_REST, randomReferee, refereeFacing, refereeShout, refereeSpot, type Referee } from "./referee";
 import { PIN_COUNT, attackArc, baseId, guardFor, getCard, naturalSweeps, opponentOf, generateBoard, hexEquals, hexKey, hexRing, hexToPixel, onBoard, startHexes } from "../engine";
 import type { AttackCard, Hex, GameState, GameEvent, FighterId, FighterState, GuardKind } from "../engine";
@@ -243,6 +243,12 @@ interface AttackFx {
   slam: boolean;
   /** How the victim stopped it, for their reaction: covered up, countered through a timed guard, or swayed off it. */
   defense: "block" | "counter" | "slip" | null;
+  /** Both went for a takedown, a trip or a tie-up at once and ran into each other: neither gets it (a stalemate). */
+  clash?: boolean;
+  /** What the clash cost the one it landed on. */
+  clashDamage?: number;
+  /** Their slower attack never came out: a quicker clean shot stunned them first. */
+  stunned?: boolean;
 }
 
 const GRAPPLE_KIND = { takedown: "shot", trip: "trip", clinch: "tie", sub: "sub" } as const;
@@ -295,12 +301,50 @@ function attackEffects(state: GameState, events: GameEvent[]): AttackFx[] {
         break;
       case "attackCancelled":
         // A cancelled attack is never thrown, so there's no arc to flash — just the label.
-        out.push({ ...base, arc: [], at: attackerHex, label: e.reason === "stunned" ? (e.by ? "TOO SLOW" : "STUNNED") : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, grapple: null });
+        out.push({ ...base, arc: [], at: attackerHex, label: e.reason === "stunned" ? (e.by ? "TOO SLOW" : "STUNNED") : e.reason === "knocked down" ? "DOWN" : e.reason === "they're down" ? "HELD" : "cancelled", cls: "cancel", hitFighter: null, grapple: null, stunned: e.reason === "stunned" });
         break;
+    }
+  }
+  // Stunned: it shows as the shot that did it lands, not in a slot of its own after.
+  for (const a of out.filter((a) => a.stunned)) {
+    const by = out.filter((b) => b.fighter !== a.fighter && (b.cls === "hit" || b.cls === "crit") && b.delayMs < a.delayMs).pop();
+    // Beaten to it by a takedown or a tie-up: they're being dumped or tied up, not seeing stars.
+    if (by?.grapple) a.stunned = false;
+    else if (by) a.delayMs = by.delayMs + 140;
+  }
+  // Both shot (or tied up, or tripped) at once: they meet in the middle together, and nobody's taken down.
+  const stalemate = events.find((e) => e.type === "stalemate");
+  if (stalemate?.type === "stalemate" && stalemate.what !== "position") {
+    const sub = stalemate.what === "submission";
+    const both = out.filter((a) => (a.cls === "hit" || a.cls === "crit") && (sub ? a.grapple === "sub" : a.grapple && a.grapple !== "sub"));
+    if (both.length === 2) {
+      for (const a of both) {
+        a.delayMs = both[0].delayMs;
+        a.slam = false;
+        // The same for both of them: one call, over the first.
+        if (sub) a.label = a === both[0] ? `STRUGGLE -${stalemate.stamina ?? 0}⚡ EACH` : "";
+        else {
+          a.clash = true;
+          const dmg = (events.find((e) => e.type === "attackLanded" && e.fighter === a.fighter && e.card === a.card) as { damage?: number } | undefined)?.damage;
+          // One call for the pair of them, between them (see the clash sparks).
+          a.label = "";
+          a.cls = "hit";
+          a.clashDamage = dmg ?? 0;
+        }
+      }
     }
   }
   return out;
 }
+
+/** When `id`'s struggle in the submission that caught them this turn is over. */
+function subHoldEnd(fx: AttackFx[], id: FighterId): number {
+  const held = fx.filter((a) => a.grapple === "sub" && a.fighter !== id && (a.cls === "hit" || a.cls === "crit")).pop();
+  return held ? held.delayMs + 820 : 0;
+}
+
+/** When two clashing fighters meet in the middle, after the clash starts. */
+const CLASH_HIT_MS = 200;
 
 /**
  * Going down and getting up in the turn replay, for a fighter whose `downed` changed during it: `rose` if they beat
@@ -418,7 +462,7 @@ const GUARD_LOWER = 7;
  */
 function stanceAt(id: FighterId, at: Position, downed: boolean): { lean: number; pose: Pose; lower: number } {
   const onTop = at.phase === "ground" && at.top === id;
-  if (downed || (at.phase === "ground" && !onTop)) return { lean: -84, pose: at.phase === "ground" && !downed ? (at.mount ? MOUNTED_POSE : BOTTOM_GUARD_POSE) : GUARD, lower: 0 };
+  if (downed || (at.phase === "ground" && !onTop)) return { lean: -84, pose: at.phase === "ground" && !downed ? (at.mount ? MOUNTED_POSE : BOTTOM_GUARD_POSE) : KNOCKED_DOWN, lower: 0 };
   if (onTop) return at.mount ? { lean: MOUNT_LEAN, pose: MOUNT_POSE, lower: MOUNT_LOWER } : { lean: 22, pose: TOP_GUARD_POSE, lower: GUARD_LOWER };
   if (at.phase === "clinch") return at.top === id ? { lean: 10, pose: COLLAR_TIE_POSE, lower: 0 } : { lean: 6, pose: UNDERHOOK_POSE, lower: 0 };
   return { lean: 0, pose: GUARD, lower: 0 };
@@ -657,6 +701,8 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
   const radius = state.config.boardRadius;
   const board = generateBoard(radius);
   const fx = effects ? attackEffects(state, effects.events) : [];
+  /** A submission finished it this turn: how the one caught in it goes out. */
+  const subOut = effects ? submissionOut(effects.events) : undefined;
   const venue: Venue = venueOf(state.config.ruleset);
   // The cage is a hexagon; the ring and the wrestling mat are square.
   const corners = venue === "cage" ? cageCorners(radius) : squareCorners(radius);
@@ -826,7 +872,10 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
    */
   const stepIn = (f: FighterState, pose: Partial<Pose>): Partial<Pose> => {
     if (state.phase !== "standing" || f.downed) return pose;
-    const gap = Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x) / SPRITE_PX;
+    // Kicked back this turn: they were still in range when it landed.
+    const pushed = effects?.events.find((e) => e.type === "knockback" && e.fighter === opponentOf(f.id) && e.to);
+    const them = pushed?.type === "knockback" ? pushed.from : state.fighters[opponentOf(f.id)].hex;
+    const gap = Math.abs(screen(them).x - screen(f.hex).x) / SPRITE_PX;
     const lunge = Math.min(Math.max(pose.lunge ?? 0, gap - TARGET_DEPTH - strikeReach(pose).x), Math.max(0, gap - MIN_GAP));
     return { ...pose, lunge };
   };
@@ -854,7 +903,10 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     return facingOf(f) * Math.max(0, (gap - CLINCH_GAP) / 2);
   };
   // A takedown or trip that landed this turn: the top fighter settles onto them after the slam, not before.
-  const slamFx = fx.find((a) => a.slam);
+  // A scene (the finish, the decision) restages the fighters: the turn's swings, slams and falls are over by then
+  // and mustn't play again on the restaged figures (a knocked-out fighter throwing their punch from the canvas).
+  const replayFx = scene ? [] : fx;
+  const slamFx = replayFx.find((a) => a.slam);
   // A finish: the loser's left lying where they fell, and the referee goes down on a knee in front of them.
   const celebrate = scene?.kind === "celebrate" ? scene : null;
   /** Where a finished fighter's head is, relative to their feet, lying the way the finish left them. */
@@ -876,6 +928,7 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
   const shift = effects && !scene && !decision ? positionShift(state, effects.events, fx) : null;
 
   const fighterNode = (f: FighterState) => {
+    const fx = replayFx;
     const winner = scene?.kind === "celebrate" && scene.winner === f.id;
     const onTop = groundTop?.id === f.id;
     const spot = winner ? climbAt! : decision ? decisionAt(f.id) : onTop ? groundSpot! : groundSpot ? groundSpot.bottom : screen(f.hex);
@@ -897,7 +950,13 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     const country = (decision || winner) && flags?.[f.id];
     const cape = country ? capeUrl(country) : null;
     const clinched = !scene && !decision && !winner && state.phase === "clinch";
-    const basePose = seated
+    // Tapped and let go, they lie there nursing it; knocked or choked out, they lie there limp. Choked out in the
+    // replay, they go limp in the hold once the struggling stops.
+    const subbedNow = !scene && state.winner === opponentOf(f.id) ? subOut : undefined;
+    const outPose = finished && celebrate ? (celebrate.out === "tapped" ? SORE : OUT_COLD) : subbedNow === "asleep" || (koed && !scene) ? OUT_COLD : null;
+    const basePose = outPose
+      ? outPose
+      : seated
       ? SEATED
       : winner || decision?.winner === f.id
         ? ARMS_UP
@@ -908,7 +967,10 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     const toNeutral = !!effects?.events.some((e) => e.type === "neutralCorner" && e.fighter === f.id);
     const moveMs = scene?.kind === "corner" || toNeutral ? TO_CORNER_MS : winner || decision ? TO_CAGE_MS : MOVE_MS;
     // Carried over and dumped: both go to the pile as they come down.
-    const moveDelay = slamFx ? slamFx.delayMs + (slamFx.grapple === "suplex" ? 860 : 280) : shift ? shift.at : 0;
+    // Kicked back: they're driven off the spot as the kick lands, not before.
+    const shoved = effects?.events.some((e) => e.type === "knockback" && e.fighter === f.id && e.to);
+    const shover = shoved ? fx.find((a) => a.fighter !== f.id && (a.cls === "hit" || a.cls === "crit") && (getCard(a.card) as AttackCard).knockback) : undefined;
+    const moveDelay = slamFx ? slamFx.delayMs + (slamFx.grapple === "suplex" ? 860 : 280) : shift ? shift.at : shover ? shover.delayMs + 40 : 0;
     // Taken down this turn: both keep the stance they were in until they've hit the mat.
     const landedMs = slamFx ? landsAt(slamFx) : 0;
     // Kneeling or sat astride sits lower than standing.
@@ -921,12 +983,15 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     const slammed = fx.find((a) => a.slam && a.fighter !== f.id);
     const unlean = `${-facing * lean}deg`;
     const shot = mine.find((a) => a.grapple === "shot" || a.grapple === "trip" || a.grapple === "roll" || a.grapple === "suplex");
+    const clash = mine.find((a) => a.clash);
     const grappleAnim =
       slammed
         ? { className: `grapple ${slammed.grapple === "shot" ? "slammed" : slammed.grapple === "suplex" ? "suplexed" : "tripped"}`, delay: slammed.delayMs + (slammed.grapple === "roll" ? 160 : 60) }
-        : shot
-          ? { className: `grapple ${shot.grapple === "roll" ? "rolling" : shot.grapple === "suplex" ? "suplexing" : "shooting"}`, delay: shot.delayMs - 40 }
-          : null;
+        : clash
+          ? { className: `grapple clashing ${clash.grapple === "shot" || clash.grapple === "roll" ? "low" : ""}`, delay: clash.delayMs - 40 }
+          : shot
+            ? { className: `grapple ${shot.grapple === "roll" ? "rolling" : shot.grapple === "suplex" ? "suplexing" : "shooting"}`, delay: shot.delayMs - 40 }
+            : null;
     const stage =
       winner
           ? { className: `climb ${venue === "mat" ? "flat" : ""}`, style: { "--delay": `${TO_CAGE_MS}ms`, "--climb-ms": `${CLIMB_MS}ms` } }
@@ -945,11 +1010,23 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     if (slammed) swings.push({ pose: slammed.grapple === "shot" || slammed.grapple === "suplex" ? LIFTED : SWEPT, delayMs: slammed.delayMs + (slammed.grapple === "trip" ? 140 : slammed.grapple === "roll" ? 260 : 200), ms: slammed.grapple === "trip" ? 520 : 640 });
     // Suplexing: arms up overhead with them at the top of the lift.
     for (const a of mine.filter((a) => a.grapple === "suplex" && (a.cls === "hit" || a.cls === "crit"))) swings.push({ pose: HOIST, delayMs: a.delayMs + 280, ms: 620 });
-    // Caught in a submission: they thrash to get out of it.
-    for (const a of fx.filter((a) => a.grapple === "sub" && a.fighter !== f.id && (a.cls === "hit" || a.cls === "crit"))) swings.push({ pose: STRUGGLE, delayMs: a.delayMs + 60, ms: 760 });
+    // Caught in a submission: they thrash to get out of it. If it finishes them, they tap or go to sleep in it.
+    const held = fx.filter((a) => a.grapple === "sub" && a.fighter !== f.id && (a.cls === "hit" || a.cls === "crit"));
+    for (const a of held) swings.push({ pose: STRUGGLE, delayMs: a.delayMs + 60, ms: 760 });
+    const subbed = held.length > 0 ? subbedNow : undefined;
+    const holdEnd = subHoldEnd(fx, f.id);
+    if (subbed === "tapped") for (let i = 0; i < 4; i++) swings.push({ pose: TAP, delayMs: holdEnd + i * 230, ms: 220 });
+    // Stunned: hands drop and they sway on their heels as the shot lands.
+    const dazed = fx.find((a) => a.fighter === f.id && a.stunned);
+    if (dazed && !lying) swings.push({ pose: DAZED, delayMs: dazed.delayMs, ms: 1100 });
+    // Run into each other: knocked back off the collision.
+    if (clash) swings.push({ pose: { ...REEL, lunge: 0 }, delayMs: clash.delayMs + CLASH_HIT_MS - 40, ms: 420 });
+
     // A shot drives all the way in to them from where they stood, and stops chest to chest.
     // A trip comes out of the clinch, where they're already chest to chest.
-    const drive = mine.some((a) => a.grapple === "trip" || a.grapple === "suplex") ? 6 : Math.max(10, Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x) - 16);
+    // Running into each other, they each get halfway.
+    const gap = Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x);
+    const drive = clash ? Math.max(2, gap / 2 - (clash.grapple === "tie" ? 26 : 24)) : mine.some((a) => a.grapple === "trip" || a.grapple === "suplex") ? 6 : Math.max(10, gap - 16);
     const grappleStyle = grappleAnim && {
       "--unlean": unlean,
       "--shoot": `${-facing * lean + facing * 38}deg`,
@@ -967,14 +1044,16 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     const down = effects && state.phase === "standing" && !scene ? downMoments(effects.events, f.id) : null;
     // Out on their feet: the last shot to reach them drops them.
     const finisher = koed && !f.downed ? fx.filter((a) => a.hitFighter === f.id || (a.slam && a.fighter !== f.id)).pop() : undefined;
-    if (down && finisher) down.fellAt = finisher.delayMs + 120;
+    // Traded at the same speed, their own shot still lands: they drop once it has, not before (and then throw it from the canvas).
+    const ownLast = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel").pop();
+    if (down && finisher) down.fellAt = Math.max(finisher.delayMs + 120, ownLast ? ownLast.delayMs + 260 : 0);
     const fell = f.downed || !!finisher;
     const downFx = down && ((down.rose && !fell) || (down.fellAt !== null && fell)) ? { rose: down.rose, fellAt: fell ? down.fellAt : null } : null;
     // Lying, the position label goes under them (the top fighter covers their middle); kneeling or mounted, it sits
     // just over the head.
     const headY = lying ? (f.guard ? 26 : 14) : onTop ? -FIGURE_HEIGHT + lower + (state.mount ? 2 : 16) : -FIGURE_HEIGHT - 6;
     return (
-      <Glide key={f.id} x={x} y={y} ms={shift && !slamFx ? shift.ms : moveMs} delayMs={moveDelay} animate={motion} steps={!lying && !onTop} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none">
+      <Glide key={f.id} x={x} y={y} ms={shift && !slamFx ? shift.ms : shover ? 280 : moveMs} delayMs={moveDelay} animate={motion} steps={!lying && !onTop && !shover} className={`fighter f${f.id}`} data-tut={`token-${f.id}`} pointerEvents="none">
         {walkout ? (
           // Inside the cage: shown from the doorway on (outsideNode draws the way up to it).
           <Walk key={`walk-${walkout.key}`} path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facing} through={{ at: walkRoute(f).doorway, show: "after" }} runKey={walkout.key}>
@@ -984,14 +1063,32 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
           <g key={`stage-${scene?.key ?? "none"}`} className={`stage ${stage.className}`} style={stage.style as CSSProperties}>
             <DownReplay key={`down-${effects?.key ?? 0}`} rose={!!downFx?.rose} fellAt={downFx?.fellAt ?? null} lying={facing * -84} upright={-facing * lean} runKey={effects?.key ?? 0}>
               <g key={`grapple-${effects?.key ?? 0}`} className={grappleAnim?.className} style={grappleStyle as CSSProperties | undefined}>
+                <g key={`daze-${effects?.key ?? 0}`} className={dazed && !lying ? "dazed" : undefined} style={dazed && !lying ? ({ animationDelay: `${dazed.delayMs}ms`, "--f": facing } as CSSProperties) : undefined}>
                 <g key={`shake-${effects?.key ?? 0}-${shakes.length}`} className={shakes.length ? "shake" : ""} style={shakes.length ? { animationDelay: `${shakes[0].delayMs + 100}ms` } : undefined}>
                   <FighterFigure fighter={f} config={state.config} facing={facing} lean={lean} swings={swings} animKey={effects?.key ?? 0} pose={pose} cape={cape} asleep={finished && celebrate?.out === "asleep"} leanMs={winner ? STAND_UP_MS : undefined}
-                    settle={slamFx ? { from: slamFx.grapple === "trip" || slamFx.grapple === "suplex" ? (slamFx.fighter === f.id ? COLLAR_TIE_POSE : UNDERHOOK_POSE) : GUARD, ms: landedMs } : was && was.pose !== stance?.pose ? { from: was.pose, ms: shift!.at, dur: shift!.ms } : undefined}
+                    settle={!scene && downFx?.fellAt != null && f.downed ? { from: GUARD, ms: downFx.fellAt, dur: FALL_MS } : !scene && downFx?.rose && downFx.fellAt == null ? { from: KNOCKED_DOWN, ms: 0, dur: RISE_MS } : koed && !scene && finisher ? { from: stance?.pose ?? GUARD, ms: downFx?.fellAt ?? finisher.delayMs + 120, dur: FALL_MS } : subbedNow === "asleep" && stance ? { from: stance.pose, ms: subHoldEnd(fx, f.id), dur: 600 } : slamFx ? { from: slamFx.grapple === "trip" || slamFx.grapple === "suplex" ? (slamFx.fighter === f.id ? COLLAR_TIE_POSE : UNDERHOOK_POSE) : GUARD, ms: landedMs } : was && was.pose !== stance?.pose ? { from: was.pose, ms: shift!.at, dur: shift!.ms } : undefined}
                     leanFrom={was && was.lean !== lean && !downFx ? { deg: was.lean, ms: shift!.at, dur: shift!.ms } : undefined}
                   />
                 </g>
+                </g>
               </g>
             </DownReplay>
+          </g>
+        )}
+        {subbed === "tapped" && (
+          // Tapping out: a slap on the mat with each one.
+          [0, 1, 2, 3].map((i) => (
+            <text key={`tap-${effects?.key ?? 0}-${i}`} x={finishedHead(f).x * 0.6 + (i - 1.5) * 7} y={16 + (i % 2) * 5} className="fx-text tap" style={{ animationDelay: `${holdEnd + i * 230 + 100}ms` }}>TAP</text>
+          ))
+        )}
+        {dazed && (
+          // Seeing stars: three of them circling over their head.
+          <g key={`stars-${effects?.key ?? 0}`} className="daze-stars" transform={`translate(${lying ? finishedHead(f).x : 0} ${lying ? finishedHead(f).y - 4 : onTop ? -FIGURE_HEIGHT + lower + 2 : -FIGURE_HEIGHT + 1})`} style={{ animationDelay: `${dazed.delayMs}ms` }}>
+            {[0, 1, 2].map((i) => (
+              <g key={i} className="daze-star" style={{ animationDelay: `${-i * 0.3}s` }}>
+                <path d="M-1 -3h2v2h2v2h-2v2h-2v-2h-2v-2h2z" />
+              </g>
+            ))}
           </g>
         )}
         {finished && celebrate?.out === "asleep" && (
@@ -1513,14 +1610,32 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
       {/* Replay labels float over the fighters' heads */}
       {fx.length > 0 && (
         <g key={`fxt-${effects!.key}`} className="fx" pointerEvents="none">
+          {(() => {
+            // A clash: sparks where they meet in the middle, at head height for a tie-up, lower for two shots.
+            const c = fx.find((a) => a.clash);
+            if (!c) return null;
+            const [p, q] = state.fighters.map((f) => screen(f.hex));
+            const low = c.grapple === "shot" || c.grapple === "roll";
+            const at = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - FIGURE_HEIGHT * (low ? 0.55 : 0.8) };
+            return (
+              <g className="fx-clash" transform={`translate(${at.x} ${at.y})`} style={{ animationDelay: `${c.delayMs + CLASH_HIT_MS}ms` }}>
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                  <g key={deg} transform={`rotate(${deg})`}>
+                    <rect className="spark" x={5} y={-2} width={deg % 90 ? 6 : 10} height={4} style={{ animationDelay: `${c.delayMs + CLASH_HIT_MS}ms` }} />
+                  </g>
+                ))}
+                <text y={-FIGURE_HEIGHT * (low ? 0.2 : 0.05) - 10} className="fx-text crit" style={{ animationDelay: `${c.delayMs + CLASH_HIT_MS}ms` }}>{c.clashDamage ? `CLASH -${c.clashDamage}` : "CLASH!"}</text>
+              </g>
+            );
+          })()}
           {fx.map((a, i) => {
             const { x, y } = screen(a.at);
             const atk = screen(state.fighters[a.fighter].hex);
             return (
               <g key={`t${i}`}>
-                <text x={x} y={y - FIGURE_HEIGHT - 4} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + 120}ms` }}>
+                {a.label && <text x={x} y={y - FIGURE_HEIGHT - 4} className={`fx-text ${a.cls}`} style={{ animationDelay: `${a.delayMs + (a.clash ? CLASH_HIT_MS + 200 : a.stunned ? 420 : 120)}ms` }}>
                   {a.label}
-                </text>
+                </text>}
                 {a.counterLabel && (
                   <text x={atk.x} y={atk.y - FIGURE_HEIGHT - 4} className="fx-text hit" style={{ animationDelay: `${a.delayMs + 320}ms` }}>
                     {a.counterLabel}

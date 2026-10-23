@@ -1,6 +1,7 @@
 // Fight-night presentation: the walkouts, the corners between rounds, and the winner up on the cage.
 
-import type { FighterId } from "../engine";
+import { baseId } from "../engine";
+import type { FighterId, GameEvent } from "../engine";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
 import { GUARD, type Pose } from "./poses";
@@ -18,9 +19,9 @@ export type Scene =
   | { kind: "roundStart"; key: number }
   /**
    * A finish: the winner climbs the cage, arms up, while the referee kneels by the loser waving it off. A submission
-   * ends one of two ways: `asleep` (choked out cold, Zs over their head) or `snapped` (the limb gave).
+   * ends one of two ways (see `submissionOut`): `asleep` (choked out cold, Zs over their head) or `tapped`.
    */
-  | { kind: "celebrate"; key: number; winner: FighterId; out?: "asleep" | "snapped" }
+  | { kind: "celebrate"; key: number; winner: FighterId; out?: SubOut }
   /**
    * Going to the judges: both fighters meet the referee in the middle, draped in their flags, while the cards are read;
    * then (`winner` set) the winner's arms go up.
@@ -118,3 +119,17 @@ export const CUTMAN_SHIRT = "#d1d5db";
 
 /** Each corner's team always looks the same: head coach, second coach, cutman. */
 export const TEAM_LOOKS = [0, 1].map((corner) => [0, 1, 2].map((i) => randomLook(0xc0ac40 + corner + i * 16).look));
+
+/** How a submission finish ends: choked out cold, or tapping before something gives. */
+export type SubOut = "asleep" | "tapped";
+
+/** The chokes: hold one on long enough and they go to sleep. Everything else (arms, legs) they tap to. */
+const CHOKES = new Set(["rear_naked_choke", "guillotine", "triangle_choke"]);
+
+/** A turn that ended in a submission: how the one caught in it went out, from the hold that finished it. */
+export function submissionOut(events: GameEvent[]): SubOut | undefined {
+  const over = events.find((e) => e.type === "gameOver");
+  if (over?.type !== "gameOver" || over.reason !== "submission" || over.winner === "draw") return undefined;
+  const hold = events.filter((e) => e.type === "attackLanded" && e.fighter === over.winner).pop();
+  return hold?.type === "attackLanded" && CHOKES.has(baseId(hold.card)) ? "asleep" : "tapped";
+}

@@ -479,11 +479,18 @@ export function playRoar(delayMs = 0) {
 export function playTurn(events: GameEvent[], moveMs: number, gapMs: number): number {
   let i = 0;
   let last = moveMs;
+  // Both went for the takedown (or the tie-up) at once: one crack as they run into each other, nobody hits the mat.
+  const clash = events.some((e) => e.type === "stalemate" && e.what === "takedown");
+  let clashAt: number | null = null;
   for (const e of events) {
     switch (e.type) {
       case "attackLanded": {
         last = moveMs + i++ * gapMs + 100;
         const card = getCard(e.card) as AttackCard;
+        if (clash && (card.target === "takedown" || card.target === "trip" || card.target === "clinch")) {
+          if (clashAt === null) playImpact("crit", (clashAt = last + 100));
+          break;
+        }
         // Takedowns and trips hit the mat; tying up in the clinch is a dull thud, not a punch.
         const slam = card.target === "takedown" || card.target === "trip";
         playImpact(slam ? "slam" : card.target === "clinch" ? "block" : e.crit ? "crit" : "hit", slam ? last + 150 : last);

@@ -29,10 +29,10 @@ import { StatsModal } from "./StatsModal";
 import { Scorecards, totalsText, verdictText } from "./Scorecards";
 import type { AnnouncerLine } from "./Scorecards";
 import { nicknameOf, setNickname } from "../career/nicknames";
-import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS } from "./fightNight";
+import { ANNOUNCER_LEAVE_AT_MS, CELEBRATE_MS, CORNER_SCENE_MS, CORNER_SIT_MS, RED_WALK_AT_MS, ROUND_START_MS, WALKOUT_MS, submissionOut } from "./fightNight";
 import type { Scene } from "./fightNight";
 import { computeStats, endTime, formatClock, roundSeconds, secondsPerTurn } from "./stats";
-import { isMuted, playBell, playClapper, playSnap, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
+import { isMuted, playBell, playClapper, playTurn, setMuted, startCrowd, stopCrowd } from "./sound";
 import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog, FightTally } from "./EventLog";
@@ -929,9 +929,8 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
         later(end + 500, () => setScene({ kind: "decision", key: ++sceneKey.current, winner: null }));
         later(end + 1400, () => setScorecards(decision));
       } else if (winner !== "draw") {
-        // A submission ends one of two ways, even odds: the limb snaps, or they're choked out cold.
-        const out = over?.type === "gameOver" && over.reason === "submission" ? (Math.random() < 0.5 ? "snapped" : "asleep") : undefined;
-        if (out === "snapped") playSnap(end + 60);
+        // A submission: choked out cold, or they tap.
+        const out = submissionOut(events);
         later(end + 500, () => {
           const key = ++sceneKey.current;
           setScene({ kind: "celebrate", key, winner, out });

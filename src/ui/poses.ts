@@ -209,3 +209,14 @@ export function strikeReach(strike: Partial<Pose>): { x: number; y: number } {
   const tipped = ends.filter((_, i) => swung[i]).map((e) => ({ x: e.x * Math.cos(t) - e.y * Math.sin(t), y: e.x * Math.sin(t) + e.y * Math.cos(t) }));
   return tipped.reduce((a, b) => (b.x > a.x ? b : a), { x: 0, y: 0 });
 }
+
+/** Stunned on their feet: hands dropped, knees gone soft, swaying. */
+export const DAZED: Partial<Pose> = { leadUpper: -22, leadFore: -35, rearUpper: 18, rearFore: -20, leadLeg: -14, rearLeg: 12, lunge: -3, tilt: -7 };
+/** Knocked down but still in there: propped on an elbow, the other hand out, a knee up to get back to their feet. */
+export const KNOCKED_DOWN: Pose = { ...GUARD, leadUpper: -60, leadFore: -70, rearUpper: 75, rearFore: 35, leadLeg: -45, rearLeg: 6 };
+/** Out cold on the canvas: arms flopped out either side, legs loose. */
+export const OUT_COLD: Pose = { ...GUARD, leadUpper: -100, leadFore: -15, rearUpper: 110, rearFore: 20, leadLeg: -22, rearLeg: 20 };
+/** Tapped and let go: the hurt arm hugged to the chest, a knee up. */
+export const SORE: Pose = { ...GUARD, leadUpper: -30, leadFore: -140, rearUpper: -20, rearFore: -150, leadLeg: -55, rearLeg: 8 };
+/** The free hand slapping the mat: tap, tap, tap. */
+export const TAP: Partial<Pose> = { rearUpper: 95, rearFore: 15 };
