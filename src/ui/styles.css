@@ -1427,3 +1427,25 @@ footer { border-top: 2px solid #1d2027; }
 .share-actions { justify-content: center; }
 .share-btn { font-family: var(--pixel); font-size: 13px; letter-spacing: 0.02em; align-self: center; }
 .screen-head .share-open { margin-left: auto; }
+
+/* The broadcast booth: a lower third over the bottom of the board, the two commentators calling the big moments. */
+.booth { animation: booth-out 5s linear both; position: absolute; z-index: 4; left: 10px; bottom: 10px; max-width: min(460px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.booth-line {
+  display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; width: fit-content; max-width: 100%;
+  background: rgba(11, 12, 15, 0.9); border: 1px solid #3a3320; border-left: 3px solid #e8b923; border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); opacity: 0; animation: booth-line 0.35s ease-out forwards;
+}
+.booth-line.who1 { border-left-color: #f2f2f2; margin-left: 14px; }
+.booth-face { flex: none; width: 34px; height: 34px; border-radius: 3px; background: #262a33; }
+.booth-text { display: flex; flex-direction: column; min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.2; color: #fff; }
+.booth-name { font-family: var(--display); font-weight: 400; font-size: 13px; letter-spacing: 0.08em; color: #e8b923; text-transform: uppercase; line-height: 1.1; }
+.booth-line.who1 .booth-name { color: #c9ccd3; }
+@keyframes booth-line { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes booth-out { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .booth-line { animation-name: booth-line-still; } @keyframes booth-line-still { from, to { opacity: 1; } } }
+@media (max-width: 600px) {
+  .booth { left: 6px; bottom: 6px; max-width: calc(100% - 12px); }
+  .booth-face { width: 26px; height: 26px; }
+  .booth-text { font-size: 12px; }
+  .booth-name { font-size: 11px; }
+}

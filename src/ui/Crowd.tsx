@@ -135,6 +135,8 @@ interface Props {
   walkers?: boolean;
   /** The turn being replayed on the board (same as the board's `effects`). */
   replay: { key: number; events: GameEvent[] } | null;
+  /** The broadcast booth is calling this turn (see Booth.tsx), so the desk doesn't chip in as well. */
+  booth?: boolean;
   /** No shouts while the fight is paused (tutorial reading, stats, rules) or over. */
   quiet?: boolean;
   /** The cage or the ring, in an arena; or the wrestling mat, in a school gym. */
@@ -153,7 +155,7 @@ function bobTiming(k: number) {
 type Rect = { left: number; top: number; right: number; bottom: number };
 const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-export function Crowd({ phase, turn, walkers, replay, quiet, venue = "cage" }: Props) {
+export function Crowd({ phase, turn, walkers, replay, booth, quiet, venue = "cage" }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLCanvasElement>(null);
   const fixturesRef = useRef<HTMLCanvasElement>(null);
@@ -318,7 +320,8 @@ export function Crowd({ phase, turn, walkers, replay, quiet, venue = "cage" }: P
         say(pick(r ? REACT[r.kind] : idle));
       });
     }
-    if (big || hurt || --callIn.current <= 0) {
+    // When the broadcast booth has the call, the desk's in it: no bubble over their heads as well.
+    if (!booth && (big || hurt || --callIn.current <= 0)) {
       callIn.current = 1 + Math.floor(Math.random() * 3);
       const at = (big ?? hurt ?? rs[0])?.at ?? MOVE_MS + 400;
       later(at + 700, () => {

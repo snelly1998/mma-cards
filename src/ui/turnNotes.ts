@@ -23,6 +23,25 @@ export function setTipsOn(on: boolean) {
   }
 }
 
+const BOOTH_KEY = "mma-cards:commentary";
+
+/** Whether the commentators call the fights (on unless turned off). */
+export function boothOn(): boolean {
+  try {
+    return localStorage.getItem(BOOTH_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setBoothOn(on: boolean) {
+  try {
+    localStorage.setItem(BOOTH_KEY, on ? "1" : "0");
+  } catch {
+    // private mode etc. — the toggle still works for this visit
+  }
+}
+
 /** The defense card that stops an attack, in the attack's phase ("High Guard", "Sprawl", "Defend Trip"…). */
 function stopper(card: AttackCard): string {
   const guard = guardFor(card);
