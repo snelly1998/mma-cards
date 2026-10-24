@@ -152,6 +152,8 @@ const CLINCH_GAP = 36;
 /** Sprite px out from a fighter's middle to the face and gloves a strike lands on, and the closest a strike steps them in to. */
 const TARGET_DEPTH = 9;
 const MIN_GAP = 22;
+/** How far a shot that whiffs from out of range drives in. */
+const SHOT_WHIFF_PX = 30;
 
 /** Footwork: how far a step carries a fighter, and how high it lifts them. */
 const STEP_PX = 22;
@@ -943,16 +945,27 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
   /** Which way a fighter faces, from where the two of them stand. */
   /**
    * On the feet, a strike steps in as far as it takes for the fist or foot to land on them (their face and guard stand
-   * about TARGET_DEPTH out from their middle), never past them.
+   * about TARGET_DEPTH out from their middle), never past them. A whiff from out of range doesn't chase them across the
+   * cage: it's thrown at the empty air it was aimed at, with just the strike's own step, turning round for it if that's
+   * behind them.
    */
-  const stepIn = (f: FighterState, pose: Partial<Pose>): Partial<Pose> => {
-    if (state.phase !== "standing" || f.downed) return pose;
+  const stepIn = (f: FighterState, a: AttackFx): Swing => {
+    const pose = strikePose(a.card);
+    const swing = { pose, delayMs: a.delayMs - 90, ms: 520, windup: STRIKE_WINDUP };
+    if (state.phase !== "standing" || f.downed) return swing;
     // Kicked back this turn: they were still in range when it landed.
     const pushed = effects?.events.find((e) => e.type === "knockback" && e.fighter === opponentOf(f.id) && e.to);
     const them = pushed?.type === "knockback" ? pushed.from : state.fighters[opponentOf(f.id)].hex;
-    const gap = Math.abs(screen(them).x - screen(f.hex).x) / SPRITE_PX;
-    const lunge = Math.min(Math.max(pose.lunge ?? 0, gap - TARGET_DEPTH - strikeReach(pose).x), Math.max(0, gap - MIN_GAP));
-    return { ...pose, lunge };
+    const dx = (screen(them).x - screen(f.hex).x) / SPRITE_PX;
+    const gap = Math.abs(dx);
+    const room = Math.max(0, gap - MIN_GAP);
+    if (a.cls === "whiff" && a.arc.length) {
+      const aimX = a.arc.reduce((sum, h) => sum + screen(h).x, 0) / a.arc.length;
+      const aim = (aimX - screen(f.hex).x) / SPRITE_PX;
+      const behind = Math.abs(aim) > SIZE / 2 && Math.sign(aim) !== facingOf(f);
+      return { ...swing, pose: { ...pose, lunge: behind ? pose.lunge ?? 0 : Math.min(pose.lunge ?? 0, room) }, about: behind || undefined };
+    }
+    return { ...swing, pose: { ...pose, lunge: Math.min(Math.max(pose.lunge ?? 0, gap - TARGET_DEPTH - strikeReach(pose).x), room) } };
   };
   const facingOf = (f: FighterState): 1 | -1 => {
     const dx = hexToPixel(state.fighters[opponentOf(f.id)].hex, SIZE).x - hexToPixel(f.hex, SIZE).x;
@@ -1100,7 +1113,7 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     // A submission that's on: both move into its hold (see SUB_HOLDS), the one putting it on instead of just swinging.
     const subHold = holdFor(f.id);
     // Grapples get no wind-up: they shoot or reach straight in.
-    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel" && !(subHold && a === subHold.fx)).map((a) => ({ pose: a.grapple ? strikePose(a.card) : stepIn(f, strikePose(a.card)), delayMs: a.delayMs - 90, ms: 520, windup: a.grapple ? 0 : STRIKE_WINDUP }));
+    const swings: Swing[] = fx.filter((a) => a.fighter === f.id && a.cls !== "cancel" && !(subHold && a === subHold.fx)).map((a) => (a.grapple ? { pose: strikePose(a.card), delayMs: a.delayMs - 90, ms: 520, windup: 0 } : stepIn(f, a)));
     swings.push(...defenseSwings(fx.filter((a) => a.fighter !== f.id && a.defense), lying, state.phase));
     swings.push(...reelSwings(fx.filter((a) => a.hitFighter === f.id && !a.defense), lying));
     // Lifted or swept: legs up and arms flung out on the way down.
@@ -1121,9 +1134,10 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
 
     // A shot drives all the way in to them from where they stood, and stops chest to chest.
     // A trip comes out of the clinch, where they're already chest to chest.
-    // Running into each other, they each get halfway.
+    // Running into each other, they each get halfway. A shot that whiffs from out of range shoots a step into the
+    // empty air, not all the way across the cage to them.
     const gap = Math.abs(screen(state.fighters[opponentOf(f.id)].hex).x - screen(f.hex).x);
-    const drive = clash ? Math.max(2, gap / 2 - (clash.grapple === "tie" ? 26 : 24)) : mine.some((a) => a.grapple === "trip" || a.grapple === "suplex") ? 6 : Math.max(10, gap - 16);
+    const drive = clash ? Math.max(2, gap / 2 - (clash.grapple === "tie" ? 26 : 24)) : mine.some((a) => a.grapple === "trip" || a.grapple === "suplex") ? 6 : Math.min(Math.max(10, gap - 16), shot?.cls === "whiff" ? SHOT_WHIFF_PX : Infinity);
     const grappleStyle = grappleAnim && {
       "--unlean": unlean,
       "--shoot": `${-facing * lean + facing * 38}deg`,

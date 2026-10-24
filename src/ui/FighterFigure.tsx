@@ -22,6 +22,8 @@ export interface Swing {
   ms?: number;
   /** Draw back this fraction of the swing the other way first, then snap through and past it: a strike's wind-up. */
   windup?: number;
+  /** Thrown the other way from the one they face (a whiff at empty air behind them): they turn round for it. */
+  about?: boolean;
 }
 
 /** How far a strike draws back before it's thrown (see Swing.windup). */
@@ -81,6 +83,12 @@ function lungeStyle(swings: Swing[]): CSSProperties {
   });
   if (anims.length) style.animation = anims.join(", ");
   return style as CSSProperties;
+}
+
+/** Throwing at empty air behind them: they turn round for the swing, then back to face the opponent. */
+function aboutStyle(swings: Swing[]): CSSProperties | undefined {
+  const anims = slotted(swings).filter((s) => s.about).map((s) => `fig-about ${(s.ms ?? SWING_MS) + 120}ms linear ${s.delayMs - 60}ms`);
+  return anims.length ? { animation: anims.join(", ") } : undefined;
 }
 
 /** A spinning strike turns them round, back to the opponent, and whips them face-on again just before it lands. */
@@ -197,7 +205,8 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
           ...(leanFrom && { "--lean-from": `${leanFrom.deg}deg`, "--lean-to": `${lean}deg`, animation: `lean-shift ${leanFrom.dur}ms ease-in-out ${leanFrom.ms}ms backwards` }),
         } as CSSProperties}
       >
-      <g key={animKey} className="lunge" style={lungeStyle(swings)}>
+      <g key={animKey} className="about" style={aboutStyle(swings)}>
+      <g className="lunge" style={lungeStyle(swings)}>
         <g className="turn" style={spinStyle(swings)}>
         <g className="bob">
           <g transform={`translate(${-FEET.x} ${-FEET.y})`}>
@@ -225,6 +234,7 @@ export function Figure({ sprites, limbs, rest, facing, lean, swings, animKey, bu
           </g>
         </g>
         </g>
+      </g>
       </g>
       </g>
     </g>
