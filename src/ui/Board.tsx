@@ -870,7 +870,8 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
         route: route(i === TEAM_SIZE - 1 ? tunnel : aroundFrom(f), spot),
         order,
         facing: (f.x - spot.x >= 0 ? 1 : -1) as 1 | -1,
-        sprites: coachSprites(TEAM_LOOKS[id][i], i === TEAM_SIZE - 1 ? CUTMAN_SHIRT : CORNER_COLORS[id]),
+        // A gym's coaches wear its colours and logo; the cutman keeps his own shirt.
+        sprites: i === TEAM_SIZE - 1 ? coachSprites(TEAM_LOOKS[id][i], CUTMAN_SHIRT) : coachSprites(TEAM_LOOKS[id][i], CORNER_COLORS[id], state.fighters[id].look.brand),
         inDelay: TEAM_IN_AT_MS + order * TEAM_GAP_MS,
         outDelay: order * TEAM_OUT_GAP_MS,
       };

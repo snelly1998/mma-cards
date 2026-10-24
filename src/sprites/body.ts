@@ -3,7 +3,7 @@
  * separate sprites so they can swing from their joints. Extra palette keys on top of face.ts:
  *
  *   u muscle crease   C kit   c kit shadow   F kit highlight   T trim   E waistband
- *   G glove   g glove shadow   L glove shine   Q boots
+ *   G glove   g glove shadow   L glove shine   Q boots   @ gym logo
  *   V walkout gear   v its shadow   A its trim
  * and for the referee's uniform:
  *   K shirt    k shirt seam      W badge   P trousers       p trouser crease   Q shoes   N latex glove   n its shadow
@@ -11,6 +11,7 @@
  * All coordinates are sprite pixels; the fighter stands with its feet at FEET and faces +x (the lead side).
  */
 
+import { GYM_COLORS, LOGO_AT, SHIRT_LOGO_AT, withLogo, type GymBrand } from "./brand";
 import { faceLayers, lookKit, lookPalette, mix, paint, SKIN_TONES, TRIM_COLORS, type BodyTattoo, type FaceDamage, type FaceLook, type Grid, type ShortsStyle, type WalkoutGear } from "./face";
 
 export const BODY_W = 32;
@@ -178,11 +179,21 @@ function styled(g: Grid, shorts: ShortsStyle, kit: Kit, kind: "torso" | LimbKind
   return g.map((row, y) => [...row].map((c, x) => (FLAMES[y]?.[x] === "T" && c === "C" ? "T" : c)).join(""));
 }
 
-/** A corner colour (blue / red) dresses the kit and gloves; the trim and how much of it shows come from the look. */
-function kitPalette(look: FaceLook, corner: string): Record<string, string> {
-  const { shorts, trim } = lookKit(look);
+/** The look's kit, with a gym's cut of shorts and trim over the fighter's own when they're in its colours. */
+function kitOf(look: FaceLook): ReturnType<typeof lookKit> {
+  const kit = lookKit(look);
+  return look.brand ? { ...kit, shorts: look.brand.shorts, trim: look.brand.trim } : kit;
+}
+
+/**
+ * A corner colour (blue / red) dresses the kit and gloves; the trim and how much of it shows come from the look. A
+ * gym's brand dresses the kit in its colour instead, and leaves the gloves to tell the corners apart.
+ */
+function kitPalette(look: FaceLook, glove: string): Record<string, string> {
+  const { shorts, trim } = kitOf(look);
   const t = TRIM_COLORS[trim];
   const skin = SKIN_TONES[look.skin];
+  const corner = look.brand ? GYM_COLORS[look.brand.color] : glove;
   return {
     ...lookPalette(look),
     u: mix(skin.s, "#2b1a12", 0.3),
@@ -192,19 +203,20 @@ function kitPalette(look: FaceLook, corner: string): Record<string, string> {
     // Plain shorts keep the trim to the waistband, in a darker shade of the kit.
     T: shorts === "plain" ? mix(corner, "#000000", 0.15) : t,
     E: shorts === "plain" ? mix(corner, "#000000", 0.4) : shorts === "band" ? t : mix(corner, "#000000", 0.4),
-    G: corner,
-    g: mix(corner, "#000000", 0.35),
-    L: mix(corner, "#ffffff", 0.45),
+    G: glove,
+    g: mix(glove, "#000000", 0.35),
+    L: mix(glove, "#ffffff", 0.45),
     Q: "#1c1c22",
     V: mix(corner, "#101014", 0.55),
     v: mix(corner, "#000000", 0.78),
     A: t,
+    "@": t,
   };
 }
 
 /** Bands and flames take the stripe off the side of the shorts; a band trims the hem of the legs instead. */
 function trimmed(g: Grid, look: FaceLook, kind: "torso" | LimbKind, kit: Kit): Grid {
-  const { shorts } = lookKit(look);
+  const { shorts } = kitOf(look);
   if (shorts === "stripe" || shorts === "plain" || kit === "wrestling" || kit === "bjj" || kind === "upperArm" || kind === "forearm") return g;
   return g.map((row, y) => (kind === "leg" && shorts === "band" && y === 1 ? "oTTTTTo" : row.includes("C") ? row.replaceAll("T", "C") : row));
 }
@@ -213,14 +225,17 @@ function autoShadeSkin(g: Grid): Grid {
   return g.map((row) => [...row].map((c, x) => (c === "S" && (row[x + 1] === "o" || row[x + 1] === ".") ? "s" : c)).join(""));
 }
 
+const KIT_KEYS = new Set(["C", "c", "F"]);
+
 function torsoGrid(look: FaceLook, kit: Kit): Grid {
-  const { bodyTattoo, shorts } = lookKit(look);
+  const { bodyTattoo, shorts } = kitOf(look);
   const ink = bodyTattoo === "none" ? undefined : BODY_INK[bodyTattoo].torso;
-  return inked(styled(trimmed(autoShadeSkin(TORSOS[kit]), look, "torso", kit), shorts, kit, "torso"), ink);
+  const g = inked(styled(trimmed(autoShadeSkin(TORSOS[kit]), look, "torso", kit), shorts, kit, "torso"), ink);
+  return look.brand ? withLogo(g, look.brand.logo, LOGO_AT, (c) => KIT_KEYS.has(c)) : g;
 }
 
 function limbGrid(kind: LimbKind, look: FaceLook, kit: Kit): Grid {
-  const { bodyTattoo, shorts } = lookKit(look);
+  const { bodyTattoo, shorts } = kitOf(look);
   const ink = kind === "leg" || bodyTattoo === "none" ? undefined : BODY_INK[bodyTattoo][kind];
   return inked(styled(trimmed(autoShadeSkin(LIMB_SETS[kit][kind]), look, kind, kit), shorts, kit, kind), ink);
 }
@@ -383,9 +398,12 @@ export function composeRefLimb(kind: LimbKind, look: FaceLook): (string | null)[
 
 // ---------- Cornermen: the referee's build, in their fighter's corner colours, towels in hand ----------
 
-function coachPalette(look: FaceLook, corner: string): Record<string, string> {
+/** A gym's crew wear its colours, with its logo on the chest in place of the badge. */
+function coachPalette(look: FaceLook, shirt: string, brand?: GymBrand): Record<string, string> {
+  const corner = brand ? GYM_COLORS[brand.color] : shirt;
   return {
     ...uniformPalette(look),
+    ...(brand && { "@": TRIM_COLORS[brand.trim] }),
     K: mix(corner, "#000000", 0.25),
     k: mix(corner, "#000000", 0.5),
     W: "#ffffff",
@@ -394,14 +412,15 @@ function coachPalette(look: FaceLook, corner: string): Record<string, string> {
   };
 }
 
-export function composeCoachBody(look: FaceLook, corner: string): (string | null)[][] {
+export function composeCoachBody(look: FaceLook, corner: string, brand?: GymBrand): (string | null)[][] {
   const head = faceLayers(look).map((g) => g.slice(0, HEAD_ROWS));
-  return paint([...head, REF_TORSO], coachPalette(look, corner), BODY_W, BODY_H);
+  const shirt = brand ? withLogo(REF_TORSO.map((r) => r.replaceAll("W", "K")), brand.logo, SHIRT_LOGO_AT, (c) => c === "K") : REF_TORSO;
+  return paint([...head, shirt], coachPalette(look, corner, brand), BODY_W, BODY_H);
 }
 
-export function composeCoachLimb(kind: LimbKind, look: FaceLook, corner: string): (string | null)[][] {
+export function composeCoachLimb(kind: LimbKind, look: FaceLook, corner: string, brand?: GymBrand): (string | null)[][] {
   const g = REF_LIMBS[kind];
-  return paint([g], coachPalette(look, corner), g[0].length, g.length);
+  return paint([g], coachPalette(look, corner, brand), g[0].length, g.length);
 }
 
 // ---------- The ring announcer: grey hair, and a loud plaid suit with a bow tie ----------
