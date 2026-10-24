@@ -9,6 +9,7 @@ import {
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
+import { BONUS_NAMES, BONUS_POP, fightBonuses } from "./bonuses";
 import { LEAGUE_PROFILE, LOSS_POP, addPopularity, newPopularity, popularityGain } from "./popularity";
 import { SPONSOR_INDEX, declineDeal, sponsorOffer, newOffers, newSponsorships, settleDeals, signDeal } from "./sponsors";
 import type { Sponsorships } from "./sponsors";
@@ -1015,8 +1016,27 @@ function recordFightResult(before: Career, r: FightResult): Career {
       : before.inFight?.sport && activeSport(before) ? recordSportResult(before, r)
       : recordResult(before, r),
   )));
+  const paid = before.inFight?.worlds || before.inFight?.superfight ? after : fightNightBonus(after, r);
   // No finish, no mic: the fight still counts on every sponsor deal.
-  return after.mic ? after : settleFight(after, null);
+  return paid.mic ? paid : settleFight(paid, null);
+}
+
+/** Fight Night bonuses (see `fightBonuses`): each pays the show purse again, and the fans take notice. */
+function fightNightBonus(c: Career, r: FightResult): Career {
+  const kinds = fightBonuses(r);
+  if (!kinds.length || !c.payday) return c;
+  const level = c.history[0]?.level ?? c.circuit.level;
+  const cash = c.payday.show * kinds.length;
+  const gain = BONUS_POP * LEAGUE_PROFILE[level] * kinds.length;
+  const names = kinds.map((k) => BONUS_NAMES[k]).join(" and ");
+  const why = kinds.includes("fight") ? `You and ${r.opponent} tore the house down` : r.round === 1 ? "That finish didn't take long" : "You were behind and you found the finish";
+  return {
+    ...c,
+    training: { ...c.training, cash: c.training.cash + cash },
+    payday: { ...c.payday, fightBonus: cash },
+    popularity: { score: c.popularity.score + gain, last: (c.popularity.last ?? 0) + gain },
+    notices: [...c.notices, { from: "Fight Night", text: `${names}! ${why}: that's a ${money(cash)} bonus, and the fans won't forget it (+${gain} popularity).` }],
+  };
 }
 
 function recordResult(before: Career, r: FightResult): Career {

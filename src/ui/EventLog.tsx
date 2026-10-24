@@ -141,16 +141,19 @@ export function describeEvent(state: GameState, e: GameEvent): string | null {
       const f = e.fighter;
       const passing = e.caughtPassing ? " as they cross the strike" : "";
       const tapsAt = `${s.they(other(f))} tap at 0 stamina`;
+      const wear = e.wear ? `, −${e.wear} max stamina for the fight` : "";
       if (c.target === "sub") return `${s.who(f)} ${s.v(f, "locks", "lock")} in the ${c.name} — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (${e.damage ? `−${e.damage} health, ` : ""}drained ${e.staminaDamage}; ${tapsAt}).`;
       if (c.submits) return `${s.who(f)} ${s.v(f, "rolls", "roll")} under with the ${c.name} and ${s.v(f, "comes", "come")} up on a heel hook — ${s.who(other(f))} ${s.v(other(f), "is", "are")} fading (drained ${e.staminaDamage}; ${tapsAt}).`;
       if (!e.damage) return `${s.who(f)} ${s.v(f, "lands", "land")} the ${c.name}.`;
       if (baseId(e.card) === "suplex") return `${s.who(f)} ${s.v(f, "hoists", "hoist")} ${s.whom(other(f))} up and ${s.v(f, "arches", "arch")} back — SUPLEX! (${e.damage})`;
       if (e.crit) {
         const why = e.critWhy === "pinned against the cage" ? `nowhere to go ${edge.on}` : CRIT_LINES[e.critWhy ?? "they walked into it"] ?? e.critWhy;
-        return `${s.who(f)} ${s.v(f, "CRACKS", "CRACK")} ${s.whom(other(f))} with ${a(c.name)}${passing} — ${why}! (${e.damage})`;
+        return `${s.who(f)} ${s.v(f, "CRACKS", "CRACK")} ${s.whom(other(f))} with ${a(c.name)}${passing} — ${why}! (${e.damage})${wear}`;
       }
-      return `${s.who(f)} ${s.v(f, "lands", "land")} ${a(c.name)}${passing} (${e.damage}).`;
+      return `${s.who(f)} ${s.v(f, "lands", "land")} ${a(c.name)}${passing} (${e.damage})${wear}.`;
     }
+    case "liverShot":
+      return `Right on the LIVER! ${s.Whose(e.fighter)} ${card(e.card)} folds ${s.whom(other(e.fighter))} in half.`;
     case "leap":
       return `${s.who(e.fighter)} ${s.v(e.fighter, "flies", "fly")} in behind the ${card(e.card)}.`;
     case "knockback":

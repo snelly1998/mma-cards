@@ -703,7 +703,7 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
       </div>
       {payday && (
         <p className="muted payday">
-          Last fight: {money(payday.show)} to show{payday.win > 0 && <> + {money(payday.win)} to win</>}{!!payday.bonus && <> + {money(payday.bonus)} for keeping the belt</>}
+          Last fight: {money(payday.show)} to show{payday.win > 0 && <> + {money(payday.win)} to win</>}{!!payday.bonus && <> + {money(payday.bonus)} for keeping the belt</>}{!!payday.fightBonus && <> + {money(payday.fightBonus)} Fight Night bonus</>}
           {payday.fee > 0 && <> · −{money(payday.fee)} {GYMS[payday.gym].name} fee</>}
           {!!payday.crewFee && <> · −{money(payday.crewFee)} corner crew</>}
           {" "}· +{payday.points} training point{payday.points > 1 ? "s" : ""}

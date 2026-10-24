@@ -147,6 +147,8 @@ export interface FighterState {
   corner?: CornerBonus;
   /** Ate a clean Calf Kick last turn: this turn, every movement card costs 1 more stamina. */
   calfKicked?: boolean;
+  /** Max stamina lost to body shots so far this fight (see `BODY_WEAR`): it doesn't come back between rounds. */
+  bodyWear?: number;
   hand: Record<CardKind, string[]>;
   /** One set of piles per phase; the hand is redrawn from the new phase's piles on a phase change. */
   piles: Record<Phase, Record<CardKind, Pile>>;
@@ -296,7 +298,9 @@ export type GameEvent =
   | { type: "attackParried"; fighter: FighterId; card: string; counter: number; arc: Hex[]; at: Hex; mounted?: boolean; defense?: string }
   | { type: "attackBlocked"; fighter: FighterId; card: string; damage: number; arc: Hex[]; at: Hex }
   /** `critWhy` says what made it a crit (walked into it / rocked / mount / against the cage / head movement). */
-  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex }
+  | { type: "attackLanded"; fighter: FighterId; card: string; damage: number; staminaDamage: number; crit: boolean; critWhy?: string; caughtPassing: boolean; arc: Hex[]; at: Hex; /** Max stamina it took away for the rest of the fight (a body shot). */ wear?: number }
+  /** A crit to the body on the feet: it found the liver, and they fold (the body area goes to 0). */
+  | { type: "liverShot"; fighter: FighterId; card: string }
   /** speed: the cancelled attack's speed after conditions. by: the faster clean hit that stunned it, at its speed. */
   | { type: "attackCancelled"; fighter: FighterId; card: string; reason: string; arc: Hex[]; speed?: number; by?: { card: string; speed: number } }
   /** A chance perk came off: Cage Grabber stuffed a takedown on `fighter`'s side, `fighter`'s Eye Pokes jab stunned, or their Nut Shot kick landed low. */

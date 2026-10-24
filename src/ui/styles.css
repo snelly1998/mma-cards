@@ -267,6 +267,8 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 .bar-fill.hp { background: var(--hp); }
 .bar-fill.sta { background: var(--sta); }
 .bar-num { text-align: right; color: var(--muted); }
+/* Max stamina body shots have taken for the fight: hatched red at the end of the track. */
+.bar-lost { position: absolute; right: 0; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, #5a1d1d 0 3px, #2a1012 3px 6px); transition: width 0.25s ease-out; }
 
 .main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 8px; min-height: 0; }
 .board-wrap { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px; min-height: 0; display: flex; align-items: center; justify-content: center; }

@@ -1,4 +1,4 @@
-import { ATTACKS, DEFAULT_CONFIG, DEFENSES, HOBBLED_SPEED_PENALTY, MOVEMENTS, ROUND_FORMATS } from "../engine";
+import { ATTACKS, BODY_WEAR, BODY_WEAR_MAX, DEFAULT_CONFIG, DEFENSES, HOBBLED_SPEED_PENALTY, LIVER_WEAR, MOVEMENTS, ROUND_FORMATS } from "../engine";
 import type { DefenseCard } from "../engine";
 import { DIFFICULTIES } from "./difficulties";
 import { ROUND_SECONDS, formatClock } from "./stats";
@@ -126,6 +126,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
             <li><strong>Body → Winded</strong> — no end-of-turn stamina regen; Rest is the only way to get stamina back.</li>
             <li><strong>Legs → Hobbled</strong> — their attacks are {HOBBLED_SPEED_PENALTY} speed slower, and Lunge is off.</li>
           </ul>
+          <p><strong>Body work adds up.</strong> Every clean punch, kick, knee or elbow to the body takes {BODY_WEAR} off the victim's <strong>max stamina</strong> for the rest of the fight (it shows hatched on their stamina bar, and the corner can't fix it), up to {BODY_WEAR_MAX} in a fight. A body punch or kick that crits on the feet is a <strong>liver shot</strong>: the body breaks on the spot (a knockdown) and it takes {LIVER_WEAR} max stamina.</p>
           <p>Breaking an area standing or in the clinch is also a <strong>knockdown</strong> (a clinch knockdown breaks the clinch). On the ground there's nowhere to fall: the debuff applies, but no knockdown.</p>
           <p><strong>While down</strong> you play no attacks or movement cards: you can <strong>Stand Up</strong> (a cardless movement slot, {cfg.standUpStamina} stamina, resolves with movement — before any attack), Rest, and guard. Your opponent may only <strong>punch</strong> you ({punches}) — kicking a downed fighter is illegal ({kicks}), and takedowns and clinches are off. A punch that reaches you while you stay down takes the fight to the ground with the puncher on top. Your guard still works (no Head Movement from the canvas, though): counter it or block it and they're only on top, but let it land clean and they're <strong>in mount</strong>.</p>
 
