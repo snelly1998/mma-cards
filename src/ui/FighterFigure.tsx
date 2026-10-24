@@ -5,7 +5,8 @@ import { buildScale } from "../sprites/build";
 import { CAPE_H, CAPE_W } from "../sprites/flags";
 import type { Grid } from "../sprites/face";
 import { fighterSprites, type Sprites } from "./PixelFace";
-import { GUARD, type Joint, type Pose } from "./poses";
+import { GUARD, WALK_POSE_POSES, type Joint, type Pose } from "./poses";
+import { lookWalkout } from "../sprites/face";
 
 /** Corner colours for the sprites' kit; match --p0 / --p1 in styles.css. */
 export const CORNER_COLORS = ["#3b82f6", "#ef4444"] as const;
@@ -256,6 +257,8 @@ interface Props {
   cape?: string | null;
   /** Choked out: eyes shut. */
   asleep?: boolean;
+  /** On the way to the cage: in their walkout gear, carrying themselves their way. */
+  walkout?: boolean;
   leanMs?: number;
   settle?: Settle;
   leanFrom?: LeanFrom;
@@ -263,7 +266,8 @@ interface Props {
 }
 
 /** A fighter in their corner's colours and their sport's kit, in guard between strikes. */
-export function FighterFigure({ fighter, config, pose, asleep, ...rest }: Props) {
+export function FighterFigure({ fighter, config, pose, asleep, walkout, ...rest }: Props) {
   const kit = config.ruleset ?? "mma";
-  return <Figure sprites={fighterSprites(fighter, CORNER_COLORS[fighter.id], asleep, kit)} limbs={kitLimbs(kit)} rest={pose ?? GUARD} build={buildScale(fighter.look)} {...rest} />;
+  const walk = walkout ? lookWalkout(fighter.look) : null;
+  return <Figure sprites={fighterSprites(fighter, CORNER_COLORS[fighter.id], asleep, kit, walk?.gear)} limbs={kitLimbs(kit)} rest={pose ?? (walk ? WALK_POSE_POSES[walk.walkPose] : GUARD)} build={buildScale(fighter.look)} {...rest} />;
 }

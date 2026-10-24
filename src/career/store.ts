@@ -33,6 +33,7 @@ import { AVERAGE, WEIGHT_CLASSES, weightClassOf, weightRange } from "../sprites/
 import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
 import type { Legend } from "./hallOfFame";
 import { lookFromName } from "../sprites/face";
+import { wearFight } from "./wear";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
 import type { FighterStats } from "../ui/stats";
@@ -84,6 +85,8 @@ export interface Career {
   weight?: Weight;
   /** Your fighters before this one, who retired in this world, oldest first (unset: none). */
   legends?: Legend[];
+  /** Fights you were stopped in or dropped twice or more: they leave scars (see wear.ts). Unset: none. */
+  badNights?: number;
   /** Wrestling starters: the World Wrestling Championships you're invited to, wrestling in, or went to last (unset: never invited). */
   worlds?: Worlds | null;
   /** Every world championships you wrestled, oldest first: `finish` is an index into `WORLDS_FINISH`. */
@@ -988,7 +991,7 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
-  return loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r);
+  return wearFight(loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r), r);
 }
 
 /** Trash Talker and Showboat: run your mouth and lose, and the fans let you hear it. */

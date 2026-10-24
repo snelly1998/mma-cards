@@ -1,4 +1,4 @@
-import { composeFace, faceDamage, FACE_SIZE, lookKit, type FaceDamage, type FaceLook } from "../sprites/face";
+import { composeFace, faceDamage, FACE_SIZE, lookKit, type FaceDamage, type FaceLook, type WalkoutGear } from "../sprites/face";
 import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb, composeRingBody, composeRingLimb, type Kit } from "../sprites/body";
 import type { FighterState } from "../engine";
 
@@ -26,7 +26,7 @@ export function gridDataUrl(key: string, make: () => (string | null)[][]): strin
   return url;
 }
 
-const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}/${look.scar ?? "none"}`;
+const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}/${look.scar ?? "none"}/${(look.earned ?? []).join("+")}/${look.grey ?? 0}`;
 
 function headDamage(f: FighterState): FaceDamage {
   return faceDamage(f.areas.head, f.maxAreas.head, f.broken.head);
@@ -43,19 +43,19 @@ export function faceDataUrl(look: FaceLook, damage: FaceDamage = 0, asleep = fal
 }
 
 /** The pieces of a fighter's full-body sprite, in their corner's colours and their sport's kit; `asleep` shuts their eyes (choked out). */
-export function fighterSprites(f: FighterState, corner: string, asleep = false, kit: Kit = "mma") {
-  return lookSprites(f.look, corner, headDamage(f), asleep, kit);
+export function fighterSprites(f: FighterState, corner: string, asleep = false, kit: Kit = "mma", gear: WalkoutGear = "none") {
+  return lookSprites(f.look, corner, headDamage(f), asleep, kit, gear);
 }
 
-/** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter). */
-export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false, kit: Kit = "mma") {
+/** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter); `gear` dresses them for the walkout. */
+export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false, kit: Kit = "mma", gear: WalkoutGear = "none") {
   const { bodyTattoo, shorts, trim } = lookKit(look);
-  const key = `${lookKey(look)}/${bodyTattoo}/${shorts}/${trim}/${kit}/${corner}`;
+  const key = `${lookKey(look)}/${bodyTattoo}/${shorts}/${trim}/${kit}/${corner}/${gear}`;
   return {
-    body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep, kit)),
-    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner, kit)),
-    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner, kit)),
-    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner, kit)),
+    body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep, kit, gear)),
+    upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner, kit, gear)),
+    forearm: gridDataUrl(`forearm/${key}`, () => composeLimb("forearm", look, corner, kit, gear)),
+    leg: gridDataUrl(`leg/${key}`, () => composeLimb("leg", look, corner, kit, gear)),
   };
 }
 

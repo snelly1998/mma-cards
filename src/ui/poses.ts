@@ -1,5 +1,6 @@
 import { baseId, getCard, type GuardKind } from "../engine";
 import { ELBOW, FEET, JOINTS } from "../sprites/body";
+import type { WalkPose } from "../sprites/face";
 
 /**
  * Fighter poses as joint angles in degrees. 0 hangs straight down; positive swings toward the rear (-x), negative
@@ -29,6 +30,18 @@ export type Joint = Exclude<keyof Pose, "lunge" | "tilt" | "reach" | "fold" | "s
 
 /** Elbows out, gloves up beside the head: a cartoon "put 'em up". */
 export const GUARD: Pose = { rearUpper: 65, rearFore: 115, leadUpper: -65, leadFore: -115, rearLeg: 6, leadLeg: -6, lunge: 0 };
+
+/** How a fighter carries themselves on the walk to the cage (see `lookWalkout`). */
+export const WALK_POSE_POSES: Record<WalkPose, Pose> = {
+  guard: GUARD,
+  // Arms loose at their sides.
+  relaxed: { ...GUARD, rearUpper: 10, rearFore: 8, leadUpper: -10, leadFore: -8 },
+  armsUp: { ...GUARD, rearUpper: 160, rearFore: 15, leadUpper: -160, leadFore: -15 },
+  // One glove pointed at the sky.
+  point: { ...GUARD, leadUpper: -168, leadFore: -4 },
+  // A double biceps.
+  flex: { ...GUARD, rearUpper: 95, rearFore: 85, leadUpper: -95, leadFore: -85 },
+};
 
 /** The extreme of each strike; limbs it doesn't mention stay in guard. */
 const STRIKES: Record<string, Partial<Pose>> = {

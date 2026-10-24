@@ -1170,7 +1170,7 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
         {walkout ? (
           // Inside the cage: shown from the doorway on (outsideNode draws the way up to it).
           <Walk key={`walk-${walkout.key}`} path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facing} through={{ at: walkRoute(f).doorway, show: "after" }} runKey={walkout.key}>
-            <FighterFigure fighter={f} config={state.config} facing={facing} lean={0} swings={[]} animKey={0} />
+            <FighterFigure fighter={f} config={state.config} facing={facing} lean={0} swings={[]} animKey={0} walkout />
           </Walk>
         ) : (
           <g key={`stage-${scene?.key ?? "none"}`} className={`stage ${stage.className}`} style={stage.style as CSSProperties}>
@@ -1244,7 +1244,7 @@ export function Board({ state, playerId, logo, clickable, clickableRole, attackP
     return (
       <g key={`outside-${f.id}`} className={`fighter f${f.id}`} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)` }}>
         <Walk path={walkRoute(f).path} delayMs={walkDelay(f)} facing={facingOf(f)} through={{ at: walkRoute(f).doorway, show: "before" }} runKey={walkout!.key}>
-          <FighterFigure fighter={f} config={state.config} facing={facingOf(f)} lean={0} swings={[]} animKey={0} />
+          <FighterFigure fighter={f} config={state.config} facing={facingOf(f)} lean={0} swings={[]} animKey={0} walkout />
         </Walk>
       </g>
     );

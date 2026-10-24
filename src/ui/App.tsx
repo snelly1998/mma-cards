@@ -4,6 +4,7 @@ import { isCardMove, isRest, isStandUp, roundOf, totalTurns } from "../engine";
 import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, GameState, RoundEndView } from "../engine";
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
+import { veteranLook } from "../career/wear";
 import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew } from "../career/store";
 import { cornerBonus, sportCrew } from "../career/crew";
 import { fightDeck } from "../career/moves";
@@ -230,7 +231,7 @@ export function App() {
     const short = !!career.inFight.shortNotice;
     const rounds = short ? 3 : playerBout(career.circuit)!.rounds;
     const cpu = cpuFighter(career.circuit, them);
-    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power, playerCorner(career), cpu.corner);
+    const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, veteranLook(career.circuit, them.id) ?? them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power, playerCorner(career), cpu.corner);
     updateCareer(fightProgress(career, m.initial));
     startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: !short && champion(career.circuit) === PLAYER, ...(short && { level: them.level, tag: "Short notice" }) });
   }
@@ -540,7 +541,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.95";
+const VERSION = "V0.96";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };

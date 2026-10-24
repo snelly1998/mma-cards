@@ -37,6 +37,7 @@ import { formatClock } from "./stats";
 import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
 import { scout } from "../ai";
+import { veteranLook } from "../career/wear";
 import { recordBook, titleHistory } from "../career/records";
 import { HALL_OF_FAME, hallOfFame } from "../career/hallOfFame";
 import type { Belt, Inductee } from "../career/hallOfFame";
@@ -400,7 +401,7 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
   const build = playerBuild(career);
   const side = (id: string) => {
     const r = shownRecordOf(circuit, id);
-    const look = id === PLAYER ? career.look : them.look;
+    const look = id === PLAYER ? career.look : veteranLook(circuit, id) ?? them.look;
     const wins = boutsOf(circuit, id).filter((b) => b.winner === id);
     return {
       look,
@@ -505,7 +506,7 @@ function resultLine(r: NonNullable<Bout["result"]>): string {
 
 /** One side of a bout: their face (ringed and ticked if they won), name and record. */
 function BoutCorner({ career, id, level, won, side }: { career: Career; id: string; level: Level; won: boolean; side: "red" | "blue" }) {
-  const look = id === PLAYER ? career.look : fighter(career.circuit, id)?.look;
+  const look = id === PLAYER ? career.look : veteranLook(career.circuit, id);
   const r = shownRecordOf(career.circuit, id, level);
   return (
     <div className={`bout-corner ${side} ${won ? "won" : ""}`}>
@@ -525,7 +526,7 @@ function BoutCorner({ career, id, level, won, side }: { career: Career; id: stri
 function FightPoster({ career, opponent, event, when, rounds, title }: { career: Career; opponent: string; event: string; when: string; rounds: number; title: boolean }) {
   const level = career.circuit.level;
   const side = (id: string, corner: "red" | "blue") => {
-    const look = id === PLAYER ? career.look : fighter(career.circuit, id)?.look;
+    const look = id === PLAYER ? career.look : veteranLook(career.circuit, id);
     const r = shownRecordOf(career.circuit, id, level);
     return (
       <div className={`poster-side ${corner}`}>
@@ -600,7 +601,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
 }) {
   const { circuit } = career;
   const f = fighter(circuit, id);
-  const look = f?.look ?? career.look;
+  const look = (f && veteranLook(circuit, id)) ?? career.look;
   const rank = rankOf(circuit, id);
   const retired = f?.retired !== undefined;
   const holdsBelt = champion(circuit, levelAt(circuit, id)) === id;
