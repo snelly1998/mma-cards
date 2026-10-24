@@ -119,6 +119,8 @@ export interface Payday {
   win: number;
   /** A pro champion's bonus for keeping the belt (none on saves from before). */
   bonus?: number;
+  /** Fight Night bonuses: Fight or Performance of the Night (see `fightBonuses`). */
+  fightBonus?: number;
   gym: GymId;
   fee: number;
   points: number;

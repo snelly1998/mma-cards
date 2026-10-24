@@ -71,6 +71,10 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
     return `${they} ${how[0]}. ${how[1]} stops that, and played the same turn it counters them too. Moving away also makes it miss.`;
   }
 
+  // Folded by a body crit.
+  const liver = find("liverShot", (e) => e.fighter === opp);
+  if (liver) return `Their ${card(liver.card).name} crit to the body and found the liver: your body went to 0 and you folded. Body Guard covers it.`;
+
   // Hit hard for a reason you could have avoided.
   const crit = find("attackLanded", (e) => e.fighter === opp && e.crit);
   if (crit) {
@@ -134,6 +138,10 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
   const broken = find("areaBroken", (e) => e.fighter === me);
   if (broken) return `Your ${broken.area} hit 0: ${AREA_DEBUFF[broken.area]}`;
 
+  // Body shots wearing you down.
+  const worn = find("attackLanded", (e) => e.fighter === opp && !!e.wear);
+  if (worn) return `Their ${card(worn.card).name} to the body took ${worn.wear} off your max stamina for the rest of the fight (${state.fighters[me].bodyWear ?? worn.wear} gone so far). Body Guard stops body shots.`;
+
   // You defended, but could have done better.
   if (find("perkProc", (e) => e.fighter === me && e.perk === "cage_grabber")) return `Cage Grabber: a hand on the fence stuffed their takedown.`;
   const iBlocked = find("attackBlocked", (e) => e.fighter === opp);
@@ -146,6 +154,7 @@ export function turnNote(state: GameState, events: GameEvent[], me: FighterId): 
   if (iCountered && heavy?.heavy)
     return `Big read: your ${heavy.name} met their ${card(iCountered.card).name} for ${iCountered.counter}. Heavy counters cost more, so save them for when you know what's coming.`;
   if (iCountered) return `Good read: a guard played the same turn as their ${card(iCountered.card).name} counters it.`;
+  if (find("liverShot", (e) => e.fighter === me)) return `Liver shot! A crit to the body on the feet folds them, and takes 2 off their max stamina for the fight.`;
   const myCrit = find("attackLanded", (e) => e.fighter === me && e.crit && e.critWhy === "they walked into it");
   if (myCrit) return `They walked into your ${card(myCrit.card).name}: moving into a strike makes it a crit. Attack where they're heading.`;
 

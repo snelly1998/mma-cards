@@ -60,6 +60,12 @@ function powered(card: AttackCard, power = 0): AttackCard {
   return power && card.damage > 0 ? { ...card, damage: Math.max(1, card.damage + power) } : card;
 }
 
+/** Max stamina a clean strike to the body takes away for the rest of the fight; a liver shot takes more. */
+export const BODY_WEAR = 1;
+export const LIVER_WEAR = 2;
+/** The most max stamina body work can take away in one fight. */
+export const BODY_WEAR_MAX = 6;
+
 /** Attacks that change position when they land clean. */
 const GRAPPLES: Partial<Record<Target, true>> = { takedown: true, clinch: true, trip: true };
 
@@ -424,7 +430,18 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       const damage = crit ? Math.round(atk.card.damage * multiplier) : atk.card.damage;
       opp.health -= damage;
       landedClean = true;
-      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex });
+      // Body work adds up: a clean strike to the body takes max stamina away for the rest of the fight. A crit to the
+      // body on the feet (a punch or a kick, not a knee on the cage) finds the liver: they fold.
+      const toBody = !!atk.card.strike && (atk.card.area ?? AREA_FOR_TARGET[atk.card.target]) === "body";
+      const liver = toBody && crit && !downed && state.phase === "standing" && (atk.card.strike === "punch" || atk.card.strike === "kick");
+      const wear = toBody ? Math.min(liver ? LIVER_WEAR : BODY_WEAR, BODY_WEAR_MAX - (opp.bodyWear ?? 0)) : 0;
+      if (wear > 0) {
+        opp.bodyWear = (opp.bodyWear ?? 0) + wear;
+        opp.maxStamina -= wear;
+        opp.stamina = Math.min(opp.stamina, opp.maxStamina);
+      }
+      events.push({ type: "attackLanded", fighter: atk.fighter, card: atk.card.id, damage, staminaDamage, crit, critWhy, caughtPassing: mvs.caughtPassing, arc: atk.arc, at: opp.hex, ...(wear > 0 && { wear }) });
+      if (liver) events.push({ type: "liverShot", fighter: atk.fighter, card: atk.card.id });
       if (GRAPPLES[atk.card.target]) grapples.push({ by: atk.fighter, target: atk.card.target, card: atk.card });
       if (atk.card.hobbles) opp.calfKicked = true;
       if (atk.card.crucifix && state.phase === "ground" && state.mount && state.top === atk.fighter) {
@@ -435,7 +452,7 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       else opp.stamina -= staminaDamage;
       dropGuard(oppId, "hit");
       if (downed) finishedDowned = { by: atk.fighter, mount: true };
-      hurtArea(oppId, atk.card.target, damage, atk.card.area);
+      hurtArea(oppId, atk.card.target, liver ? Math.max(damage, opp.areas.body) : damage, atk.card.area);
     }
     if (landedClean && atk.card.knockback && !isLocked(state)) pushBack(atk.fighter, oppId, atk.card.knockback);
     // Eye Pokes: a clean jab can catch an eye, and that stuns like any heavier shot.

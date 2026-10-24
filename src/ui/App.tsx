@@ -540,7 +540,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.94";
+const VERSION = "V0.95";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
@@ -1071,7 +1071,7 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
                   </span>
                 </div>
                 <Bar label="HP" value={f.health} max={f.maxHealth} cls="hp" tut={`hp-${f.id}`} />
-                <Bar label="STA" value={f.stamina} max={f.maxStamina} cls="sta" tut={`sta-${f.id}`} />
+                <Bar label="STA" value={f.stamina} max={f.maxStamina} lost={f.bodyWear} cls="sta" tut={`sta-${f.id}`} />
                 <div className="areas" data-tut={`areas-${f.id}`}>
                   {(["head", "body", "legs"] as const).map((a) => (
                     <div key={a} className={`area ${f.broken[a] ? "broken" : ""}`} title={AREA_DEBUFF[a]}>
@@ -1386,14 +1386,15 @@ function useFightClock(state: GameState, roundBreak: boolean): { round: number; 
  * A health or stamina bar. On the health bar, a drop shows as a pale chunk where the bar was, which hangs on a moment and then drains away
  * after the fill, and the track flashes: the bigger the hit, the bigger the chunk.
  */
-function Bar({ label, value, max, cls, tut }: { label: string; value: number; max: number; cls: string; tut?: string }) {
+/** `lost`: max taken away during the fight (body shots off the stamina), shown hatched at the end of the track. */
+function Bar({ label, value, max, lost = 0, cls, tut }: { label: string; value: number; max: number; lost?: number; cls: string; tut?: string }) {
   const prev = useRef(value);
   const [hits, setHits] = useState(0);
   useEffect(() => {
     if (value < prev.current) setHits((n) => n + 1);
     prev.current = value;
   }, [value]);
-  const width = `${(100 * value) / max}%`;
+  const width = `${(100 * value) / (max + lost)}%`;
   return (
     <div className="bar" data-tut={tut}>
       <span className="bar-label">{label}</span>
@@ -1401,6 +1402,7 @@ function Bar({ label, value, max, cls, tut }: { label: string; value: number; ma
         {cls === "hp" && <div className="bar-chip" style={{ width }} />}
         <div className={`bar-fill ${cls}`} style={{ width }} />
         {cls === "hp" && hits > 0 && <div key={hits} className="bar-flash" />}
+        {lost > 0 && <div className="bar-lost" style={{ width: `${(100 * lost) / (max + lost)}%` }} title={`${lost} max stamina lost to body shots`} />}
       </div>
       <span className="bar-num">{value}/{max}</span>
     </div>
