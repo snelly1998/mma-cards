@@ -6,7 +6,7 @@
  *   w white     k black  m mouth         r tongue
  *   H hair      d hair shadow            t tattoo ink
  *   b bruise    B deep bruise    y swelling    x blood   (bruises and swelling are tinted from the skin tone)
- *   Y gold bead
+ *   Y gold bead      z scar tissue (tinted from the skin tone)
  *
  * Pure data + compose (no DOM), so it works in React and in node scripts alike.
  */
@@ -20,9 +20,11 @@ export type Grid = readonly string[];
 export const SKIN_TONES = {
   pale: { S: "#f6d7c3", s: "#e0b39b", h: "#fff0e6" },
   light: { S: "#eec39a", s: "#d29d74", h: "#f9dcc0" },
+  olive: { S: "#c9a07a", s: "#a67f5a", h: "#dcb895" },
   tan: { S: "#d9a066", s: "#b57b48", h: "#ebbb88" },
   brown: { S: "#9c6644", s: "#7a4c30", h: "#b58060" },
   dark: { S: "#5e3b26", s: "#452a1a", h: "#77503a" },
+  deep: { S: "#3f2618", s: "#2c1a10", h: "#5a3a28" },
 } as const;
 
 export const HAIR_COLORS = {
@@ -32,6 +34,9 @@ export const HAIR_COLORS = {
   ginger: { H: "#c4562c", d: "#8f3a1c" },
   bleached: { H: "#eeeeee", d: "#bcbcbc" },
   blue: { H: "#3f74e0", d: "#2a4fa3" },
+  grey: { H: "#9a9ca3", d: "#6e7077" },
+  pink: { H: "#f06ba8", d: "#b8467c" },
+  green: { H: "#4cc265", d: "#2f8a44" },
 } as const;
 
 const FIXED = { o: "#2b1a12", w: "#ffffff", k: "#111111", m: "#5a1a1a", r: "#d9534f", t: "#2f4f7f", x: "#c62828", Y: "#e0b43a" };
@@ -47,6 +52,7 @@ export type HairColor = keyof typeof HAIR_COLORS;
 export type HairStyle = keyof typeof HAIR;
 export type Tattoo = keyof typeof TATTOOS;
 export type FacialHair = keyof typeof FACIAL_HAIR;
+export type Scar = keyof typeof SCARS;
 export type FaceLook = {
   skin: SkinTone;
   hair: HairStyle;
@@ -54,6 +60,8 @@ export type FaceLook = {
   tattoo: Tattoo;
   /** In the hair colour; clean-shaven when unset. */
   facialHair?: FacialHair;
+  /** None when unset. */
+  scar?: Scar;
   /** Height in inches and weight in pounds; anyone without them is average (see build.ts). */
   height?: number;
   weight?: number;
@@ -218,6 +226,63 @@ export const HAIR = {
     "..oHdoHdo..............oHdoHdo",
     "...oo.oo................oo.oo",
   ),
+  // A tall flat block on top, the sides faded down to the skin.
+  flatTop: rows(0,
+    "........oooooooooooooooo",
+    ".......oHHHHHHHHHHHHHHHHo",
+    ".......oHHdHHHHHHHHHHdHHo",
+    ".......oHHHHHHdHHHHHHHHHo",
+    ".......oHHHHHHHHHHHHdHHHo",
+    ".......odHHHHHHHHHHHHHHdo",
+    ".......oddddddddddddddddo",
+    "......od.d.d.d.d.d.d.d.ddo",
+    "......o.d..............d.o",
+    "......od................do",
+  ),
+  // Tight braids running front to back.
+  cornrows: rows(4,
+    "...........oooooooooo",
+    ".........ooHdHdHdHdHdoo",
+    "........oHdHdHdHdHdHdHdo",
+    ".......oHdHdHdHdHdHdHdHdo",
+    "......oHdHdHdHdHdHdHdHdHdo",
+    "......oddddddddddddddddddo",
+  ),
+  // Gelled up into points.
+  spiky: rows(0,
+    "........o....o....o....o",
+    "........oo..oHo..oHo..oo",
+    ".......oHo.oHHo.oHHo.oHo",
+    "......oHHHoHHdHoHHdHoHHHo",
+    ".....oHHdHHHHHHHHHHHHHdHHo",
+    "......oHHHHHdHHHHHdHHHHHo",
+    "......oHHHHHHHHHHHHHHHHHo",
+    "......oHdddddddddddddddHo",
+    "......od................do",
+  ),
+  // Straight to the jaw, parted in the middle.
+  long: rows(3,
+    "...........oooooooooo",
+    ".........ooHHHHdHHHHHoo",
+    "........oHHHHHHdHHHHHHHo",
+    ".......oHHHHHHdo.dHHHHHHo",
+    "......oHHHHHdo....odHHHHHo",
+    ".....oHHHdddo......odddHHHo",
+    ".....oHHd..............dHHo",
+    "....oHHHo..............oHHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHdo..............odHHo",
+    "....oHHHdo............odHHHo",
+    "....oHHHHo............oHHHHo",
+    ".....oooo..............oooo",
+  ),
 } satisfies Record<string, Grid>;
 
 export const FACIAL_HAIR = {
@@ -241,6 +306,56 @@ export const FACIAL_HAIR = {
     ".........HH..........HH",
     ".........HH..........HH",
     ".........dd..........dd",
+  ),
+  // A few days' growth: speckled over the jaw and lip.
+  stubble: rows(19,
+    "",
+    "..........d.d.d.d.d.d",
+    ".......d.d............d.d",
+    "........d..............d",
+    ".......d.d............d.d",
+    "........d.d..........d.d",
+    "..........d.d.......d.d",
+  ),
+  // Just the lip.
+  moustache: rows(19,
+    "..........dHHHHdHHHHd",
+    ".........dHHHHHHHHHHHd",
+  ),
+  // Full and thick, from the sideburns round the jaw.
+  beard: rows(15,
+    "......dd................dd",
+    "......HH................HH",
+    "......HHd..............dHH",
+    "......HHH..............HHH",
+    "......HHHH.dHHHdHHHHd.HHHH",
+    "......HHHHHHHHHHHHHHHHHHHH",
+    "......HHHHH..........HHHHH",
+    ".......HHHH..........HHHH",
+    ".......HHHHH........HHHHH",
+    "........HHHHHHHHHHHHHHHH",
+    ".........dHHHHHHHHHHHHd",
+    "...........dHHHHHHHHd",
+    "............dddddddd",
+  ),
+} satisfies Record<string, Grid>;
+
+/** Old fight damage that stayed: drawn over the features, under the hair. `z` is scar tissue, tinted from the skin. */
+export const SCARS = {
+  none: rows(0),
+  // A cut through the eyebrow over the wide eye.
+  brow: rows(8, "............z", "...........z", "..........z", ".........z"),
+  // Down the right cheek.
+  cheek: rows(16, "......................z", ".....................z", ".....................z", "....................z", "...................z"),
+  // Lumpy, swollen ears from years of grappling.
+  ears: rows(11,
+    "....oo....................oo",
+    "...ozSo..................oSzo",
+    "..oSzSso................osSzSo",
+    "..oSsSzo................ozSsSo",
+    "..ozSSso................osSSzo",
+    "...oSzo..................ozSo",
+    "....oo....................oo",
   ),
 } satisfies Record<string, Grid>;
 
@@ -309,7 +424,7 @@ const SHADED_HEAD = autoShade(HEAD);
 /** Palette keys → colours for a look: skin, bruising tinted from it, hair and the fixed colours. */
 export function lookPalette(look: FaceLook): Record<string, string> {
   const skin = SKIN_TONES[look.skin];
-  const wounds = { b: mix(skin.S, "#7b2f86", 0.6), B: mix(skin.S, "#3a1640", 0.75), y: mix(skin.S, "#b0507a", 0.4) };
+  const wounds = { b: mix(skin.S, "#7b2f86", 0.6), B: mix(skin.S, "#3a1640", 0.75), y: mix(skin.S, "#b0507a", 0.4), z: mix(skin.S, "#f4c4c4", 0.5) };
   return { ...FIXED, ...skin, ...wounds, ...HAIR_COLORS[look.hairColor] };
 }
 
@@ -335,7 +450,7 @@ const SLEEP_EYES: Grid = rows(10,
 
 /** `asleep`: choked unconscious, eyes shut. */
 export function faceLayers(look: FaceLook, damage: FaceDamage = 0, asleep = false): Grid[] {
-  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, FACIAL_HAIR[look.facialHair ?? "none"]];
+  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, SCARS[look.scar ?? "none"], FACIAL_HAIR[look.facialHair ?? "none"]];
   if (damage >= 1) layers.push(DAMAGE[1]);
   if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
   if (asleep) layers.push(SLEEP_EYES);
@@ -357,7 +472,16 @@ export function randomLook(rngState: number): { look: FaceLook; state: number } 
     state = r.state;
     return keys[Math.floor(r.value * keys.length)];
   };
-  const look = { skin: pick(SKIN_TONES), hair: pick(HAIR), hairColor: pick(HAIR_COLORS), tattoo: pick(TATTOOS) };
+  // Most come out clean-shaven and unscarred.
+  const some = <T extends string>(options: Record<T, unknown>, odds: number, none: T): T => {
+    const r = nextRandom(state);
+    state = r.state;
+    return r.value < odds ? pick(options) : none;
+  };
+  const look = {
+    skin: pick(SKIN_TONES), hair: pick(HAIR), hairColor: pick(HAIR_COLORS), tattoo: pick(TATTOOS),
+    facialHair: some(FACIAL_HAIR, 0.4, "none"), scar: some(SCARS, 0.25, "none"),
+  };
   return { look, state };
 }
 

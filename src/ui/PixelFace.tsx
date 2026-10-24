@@ -26,7 +26,7 @@ export function gridDataUrl(key: string, make: () => (string | null)[][]): strin
   return url;
 }
 
-const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}`;
+const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}/${look.scar ?? "none"}`;
 
 function headDamage(f: FighterState): FaceDamage {
   return faceDamage(f.areas.head, f.maxAreas.head, f.broken.head);

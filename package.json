@@ -1,7 +1,7 @@
 {
   "name": "mma-cards",
   "private": true,
-  "version": "0.931.0",
+  "version": "0.94.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

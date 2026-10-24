@@ -787,6 +787,21 @@ button.small.spend { border-color: gold; color: gold; }
 .face-option { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; font-size: 11px; min-width: 64px; }
 .face-option img { background: #0f1114; border-radius: 4px; }
 .face-option.selected { border-color: var(--p0); background: #2a2e37; }
+.look-studio { display: flex; gap: 20px; align-items: flex-start; width: 100%; max-width: 760px; margin: 0 auto; }
+/* The preview stays on screen while the options scroll past it. */
+.look-stage { position: sticky; top: 12px; z-index: 2; flex: none; width: 240px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; text-align: center; }
+.look-stage .fighter-preview { width: 100%; background: radial-gradient(ellipse at 50% 92%, rgba(59, 130, 246, 0.22), transparent 65%), #0c0d11; border: 2px solid var(--ink); border-radius: 4px; padding-top: 8px; }
+.look-stage-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.look-stage-actions .row { display: flex; gap: 8px; }
+.look-stage-build { font-size: 12px; }
+@media (max-width: 600px) {
+  .look-studio { flex-direction: column; align-items: stretch; gap: 12px; }
+  /* On a phone the preview is a strip pinned to the top: fighter on the left, buttons on the right. */
+  .look-stage { top: 0; width: auto; flex-direction: row; padding: 8px 10px; border-radius: 0 0 8px 8px; box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5); }
+  .look-stage .fighter-preview { width: auto; height: 130px; flex: none; }
+  .look-stage-actions { flex: 1; align-items: stretch; }
+  .look-stage-actions .row > * { flex: 1; }
+}
 .career-look { display: flex; align-items: flex-end; gap: 12px; margin: 4px 0 8px; }
 .career-build { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
 .fight-night { border-color: var(--dest); }
