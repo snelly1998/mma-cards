@@ -209,7 +209,11 @@ polygon.mat { fill: #23272f; stroke: #101216; stroke-width: 3; }
 @keyframes limb-hold-stay { 0% { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } 22%, 100% { transform: rotate(var(--hold)) scaleY(var(--fold, 1)); } }
 @keyframes limb-settle { from { transform: rotate(var(--from)) scaleY(var(--fold-from, 1)); } to { transform: rotate(var(--rest)) scaleY(var(--fold, 1)); } }
 /* A spinning strike: turned side-on, back to them, and round again (a mirror flip reads as a turn on a flat sprite). */
-.figure .turn { transform-box: view-box; transform-origin: 0 0; }
+.figure .turn, .figure .about { transform-box: view-box; transform-origin: 0 0; }
+/* Turned round for the whole swing (only while it runs: no fill), then back to face the opponent. */
+@keyframes fig-about {
+  from, to { transform: scaleX(-1); }
+}
 @keyframes fig-spin {
   0%, 6% { transform: scaleX(1); animation-timing-function: ease-in; }
   20% { transform: scaleX(-1); }
