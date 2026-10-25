@@ -62,6 +62,13 @@ export type FaceLook = {
   facialHair?: FacialHair;
   /** None when unset. */
   scar?: Scar;
+  /** Scars a career gave them, on top of the one they picked: they don't come off. */
+  earned?: Scar[];
+  /** How grey their hair has gone with age, 0 to 1 (unset: none). */
+  grey?: number;
+  /** What they wear to walk out, and how they stand for it (see body.ts); unset, picked from the rest of the look. */
+  gear?: WalkoutGear;
+  walkPose?: WalkPose;
   /** Height in inches and weight in pounds; anyone without them is average (see build.ts). */
   height?: number;
   weight?: number;
@@ -70,6 +77,22 @@ export type FaceLook = {
   shorts?: ShortsStyle;
   trim?: TrimColor;
 };
+
+export const WALKOUT_GEAR = ["none", "tee", "hoodie", "robe"] as const;
+export type WalkoutGear = (typeof WALKOUT_GEAR)[number];
+export const WALK_POSES = ["guard", "relaxed", "armsUp", "point", "flex"] as const;
+export type WalkPose = (typeof WALK_POSES)[number];
+
+/** Walkout gear and pose for a look, filling in any left unset from a hash of the rest of it (like `lookKit`). */
+export function lookWalkout(look: FaceLook): { gear: WalkoutGear; walkPose: WalkPose } {
+  let h = 2166136261;
+  const seed = `walkout/${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.height ?? 0}/${look.weight ?? 0}`;
+  for (let k = 0; k < seed.length; k++) h = Math.imul(h ^ seed.charCodeAt(k), 16777619);
+  // Most walk out in a team tee or a hoodie, in guard.
+  const gear = (["tee", "tee", "hoodie", "hoodie", "robe", "none"] as const)[(h >>> 0) % 6];
+  const walkPose = ((h >>> 8) & 0xff) < 150 ? "guard" : WALK_POSES[1 + ((h >>> 16) % (WALK_POSES.length - 1))];
+  return { gear: look.gear ?? gear, walkPose: look.walkPose ?? walkPose };
+}
 
 export const BODY_TATTOOS = ["none", "chest", "sleeve", "tribal", "ribs"] as const;
 export type BodyTattoo = (typeof BODY_TATTOOS)[number];
@@ -425,7 +448,11 @@ const SHADED_HEAD = autoShade(HEAD);
 export function lookPalette(look: FaceLook): Record<string, string> {
   const skin = SKIN_TONES[look.skin];
   const wounds = { b: mix(skin.S, "#7b2f86", 0.6), B: mix(skin.S, "#3a1640", 0.75), y: mix(skin.S, "#b0507a", 0.4), z: mix(skin.S, "#f4c4c4", 0.5) };
-  return { ...FIXED, ...skin, ...wounds, ...HAIR_COLORS[look.hairColor] };
+  const hair = HAIR_COLORS[look.hairColor];
+  // Going grey: the hair (and beard) fade toward silver.
+  const grey = Math.min(1, Math.max(0, look.grey ?? 0));
+  const greyed = grey ? { H: mix(hair.H, "#b9bbc0", grey), d: mix(hair.d, "#85878d", grey) } : hair;
+  return { ...FIXED, ...skin, ...wounds, ...greyed };
 }
 
 /** Stacks grids (later ones on top) into a colour grid; null = transparent. */
@@ -450,7 +477,8 @@ const SLEEP_EYES: Grid = rows(10,
 
 /** `asleep`: choked unconscious, eyes shut. */
 export function faceLayers(look: FaceLook, damage: FaceDamage = 0, asleep = false): Grid[] {
-  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, SCARS[look.scar ?? "none"], FACIAL_HAIR[look.facialHair ?? "none"]];
+  const scars = [look.scar ?? "none", ...(look.earned ?? [])].filter((k, i, all) => k !== "none" && all.indexOf(k) === i).map((k) => SCARS[k]);
+  const layers = [SHADED_HEAD, TATTOOS[look.tattoo], FEATURES, ...scars, FACIAL_HAIR[look.facialHair ?? "none"]];
   if (damage >= 1) layers.push(DAMAGE[1]);
   if (damage >= 2) layers.push(DAMAGE[damage === 3 ? 3 : 2]);
   if (asleep) layers.push(SLEEP_EYES);

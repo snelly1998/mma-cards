@@ -4,13 +4,14 @@
  *
  *   u muscle crease   C kit   c kit shadow   F kit highlight   T trim   E waistband
  *   G glove   g glove shadow   L glove shine   Q boots
+ *   V walkout gear   v its shadow   A its trim
  * and for the referee's uniform:
  *   K shirt    k shirt seam      W badge   P trousers       p trouser crease   Q shoes   N latex glove   n its shadow
  *
  * All coordinates are sprite pixels; the fighter stands with its feet at FEET and faces +x (the lead side).
  */
 
-import { faceLayers, lookKit, lookPalette, mix, paint, SKIN_TONES, TRIM_COLORS, type BodyTattoo, type FaceDamage, type FaceLook, type Grid, type ShortsStyle } from "./face";
+import { faceLayers, lookKit, lookPalette, mix, paint, SKIN_TONES, TRIM_COLORS, type BodyTattoo, type FaceDamage, type FaceLook, type Grid, type ShortsStyle, type WalkoutGear } from "./face";
 
 export const BODY_W = 32;
 export const BODY_H = 44;
@@ -195,6 +196,9 @@ function kitPalette(look: FaceLook, corner: string): Record<string, string> {
     g: mix(corner, "#000000", 0.35),
     L: mix(corner, "#ffffff", 0.45),
     Q: "#1c1c22",
+    V: mix(corner, "#101014", 0.55),
+    v: mix(corner, "#000000", 0.78),
+    A: t,
   };
 }
 
@@ -221,14 +225,73 @@ function limbGrid(kind: LimbKind, look: FaceLook, kit: Kit): Grid {
   return inked(styled(trimmed(autoShadeSkin(LIMB_SETS[kit][kind]), look, kind, kit), shorts, kit, kind), ink);
 }
 
-/** Head, torso and kit (no limbs), BODY_W × BODY_H. */
-export function composeBody(look: FaceLook, damage: FaceDamage, corner: string, asleep = false, kit: Kit = "mma"): (string | null)[][] {
-  const head = faceLayers(look, damage, asleep).map((g) => g.slice(0, HEAD_ROWS));
-  return paint([...head, torsoGrid(look, kit)], kitPalette(look, corner), BODY_W, BODY_H);
+// ---------- Walkout gear: worn over the kit on the way to the cage ----------
+
+const CLOTH: Record<string, string> = { S: "V", h: "V", u: "V", s: "v", t: "V", C: "V", F: "V", T: "V", E: "V", c: "v" };
+
+/** `g` with its skin and kit inside rows `from`..`to` (and `keep` aside) covered in cloth: the outline stays. */
+function covered(g: Grid, from = 0, to = g.length - 1, keep?: (x: number, y: number) => boolean): Grid {
+  return g.map((row, y) => (y < from || y > to ? row : [...row].map((c, x) => (CLOTH[c] && !keep?.(x, y) ? CLOTH[c] : c)).join("")));
 }
 
-export function composeLimb(kind: LimbKind, look: FaceLook, corner: string, kit: Kit = "mma"): (string | null)[][] {
-  const g = limbGrid(kind, look, kit);
+/** `pattern`'s non-blank pixels laid over `g`. */
+function over(g: Grid, pattern: Grid): Grid {
+  return g.map((row, y) => [...row].map((c, x) => (pattern[y]?.[x] && pattern[y][x] !== "." ? pattern[y][x] : c)).join(""));
+}
+
+const CHEST = HEAD_ROWS;
+const WAIST = HEAD_ROWS + BARE_CHEST.length;
+
+/** A hood up over the head, the face peeking out of it. */
+const HOOD: Grid = [
+  "", "",
+  ".........oooooooooooooo",
+  ".......ooVVVVVVVVVVVVVVoo",
+  ".....ooVVVVVVVVVVVVVVVVVVoo",
+  "....oVVVVVVVVVVVVVVVVVVVVVVo",
+  "...oVVVVVVVVVVVVVVVVVVVVVVVVo",
+  "...oVVvoooooooooooooooooovVVo",
+  ...Array<string>(15).fill("...oVVo..................oVVo"),
+  "...oVVVo................oVVVo",
+  "....oVVVo..............oVVVo",
+  ".....oVVVo............oVVVo",
+  "......oVVVoo........ooVVVo",
+  "......oVVVVVoooooooooVVVVo",
+];
+
+const GEAR_TORSO: Record<Exclude<WalkoutGear, "none">, (g: Grid) => Grid> = {
+  // A team tee with a print on the chest.
+  tee: (g) => over(covered(g, CHEST, WAIST - 1), [...BLANK_HEAD, "", "", "...........AAAAAAAA", "............AAAAAA", "", "", "", "", "........AAAAAAAAAAAAAAAA"]),
+  // A hoodie to the hips, drawstrings and a pocket.
+  hoodie: (g) => over(covered(g, CHEST, WAIST - 1), [...BLANK_HEAD, "", "............A....A", "............A....A", ".............A..A", "", "..........vvvvvvvvvv", "..........v........v", "", "........AAAAAAAAAAAAAAAA"]),
+  // A robe open at the chest, belted, down past the shorts.
+  robe: (g) => over(covered(g, CHEST, g.length - 2, (x, y) => y < CHEST + 5 && Math.abs(x - 15.5) < 4 - (y - CHEST) * 0.75), [
+    ...BLANK_HEAD,
+    "...........A......A",
+    "............A....A",
+    ".............A..A",
+    "..............AA",
+    "", "",
+    ".......oAAAAAAAAAAAAAAAAo",
+  ]),
+};
+
+const GEAR_LIMB: Record<Exclude<WalkoutGear, "none">, Partial<Record<LimbKind, (g: Grid) => Grid>>> = {
+  tee: { upperArm: (g) => over(covered(g, 0, 3), ["", "", "", "oAAAAo"]) },
+  hoodie: { upperArm: (g) => covered(g), forearm: (g) => over(covered(g, 0, 3), ["", "", "", "oAAAAo"]) },
+  robe: { upperArm: (g) => covered(g), forearm: (g) => over(covered(g, 0, 3), ["", "", "", "oAAAAo"]), leg: (g) => [...covered(["oVVVVvo", "oVVVVvo", "oVVVVvo", "oVVVVvo"]), "oAAAAAo", ...g.slice(5)] },
+};
+
+/** Head, torso and kit (no limbs), BODY_W × BODY_H; `gear` dresses them for the walkout. */
+export function composeBody(look: FaceLook, damage: FaceDamage, corner: string, asleep = false, kit: Kit = "mma", gear: WalkoutGear = "none"): (string | null)[][] {
+  const head = [...faceLayers(look, damage, asleep), ...(gear === "hoodie" ? [HOOD] : [])].map((g) => g.slice(0, HEAD_ROWS));
+  const torso = gear === "none" ? torsoGrid(look, kit) : GEAR_TORSO[gear](torsoGrid(look, kit));
+  return paint([...head, torso], kitPalette(look, corner), BODY_W, BODY_H);
+}
+
+export function composeLimb(kind: LimbKind, look: FaceLook, corner: string, kit: Kit = "mma", gear: WalkoutGear = "none"): (string | null)[][] {
+  const dress = gear === "none" ? undefined : GEAR_LIMB[gear][kind];
+  const g = dress ? dress(limbGrid(kind, look, kit)) : limbGrid(kind, look, kit);
   return paint([g], kitPalette(look, corner), g[0].length, g.length);
 }
 
