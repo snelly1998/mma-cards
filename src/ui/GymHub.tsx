@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import type { CSSProperties } from "react";
 import { GUARD_LABELS, PHASES, getCard, maxLevel } from "../engine";
 import type { CardKind, Phase } from "../engine";
 import { LEVELS, STYLES, ageOf, champion, fighter, isInternational, rankLabel, rankOf, shownRecordOf, tellChance } from "../career/circuit";
@@ -7,14 +8,17 @@ import { ATTRIBUTES, money } from "../career/gyms";
 import type { Attribute } from "../career/gyms";
 import { KINDS, MAX_COPIES, MOVE_TIERS, cantLevel, levelOf as moveLevel, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal } from "../career/moves";
 import {
-  CUTS, GYM_LEVELS, cutOf, raiseCut, ROSTER_MAX, activeAt, bookCard, cantHire, cantTeach, dismissGymNotice, fighterBuild, gymLevel, hire, hireFee, purseOf, release,
+  CUTS, GYM_LEVELS, cutOf, gymBrand, gymLook, raiseCut, setBrand, ROSTER_MAX, activeAt, bookCard, cantHire, cantTeach, dismissGymNotice, fighterBuild, gymLevel, hire, hireFee, purseOf, release,
   rosterFighter, setGymCopies, sharpen, simAll, simBout, standing, teach, trainFighter, upgrade,
 } from "../career/gymMode";
 import type { BoutMode, GymBout, GymFighter, GymSave } from "../career/gymMode";
 import { COUNTRIES, cardName, countryFor, leagueName, leagueShort } from "../career/places";
 import type { Home } from "../career/places";
 import { scout } from "../ai";
-import { FighterPreview } from "./LookPicker";
+import { FighterPreview, TorsoPreview } from "./LookPicker";
+import { PixelBadge } from "./PixelFace";
+import { GYM_COLORS, GYM_LOGOS, type GymBrand } from "../sprites/brand";
+import { SHORTS_STYLES, TRIM_COLORS, type FaceLook } from "../sprites/face";
 import { Flag } from "./Flag";
 import { brief } from "./Hand";
 import { Icon } from "./icons";
@@ -126,7 +130,7 @@ export function GymHub({ gym: g, onChange, onBout, onClose, onExit }: {
       )}
       <div className="career-status">
         <div className="career-status-text">
-          <strong><Flag country={g.home.country} /> {g.name}</strong>
+          <strong><PixelBadge brand={gymBrand(g)} scale={3} className="gym-badge" /> <Flag country={g.home.country} /> {g.name}</strong>
           <span className="muted">{lvl.name} · {g.roster.length}/{ROSTER_MAX} fighters · {g.home.region}</span>
         </div>
         <div className="career-cash"><Icon name="coin" size={14} /> {money(g.cash)}</div>
@@ -274,7 +278,7 @@ function Roster({ g, onOpen, onHire }: { g: GymSave; onOpen: (id: string) => voi
                 <span className="contract-tag">{f.points + f.moves.xp > 0 ? `${f.points ? `${f.points} pts` : ""}${f.points && f.moves.xp ? " · " : ""}${f.moves.xp ? `${f.moves.xp} XP` : ""}` : ""}</span>
               </span>
               <span className="roster-row">
-                <FighterPreview look={c.look} height={56} />
+                <FighterPreview look={gymLook(g, f.id, c.look)} height={56} />
                 <span className="roster-text">
                   <strong><Flag country={countryOf(g, f.id)} /> {champ && "🏆 "}{c.name}</strong>
                   <span className="muted">{STYLES[c.style].label} · {recordText(g, f.id)} · {c.health} HP · age {ageOf(g.circuit, f.id)}</span>
@@ -305,7 +309,7 @@ function FighterScreen({ g, f, onChange, onBack }: { g: GymSave; f: GymFighter; 
         <h2><Flag country={countryOf(g, f.id)} scale={2} /> {c.name}</h2>
       </div>
       <div className="profile-top">
-        <FighterPreview look={c.look} height={120} />
+        <FighterPreview look={gymLook(g, f.id, c.look)} height={120} />
         <div className="career-tiles">
           <div className="tile"><span className="muted">League</span><strong>{standing(g, f.id)}</strong></div>
           <div className="tile"><span className="muted">Record</span><strong>{recordText(g, f.id)}</strong></div>
@@ -462,6 +466,7 @@ function Upgrades({ g, onChange, onClose }: { g: GymSave; onChange: (g: GymSave)
   return (
     <>
       <div className="screen-head"><h2>Gym</h2></div>
+      <BrandPicker g={g} onChange={onChange} />
       <div className="career-tiles training-tiles">
         <div className="tile"><span className="muted">Cash</span><strong>{money(g.cash)}</strong></div>
         <div className="tile"><span className="muted">Your cut</span><strong>{Math.round(cutOf(g) * 100)}% of every purse</strong></div>
@@ -509,6 +514,72 @@ function Upgrades({ g, onChange, onClose }: { g: GymSave; onChange: (g: GymSave)
       </div>
       <h3>Close the gym</h3>
       <button className="small danger" onClick={() => window.confirm(`Close ${g.name} for good? Your fighters, cash and history all go.`) && onClose()}>Close the gym (start over)</button>
+    </>
+  );
+}
+
+const label = (k: string) => k[0].toUpperCase() + k.slice(1);
+const SHORTS_LABELS = { plain: "Plain", stripe: "Side stripe", band: "Banded", flames: "Flames" } as const;
+/** Who to show the kit on before anyone's signed. */
+const STOCK_LOOK: FaceLook = { skin: "tan", hair: "buzz", hairColor: "black", tattoo: "none" };
+
+/** Your gym's colours and logo, on one of your fighters: what they and their corner wear on fight night. */
+function BrandPicker({ g, onChange }: { g: GymSave; onChange: (g: GymSave) => void }) {
+  const brand = gymBrand(g);
+  const set = (b: Partial<GymBrand>) => onChange(setBrand(g, { ...brand, ...b }));
+  const first = g.roster[0] && fighter(g.circuit, g.roster[0].id);
+  const look: FaceLook = { ...(first?.look ?? STOCK_LOOK), brand };
+  const keys = <T extends string>(o: Record<T, unknown>) => Object.keys(o) as T[];
+  return (
+    <>
+      <h3>Colours and logo</h3>
+      <p className="muted screen-note">Your fighters wear these on fight night, with the logo on the front of their shorts, and your corner crew wear them too. Their gloves stay in their corner's colour.</p>
+      <div className="look-studio brand-studio">
+        <div className="look-stage">
+          <FighterPreview look={look} height={180} />
+          <PixelBadge brand={brand} scale={8} className="gym-badge" />
+        </div>
+        <div className="look-picker">
+          <fieldset>
+            <legend>Gym colour</legend>
+            <div className="swatches">
+              {keys(GYM_COLORS).map((k) => (
+                <button key={k} type="button" className={`swatch ${brand.color === k ? "selected" : ""}`} style={{ "--swatch": GYM_COLORS[k] } as CSSProperties} aria-label={label(k)} aria-pressed={brand.color === k} title={label(k)} onClick={() => set({ color: k })} />
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Trim and logo colour</legend>
+            <div className="swatches">
+              {keys(TRIM_COLORS).map((k) => (
+                <button key={k} type="button" className={`swatch ${brand.trim === k ? "selected" : ""}`} style={{ "--swatch": TRIM_COLORS[k] } as CSSProperties} aria-label={label(k)} aria-pressed={brand.trim === k} title={label(k)} onClick={() => set({ trim: k })} />
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Logo</legend>
+            <div className="face-options">
+              {keys(GYM_LOGOS).map((k) => (
+                <button key={k} type="button" className={`face-option ${brand.logo === k ? "selected" : ""}`} aria-pressed={brand.logo === k} onClick={() => set({ logo: k })}>
+                  <PixelBadge brand={{ ...brand, logo: k }} scale={6} />
+                  <span>{label(k)}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Shorts</legend>
+            <div className="face-options">
+              {SHORTS_STYLES.map((k) => (
+                <button key={k} type="button" className={`face-option ${brand.shorts === k ? "selected" : ""}`} aria-pressed={brand.shorts === k} onClick={() => set({ shorts: k })}>
+                  <TorsoPreview look={{ ...look, brand: { ...brand, shorts: k } }} />
+                  <span>{SHORTS_LABELS[k]}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+      </div>
     </>
   );
 }

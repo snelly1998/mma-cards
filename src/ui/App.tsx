@@ -18,7 +18,7 @@ import type { FloorLogo } from "./floorLogo";
 import type { Home } from "../career/places";
 import type { Sport } from "../career/sport";
 import { botMatch, watchMatch } from "../match/botMatch";
-import { boutProgress, corner, deleteGym, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
+import { boutProgress, corner, deleteGym, gymLook, loadGym, newGym, recordBout, rosterFighter, saveGym } from "../career/gymMode";
 import type { GymBout, GymSave } from "../career/gymMode";
 import type { CircuitFighter, Level } from "../career/circuit";
 import { GymHub, GymStart } from "./GymHub";
@@ -161,10 +161,10 @@ export function App() {
     const resume = b.mode === mode ? b.state : undefined;
     const [red, blue] = [corner(gym, b.fighter), corner(gym, b.opponent)];
     const m = mode === "fight"
-      ? botMatch(blue.bot, them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, me.look, them.look, resume, fightDeck(mine.moves), tellChance(them), mine.moves.perks, "mma", blue.perks, 0, red.corner, blue.corner)
+      ? botMatch(blue.bot, them.name, cpuBuild(them), cpuBuild(me), b.rounds, me.name, gymLook(gym, me.id, me.look), gymLook(gym, them.id, them.look), resume, fightDeck(mine.moves), tellChance(them), mine.moves.perks, "mma", blue.perks, 0, red.corner, blue.corner)
       : watchMatch(
-          { ...red, name: me.name, build: cpuBuild(me), look: me.look },
-          { ...blue, name: them.name, build: cpuBuild(them), look: them.look },
+          { ...red, name: me.name, build: cpuBuild(me), look: gymLook(gym, me.id, me.look) },
+          { ...blue, name: them.name, build: cpuBuild(them), look: gymLook(gym, them.id, them.look) },
           b.rounds,
           resume,
         );
@@ -545,7 +545,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.963";
+const VERSION = "V0.964";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };

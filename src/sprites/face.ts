@@ -12,6 +12,7 @@
  */
 
 import { nextRandom } from "../engine/rng";
+import type { GymBrand } from "./brand";
 
 export const FACE_SIZE = 32;
 
@@ -76,6 +77,8 @@ export type FaceLook = {
   bodyTattoo?: BodyTattoo;
   shorts?: ShortsStyle;
   trim?: TrimColor;
+  /** A gym's colours and logo, over the fighter's own kit (see brand.ts). */
+  brand?: GymBrand;
 };
 
 export const WALKOUT_GEAR = ["none", "tee", "hoodie", "robe"] as const;

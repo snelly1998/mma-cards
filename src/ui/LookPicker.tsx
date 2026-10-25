@@ -49,7 +49,7 @@ function MiniFigure({ look }: { look: FaceLook }) {
 }
 
 /** Just the body, from the shoulders to the knees: for picking the shorts and body ink. */
-function TorsoPreview({ look }: { look: FaceLook }) {
+export function TorsoPreview({ look }: { look: FaceLook }) {
   return (
     <svg className="fighter-preview torso-preview" viewBox="-20 -37 40 30" height={44} aria-hidden="true">
       <Figure sprites={lookSprites(look, CORNER_COLORS[0])} limbs={kitLimbs()} rest={GUARD} facing={1} lean={0} swings={[]} animKey={0} />

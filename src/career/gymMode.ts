@@ -15,6 +15,8 @@ import type { Attribute } from "./gyms";
 import { KINDS, MAX_COPIES, MOVE_TIERS, STARTER_MOVES, cantLearn, fightDeck, learn, levelUp, normalizeMoves, pileSize, setCopies } from "./moves";
 import type { Moves } from "./moves";
 import { leagueName, theLeague } from "./places";
+import { defaultBrand, type GymBrand } from "../sprites/brand";
+import type { FaceLook } from "../sprites/face";
 import type { Home } from "./places";
 
 /** How many fighters a gym can have at once. */
@@ -118,6 +120,8 @@ export interface GymSave {
   level: number;
   /** Index into `CUTS` (unset on gyms from before cuts were upgraded: the first). */
   cutLevel?: number;
+  /** The colours and logo your fighters wear (unset on gyms from before branding: picked from the name, see `gymBrand`). */
+  brand?: GymBrand;
   roster: GymFighter[];
   /** Your fighters' bouts on the card you've booked, or null between cards. */
   bouts: GymBout[] | null;
@@ -205,6 +209,20 @@ export function newGym(name: string, home: Home): GymSave {
 
 export function gymLevel(g: GymSave): GymLevel {
   return GYM_LEVELS[g.level];
+}
+
+/** Your gym's colours and logo. */
+export function gymBrand(g: GymSave): GymBrand {
+  return g.brand ?? defaultBrand(g.name);
+}
+
+export function setBrand(g: GymSave, brand: GymBrand): GymSave {
+  return { ...g, brand };
+}
+
+/** A look in your gym's colours, if it's one of your fighters'. */
+export function gymLook(g: GymSave, id: string, look: FaceLook): FaceLook {
+  return rosterFighter(g, id) ? { ...look, brand: gymBrand(g) } : look;
 }
 
 export function rosterFighter(g: GymSave, id: string): GymFighter | undefined {

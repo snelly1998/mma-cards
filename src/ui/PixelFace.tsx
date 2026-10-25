@@ -1,5 +1,6 @@
 import { composeFace, faceDamage, FACE_SIZE, lookKit, type FaceDamage, type FaceLook, type WalkoutGear } from "../sprites/face";
 import { composeAnnouncerBody, composeAnnouncerLimb, composeBody, composeCoachBody, composeCoachLimb, composeLimb, composeRefBody, composeRefLimb, composeRingBody, composeRingLimb, type Kit } from "../sprites/body";
+import { badgeGrid, type GymBrand } from "../sprites/brand";
 import type { FighterState } from "../engine";
 
 const cache = new Map<string, string>();
@@ -26,6 +27,8 @@ export function gridDataUrl(key: string, make: () => (string | null)[][]): strin
   return url;
 }
 
+const brandKey = (b?: GymBrand) => (b ? `${b.color}/${b.trim}/${b.shorts}/${b.logo}` : "none");
+
 const lookKey = (look: FaceLook) => `${look.skin}/${look.hair}/${look.hairColor}/${look.tattoo}/${look.facialHair ?? "none"}/${look.scar ?? "none"}/${(look.earned ?? []).join("+")}/${look.grey ?? 0}`;
 
 function headDamage(f: FighterState): FaceDamage {
@@ -50,7 +53,7 @@ export function fighterSprites(f: FighterState, corner: string, asleep = false, 
 /** Full-body sprite pieces for a look, outside a fight (e.g. previewing a career fighter); `gear` dresses them for the walkout. */
 export function lookSprites(look: FaceLook, corner: string, damage: FaceDamage = 0, asleep = false, kit: Kit = "mma", gear: WalkoutGear = "none") {
   const { bodyTattoo, shorts, trim } = lookKit(look);
-  const key = `${lookKey(look)}/${bodyTattoo}/${shorts}/${trim}/${kit}/${corner}/${gear}`;
+  const key = `${lookKey(look)}/${bodyTattoo}/${shorts}/${trim}/${kit}/${corner}/${gear}/${brandKey(look.brand)}`;
   return {
     body: gridDataUrl(`body/${key}/${damage}${asleep ? "/asleep" : ""}`, () => composeBody(look, damage, corner, asleep, kit, gear)),
     upperArm: gridDataUrl(`upperArm/${key}`, () => composeLimb("upperArm", look, corner, kit, gear)),
@@ -96,15 +99,25 @@ export function ringGirlSprites(look: FaceLook): Sprites {
   };
 }
 
-/** A cornerman's sprite pieces, in their fighter's corner colours. */
-export function coachSprites(look: FaceLook, corner: string): Sprites {
-  const key = `${lookKey(look)}/${corner}`;
+/** A cornerman's sprite pieces, in their fighter's corner colours, or their gym's. */
+export function coachSprites(look: FaceLook, corner: string, brand?: GymBrand): Sprites {
+  const key = `${lookKey(look)}/${corner}/${brandKey(brand)}`;
   return {
-    body: gridDataUrl(`coachBody/${key}`, () => composeCoachBody(look, corner)),
-    upperArm: gridDataUrl(`coachUpperArm/${key}`, () => composeCoachLimb("upperArm", look, corner)),
-    forearm: gridDataUrl(`coachForearm/${key}`, () => composeCoachLimb("forearm", look, corner)),
-    leg: gridDataUrl(`coachLeg/${key}`, () => composeCoachLimb("leg", look, corner)),
+    body: gridDataUrl(`coachBody/${key}`, () => composeCoachBody(look, corner, brand)),
+    upperArm: gridDataUrl(`coachUpperArm/${key}`, () => composeCoachLimb("upperArm", look, corner, brand)),
+    forearm: gridDataUrl(`coachForearm/${key}`, () => composeCoachLimb("forearm", look, corner, brand)),
+    leg: gridDataUrl(`coachLeg/${key}`, () => composeCoachLimb("leg", look, corner, brand)),
   };
+}
+
+/** A gym's logo on a patch of its colour, as a data URL (see `PixelBadge`). */
+export function badgeDataUrl(brand: GymBrand): string {
+  return gridDataUrl(`badge/${brandKey(brand)}`, () => badgeGrid(brand));
+}
+
+/** A gym's badge, scaled up crisply. */
+export function PixelBadge({ brand, scale = 4, className }: { brand: GymBrand; scale?: number; className?: string }) {
+  return <img className={className} src={badgeDataUrl(brand)} width={7 * scale} height={5 * scale} alt="" style={{ imageRendering: "pixelated" }} />;
 }
 
 /** A fighter's pixel-art face, drawn at FACE_SIZE and scaled up crisply. */

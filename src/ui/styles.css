@@ -805,6 +805,11 @@ button.small.spend { border-color: gold; color: gold; }
 .look-stage-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .look-stage-actions .row { display: flex; gap: 8px; }
 .look-stage-build { font-size: 12px; }
+/* A gym's badge: its logo on a patch of its colour. */
+.gym-badge { vertical-align: middle; border: 1px solid var(--ink, #000); border-radius: 2px; }
+/* The gym's kit picker sits in a page with more under it: the preview scrolls with it. */
+.brand-studio { margin: 0 0 16px; }
+.brand-studio .look-stage { position: static; border-radius: 8px; box-shadow: none; }
 @media (max-width: 600px) {
   .look-studio { flex-direction: column; align-items: stretch; gap: 12px; }
   /* On a phone the preview is a strip pinned to the top: fighter on the left, buttons on the right. */
