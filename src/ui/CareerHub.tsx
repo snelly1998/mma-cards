@@ -36,6 +36,7 @@ import { PixelFace, faceDataUrl } from "./PixelFace";
 import { formatClock } from "./stats";
 import { ROWS } from "./StatsModal";
 import { Flag } from "./Flag";
+import { ShareCard, posterOf } from "./SharePoster";
 import { scout } from "../ai";
 import { veteranLook } from "../career/wear";
 import { recordBook, titleHistory } from "../career/records";
@@ -1665,9 +1666,14 @@ function ProfileScreen({ career, onChangeLook, onNickname, onRetire, onWipe }: {
   const build = playerBuild(career);
   const shown = ACHIEVEMENTS.filter((a) => !a.secret || a.id in career.achievements);
   const { sport } = career;
+  const [sharing, setSharing] = useState(false);
   return (
     <>
-      <div className="screen-head"><h2><Flag country={career.home?.country} scale={2} /> {withNickname(career.name, nicknameOf(career))}</h2></div>
+      <div className="screen-head">
+        <h2><Flag country={career.home?.country} scale={2} /> {withNickname(career.name, nicknameOf(career))}</h2>
+        {history.length > 0 && <button className="small share-open" onClick={() => setSharing(true)}>📸 Share card</button>}
+      </div>
+      {sharing && <ShareCard poster={posterOf(career)} onClose={() => setSharing(false)} />}
       {career.home && <div className="muted screen-note">Representing {career.home.country} · fighting out of {career.home.region} · {GYMS[career.training.gym].name}</div>}
       <ChangeLook career={career} onSave={onChangeLook} />
       <NicknamePicker career={career} onNickname={onNickname} />

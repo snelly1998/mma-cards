@@ -41,6 +41,7 @@ import { TitleHero } from "./TitleHero";
 import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
 import { Rules } from "./Rules";
 import { CardResults, CareerHub, CareerStart, MicCard } from "./CareerHub";
+import { ShareCard, bigWin, posterOf } from "./SharePoster";
 import { DIFFICULTIES } from "./difficulties";
 import {
   EMPTY_BUILDER, affordableDefenses, autoCompleteMove, buildCommit, clickCard, clickHex, clickRest, clickableHexes,
@@ -488,6 +489,7 @@ export function App() {
               onMic: (choice) => updateCareer(takeMic(career, choice)),
               // Once the fight's on the record, the rest of the card's been fought too.
               after: career.circuit.last?.number === bout.card ? career : undefined,
+              recorded: !career.inFight ? career : undefined,
             }
           : undefined
       }
@@ -541,7 +543,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.96";
+const VERSION = "V0.961";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
@@ -584,6 +586,8 @@ interface CareerFight {
   onResult: (r: Pick<FightResult, "outcome" | "method" | "mine" | "theirs" | "round" | "seconds">) => void;
   /** The career once this fight's on the record, with the whole card's results. */
   after?: Career;
+  /** The career once this fight's on the record, whatever it was (for the share card after a big win). */
+  recorded?: Career;
   /** Save the fight after every turn, so it can be picked back up if the tab is closed. */
   onProgress: (state: GameState) => void;
   /** Use the mic after a finish. */
@@ -626,6 +630,7 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
   const [showRules, setShowRules] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [opponentReady, setOpponentReady] = useState(false);
   const [disconnected, setDisconnected] = useState<string | null>(null);
@@ -1165,6 +1170,10 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
                     : `${career.playerName} wins!`
                   : `${match.label} wins.`}
               <HowItEnded state={state} />
+              {career.recorded && state.winner === PLAYER && bigWin(career.recorded.history[0]) && (
+                <button className="share-btn" onClick={() => setSharing(true)}>📸 Share card</button>
+              )}
+              {sharing && career.recorded && <ShareCard poster={posterOf(career.recorded, true, endTime(state))} onClose={() => setSharing(false)} />}
               {career.after?.mic && <MicCard career={career.after} onMic={career.onMic} />}
               {career.after && !career.after.mic && !career.sport && (
                 <div className="result-card">
