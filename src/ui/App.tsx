@@ -38,7 +38,9 @@ import { Hand } from "./Hand";
 import { Crowd } from "./Crowd";
 import { EventLog, FightTally } from "./EventLog";
 import { TitleHero } from "./TitleHero";
-import { setTipsOn, tipsOn, turnNote } from "./turnNotes";
+import { boothOn, setBoothOn, setTipsOn, tipsOn, turnNote } from "./turnNotes";
+import { Booth } from "./Booth";
+import { commentary } from "./commentary";
 import { Rules } from "./Rules";
 import { CardResults, CareerHub, CareerStart, MicCard } from "./CareerHub";
 import { ShareCard, bigWin, posterOf } from "./SharePoster";
@@ -543,7 +545,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.961";
+const VERSION = "V0.963";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
@@ -786,6 +788,9 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
   }, [state, roundBreak, lastEvents, holdPhase, holdCorner]);
   // The last turn's strike replay, until a round reset has moved everyone off the hexes it was drawn on.
   const replay = lastEvents.length > 0 && (roundBreak || !lastEvents.some((e) => e.type === "roundStart"));
+  // The commentators' call on the turn just played: not in a scripted lesson, or while the fighters walk out.
+  const [booth, setBooth] = useState(boothOn);
+  const calls = useMemo(() => (booth && replay && lesson === undefined && !walkingOut ? commentary(state, lastEvents) : null), [booth, replay, lesson, walkingOut, state, lastEvents]);
 
   const { hexes: clickable, role } = useMemo(() => (roundBreak || walkingOut ? { hexes: [], role: null } : clickableHexes(state, PLAYER, builder)), [state, builder, roundBreak, walkingOut]);
 
@@ -1040,6 +1045,9 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
           <div className={`header-actions ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)}>
             <button className="small" onClick={() => setStatsSheet({ round: 0 })}>Stats</button>
             <button className="small" data-tut="rules" onClick={() => setShowRules(true)}>Rules</button>
+            <button className="small" onClick={() => { setBoothOn(!booth); setBooth(!booth); }}>
+              Commentary: {booth ? "on" : "off"}
+            </button>
             {!lesson && (
               <button className="small" onClick={() => { setTipsOn(!tips); setTips(!tips); }}>
                 Coach tips: {tips ? "on" : "off"}
@@ -1104,7 +1112,7 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
 
       <div className="main">
         <div className="board-wrap" data-tut="board">
-          <Crowd venue={venue} phase={view.phase} turn={state.turn} walkers={scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart"} replay={replay ? { key: state.turn, events: lastEvents } : null} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
+          <Crowd venue={venue} phase={view.phase} turn={state.turn} walkers={scene?.kind === "walkout" || scene?.kind === "corner" || scene?.kind === "roundStart"} replay={replay ? { key: state.turn, events: lastEvents } : null} booth={!!calls} quiet={gameOver || showRules || !!statsSheet || (lesson !== undefined && tut.mode !== "act")} />
           <Board
             state={scene?.kind === "corner" || scene?.kind === "roundStart" ? state : view}
             scene={scene}
@@ -1121,6 +1129,7 @@ function Fight({ match, subtitle, logo = gameLogo(), tutorial, career, onNextTut
             onHexClick={(h) => setBuilder((b) => clickHex(state, PLAYER, b, h))}
             effects={replay && scene?.kind !== "corner" && scene?.kind !== "roundStart" ? { key: state.turn, events: lastEvents } : null}
           />
+          {calls && <Booth state={state} events={lastEvents} calls={calls} runKey={state.turn} />}
           {walkingOut && (
             // The announcer's calling them out on the board; this is just the way past it.
             <div className="walkout-banner">
