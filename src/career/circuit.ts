@@ -224,10 +224,10 @@ export function cpuXp(f: CircuitFighter, wins: number): number {
  * `WINS_PER_PERK_SLOT` wins like yours, and the UHC's own gyms' extra slots at the top.
  */
 export const PERK_PLAN: Record<Style, string[]> = {
-  karate: ["killer_instinct", "iron_chin", "fast_kicks", "marathon", "nut_shot", "gas_tank", "second_wind", "eye_pokes"],
-  boxer: ["heavy_hands", "steroids", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
-  muayThai: ["fast_kicks", "nut_shot", "steroids", "marathon", "killer_instinct", "body_snatcher", "iron_chin", "second_wind"],
-  wrestler: ["shooter", "marathon", "slippery", "hammer_fists", "heavy_hands", "gas_tank", "second_wind", "iron_chin"],
+  karate: ["killer_instinct", "iron_chin", "fast_kicks", "iron_liver", "marathon", "nut_shot", "gas_tank", "second_wind", "eye_pokes"],
+  boxer: ["heavy_hands", "steroids", "volume_puncher", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
+  muayThai: ["fast_kicks", "nut_shot", "steroids", "clinch_monster", "marathon", "killer_instinct", "body_snatcher", "iron_chin", "second_wind"],
+  wrestler: ["shooter", "marathon", "slippery", "iron_liver", "hammer_fists", "heavy_hands", "gas_tank", "second_wind", "iron_chin"],
   bjj: ["submission_ace", "marathon", "gas_tank", "wrestlers_base", "never_tap", "slippery", "iron_chin", "second_wind"],
 };
 

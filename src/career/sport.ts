@@ -201,7 +201,7 @@ const SPORT_STYLE: Record<Sport, Style> = { boxing: "boxer", wrestling: "wrestle
 
 /** The perks each sport's opponents pick, in order, one for each slot they've earned (see `sportKit`). */
 export const SPORT_PERK_PLAN: Record<Sport, string[]> = {
-  boxing: ["heavy_hands", "steroids", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
+  boxing: ["heavy_hands", "steroids", "volume_puncher", "counter_puncher", "iron_chin", "eye_pokes", "marathon", "body_snatcher", "second_wind"],
   wrestling: ["shooter", "marathon", "slippery", "wrestlers_base", "gas_tank", "second_wind", "iron_chin", "never_tap"],
   bjj: ["submission_ace", "marathon", "gas_tank", "never_tap", "slippery", "shooter", "iron_chin", "second_wind"],
 };
