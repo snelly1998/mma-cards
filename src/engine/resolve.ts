@@ -433,8 +433,10 @@ export function resolveTurn(input: GameState, commits: [Commit, Commit]): GameSt
       // Body work adds up: a clean strike to the body takes max stamina away for the rest of the fight. A crit to the
       // body on the feet (a punch or a kick, not a knee on the cage) finds the liver: they fold.
       const toBody = !!atk.card.strike && (atk.card.area ?? AREA_FOR_TARGET[atk.card.target]) === "body";
-      const liver = toBody && crit && !downed && state.phase === "standing" && (atk.card.strike === "punch" || atk.card.strike === "kick");
-      const wear = toBody ? Math.min(liver ? LIVER_WEAR : BODY_WEAR, BODY_WEAR_MAX - (opp.bodyWear ?? 0)) : 0;
+      // Iron Liver: body shots still hurt, but they don't wear the tank down or fold them.
+      const ironLiver = !!opp.perks?.includes("iron_liver");
+      const liver = toBody && crit && !ironLiver && !downed && state.phase === "standing" && (atk.card.strike === "punch" || atk.card.strike === "kick");
+      const wear = toBody && !ironLiver ? Math.min(liver ? LIVER_WEAR : BODY_WEAR, BODY_WEAR_MAX - (opp.bodyWear ?? 0)) : 0;
       if (wear > 0) {
         opp.bodyWear = (opp.bodyWear ?? 0) + wear;
         opp.maxStamina -= wear;
