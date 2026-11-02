@@ -1454,3 +1454,7 @@ footer { border-top: 2px solid #1d2027; }
   .booth-text { font-size: 12px; }
   .booth-name { font-size: 11px; }
 }
+
+/* Injuries: your own on the hub, and a CPU fighter's on their profile, scouting report and contract. */
+.lobby-card.injury-card { border-color: #c0392b; }
+.injury-line { color: #e67e22; margin: 0; }

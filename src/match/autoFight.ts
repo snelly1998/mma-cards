@@ -18,6 +18,8 @@ export interface AutoFighter {
   perks?: string[];
   /** Their corner crew: what they get back between rounds (see `CornerBonus`). */
   corner?: CornerBonus;
+  /** Added to the damage of every attack they land (an injured hand takes some off). */
+  power?: number;
 }
 
 /** Play a whole fight between two bots and return the final state. */
@@ -33,6 +35,7 @@ export function playBots(fighters: [AutoFighter, AutoFighter], seed: number, rou
     areas: [a.areas, b.areas],
     perks: [a.perks, b.perks],
     corners: [a.corner, b.corner],
+    power: [a.power ?? 0, b.power ?? 0],
   });
   while (state.winner === null) state = resolveTurn(state, [a.bot.choose(state, 0), b.bot.choose(state, 1)]);
   return state;

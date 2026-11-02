@@ -15,6 +15,8 @@ import { afterFight, newContract } from "./contracts";
 import { GYM_PERK_SLOTS, MOVE_TIERS, WINS_PER_PERK_SLOT, XP_PER_WIN, levelCost } from "./moves";
 import type { Contract } from "./contracts";
 import { cornerBonus, cpuCrew } from "./crew";
+import { WITHDRAW_ODDS, activeInjury, afterFightInjury, campInjuryKind, injuredBuild, injuryPower, newInjury, sidelined } from "./injuries";
+import type { Injury } from "./injuries";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
@@ -159,11 +161,22 @@ export function healthRange(level: Level): [number, number] {
 /** A CPU fighter as they fight: their health, and the default stamina and head, body and legs plus what they've grown. */
 export function cpuBuild(f: CircuitFighter): { health: number; stamina: number; areas: Record<Area, number> } {
   const t = (k: Trainable) => f.trained?.[k] ?? 0;
-  return {
+  // A fighter carrying an injury fights with less (it's cleared once it's healed).
+  return injuredBuild({
     health: f.health,
     stamina: DEFAULT_CONFIG.maxStamina + t("stamina"),
     areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + t(a)])) as Record<Area, number>,
-  };
+  }, f.injury ?? null);
+}
+
+/** A CPU fighter's injury that's still bothering them as of the last card held. */
+export function injuryOf(c: Circuit, id: string): Injury | null {
+  return activeInjury(fighter(c, id)?.injury, c.held);
+}
+
+/** Too badly hurt to fight on card `card` (see `sidelined`). */
+export function isSidelined(c: Circuit, id: string, card: number = c.held + 1): boolean {
+  return id !== PLAYER && sidelined(fighter(c, id)?.injury, card);
 }
 
 /** Everything a fighter has grown to: health and every trained point (what `potential` caps). */
@@ -305,7 +318,7 @@ export function cpuMoves(c: Circuit, f: CircuitFighter): { learned: string[]; le
 export function cpuFighter(c: Circuit, f: CircuitFighter): AutoFighter & { perks: string[]; corner: CornerBonus } {
   const { learned, levels, perks } = cpuMoves(c, f);
   const base = STYLES[f.style].bot;
-  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, careerWins(c, f.id))), ...cpuBuild(f) };
+  return { bot: { ...base, deck: kitDeck(base.deck!, learned, levels, perks) }, name: f.name, perks, corner: cornerBonus(cpuCrew(f.level, careerWins(c, f.id))), ...cpuBuild(f), power: -injuryPower(f.injury ?? null) };
 }
 
 /** A title shot takes a place in the top 5 (behind the champion) and this many wins in a row. */
@@ -372,6 +385,8 @@ export interface CircuitFighter {
   /** One of your own fighters, retired (see `retirePlayer`), and the country they represented. */
   yours?: boolean;
   country?: string;
+  /** Hurt in a fight or in camp (see injuries.ts): cleared once it's healed. */
+  injury?: Injury;
 }
 
 export interface FighterRecord {
@@ -488,6 +503,8 @@ export interface Circuit {
   weights?: [number, number];
   /** You came in as a champion from another weight class: your next fight is with this one's champion, for the belt. */
   titleShot?: boolean;
+  /** Your opponent who pulled out hurt after you signed, and who stepped in on short notice. */
+  pulledOut?: Withdrawal[];
 }
 
 // ---------- Randomness ----------
@@ -765,14 +782,18 @@ function offersFor(c: Circuit, r: Rng): string[] {
   const d = divisionOf(c);
   const champ = champion(c);
   // A title fight that's owed you, for the vacant belt or a rematch, is the only fight on offer.
+  // (Unless they're too badly hurt to make it: then it waits, and you take another fight in the meantime.)
+  const out = (id: string) => isSidelined(c, id, nextPlayerCard(c));
   const pair = vacantPair(c, c.level);
-  if (pair?.includes(PLAYER)) return [opponentIn({ red: pair[0], blue: pair[1] }, PLAYER)];
-  if (d.rematch?.champion === PLAYER) return [d.rematch.challenger];
-  if (d.rematch?.challenger === PLAYER) return [d.rematch.champion];
-  // A champion from another weight class goes straight to a shot at this one's belt.
-  if (c.titleShot && champ && champ !== PLAYER) return [champ];
+  const owed = pair?.includes(PLAYER) ? opponentIn({ red: pair[0], blue: pair[1] }, PLAYER)
+    : d.rematch?.champion === PLAYER ? d.rematch.challenger
+    : d.rematch?.challenger === PLAYER ? d.rematch.champion
+    // A champion from another weight class goes straight to a shot at this one's belt.
+    : c.titleShot && champ && champ !== PLAYER ? champ
+    : null;
+  if (owed && !out(owed)) return [owed];
   const reserved = new Set([PLAYER, ...(champ ? [champ] : []), ...(pair ?? []), ...(d.rematch ? [d.rematch.challenger] : [])]);
-  const pool = d.rankings.filter((id) => !reserved.has(id));
+  const pool = d.rankings.filter((id) => !reserved.has(id) && !out(id));
   // The champion only fights for the belt: defend against the best contenders, those who've earned it first.
   if (champ === PLAYER) {
     const eligible = pool.filter((id) => titleEligible(c, id));
@@ -783,10 +804,10 @@ function offersFor(c: Circuit, r: Rng): string[] {
   const near = pool.slice().sort((a, b) => Math.abs(rankOf(c, a) - mine) - Math.abs(rankOf(c, b) - mine) || rankOf(c, a) - rankOf(c, b));
   const picks = r.shuffle(near.slice(0, OFFERS + 2)).slice(0, OFFERS);
   // Earned a title shot (and the champion's free): the champion's on offer too, in place of one of them.
-  if (champ && titleEligible(c, PLAYER) && !d.rematch) picks.splice(OFFERS - 1, 1, champ);
+  if (champ && titleEligible(c, PLAYER) && !d.rematch && !out(champ)) picks.splice(OFFERS - 1, 1, champ);
   // The one you called out is always on offer.
   const rival = c.rival;
-  if (rival && !picks.includes(rival) && (pool.includes(rival) || rival === champ) && d.rankings.includes(rival)) picks.splice(0, 1, rival);
+  if (rival && !picks.includes(rival) && (pool.includes(rival) || (rival === champ && !out(champ))) && d.rankings.includes(rival)) picks.splice(0, 1, rival);
   return picks.sort((a, b) => rankOf(c, a) - rankOf(c, b));
 }
 
@@ -849,23 +870,26 @@ function matchDivision(c: Circuit, level: Level, r: Rng, opponent: string | null
   const yours = opponent ? bout(c, level, PLAYER, opponent) : null;
   // Sitting out, you're on neither card: no title fight of yours, and nobody's matched with you.
   const taken = new Set(opponent ? [PLAYER, opponent] : out ? [PLAYER] : []);
+  // Too badly hurt to fight: on neither card (a title fight waits for a hurt champion to heal).
+  const hurt = new Set(d.rankings.filter((id) => isSidelined(c, id)));
 
   // The title fight: for the vacant belt, or the champion defending if you're not already fighting for it.
   const titleFight: Bout[] = [];
   const pair = vacantPair(c, level);
   // A belt you hold in a weight class you've left waits for you to come back and defend it.
-  const [a, b] = pair ?? (champ && champ !== PLAYER ? [champ, d.rematch?.challenger ?? d.rankings.find((id) => !taken.has(id) && titleEligible(c, id))] : []);
-  if (a && b && !taken.has(a) && !taken.has(b)) {
+  const [a, b] = pair ?? (champ && champ !== PLAYER ? [champ, (d.rematch && !hurt.has(d.rematch.challenger) ? d.rematch.challenger : null) ?? d.rankings.find((id) => !taken.has(id) && !hurt.has(id) && titleEligible(c, id))] : []);
+  if (a && b && !taken.has(a) && !taken.has(b) && !hurt.has(a) && !hurt.has(b)) {
     titleFight.push(bout(c, level, a, b));
     taken.add(a).add(b);
   }
 
   // Everyone else, shared out at random between the two cards.
+  for (const id of hurt) taken.add(id);
   const shuffled = r.shuffle(d.rankings.filter((id) => !taken.has(id) && id !== champ && !pair?.includes(id)));
   // Your gym's fighters first, and an even number on your card so none of them is left without a fight.
   const rest = [...shuffled.filter((id) => managed.has(id)), ...shuffled.filter((id) => !managed.has(id))];
   const yoursLeft = rest.filter((id) => managed.has(id)).length;
-  const half = Math.max(0, Math.ceil(d.rankings.length / 2) - taken.size);
+  const half = Math.max(0, Math.ceil((d.rankings.length - hurt.size) / 2) - (taken.size - hurt.size));
   const onMine = yoursLeft ? Math.min(rest.length, Math.ceil(Math.max(half, yoursLeft * 2) / 2) * 2) : half;
   const undercard = pairUp(c, level, rest.slice(0, onMine), managed);
   const between = pairUp(c, level, rest.slice(onMine), managed);
@@ -888,11 +912,59 @@ export function signBout(c: Circuit, opponent: string | null, out = false, quick
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
   const played = playOut({ ...c, rng: r.state }, between, undefined, quick);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
-  const card: FightCard = { number: c.held + 2, bouts: matched.flatMap((m) => m.mine), before: rankingsNow(c) };
+  const booked: FightCard = { number: c.held + 2, bouts: matched.flatMap((m) => m.mine), before: rankingsNow(c) };
+  // Anyone hurt on the card in between, or in camp, pulls out: a short-notice replacement steps in if there's one free.
+  const { circuit: after, card } = withdrawals(played.circuit, booked, managed);
   // Anyone signed on your card fights on it before they retire.
   const onCard = new Set(card.bouts.flatMap((b) => [b.red, b.blue]));
-  const next = retirements({ ...played.circuit, held: between.number }, onCard);
+  const next = retirements({ ...after, held: between.number }, onCard);
   return { ...next, interim: played.card, card, offers: [] };
+}
+
+/** A bout on your card that changed opponent after you signed: who pulled out, hurt, and who stepped in. */
+export interface Withdrawal {
+  out: string;
+  replacement: string;
+}
+
+/**
+ * Fighters booked on `card` who've been hurt since (in camp: each has a `WITHDRAW_ODDS` chance; or on the card in
+ * between, too badly to fight) pull out. Their opponent gets the nearest-ranked fighter who's free and fit, on short notice, or if there's
+ * nobody, sits the card out. Your gym's fighters (`managed`) don't get hurt in camp: you'd have heard.
+ */
+function withdrawals(c: Circuit, card: FightCard, managed: Set<string> = new Set()): { circuit: Circuit; card: FightCard } {
+  const r = rng(c.rng);
+  let next: Circuit = { ...c, pulledOut: [] };
+  const onCard = new Set(card.bouts.flatMap((b) => [b.red, b.blue]));
+  const bouts: Bout[] = [];
+  for (const b of card.bouts) {
+    let pair = [b.red, b.blue];
+    for (const id of [b.red, b.blue]) {
+      if (id === PLAYER || managed.has(id)) continue;
+      // Hurt in camp, or on the card in between too badly to make this one: they pull out.
+      const hurtInCamp = r.next() < WITHDRAW_ODDS;
+      if (hurtInCamp) next = injure(next, id, newInjury(campInjuryKind(r.next()), next.held));
+      if (!hurtInCamp && !isSidelined(next, id, card.number)) continue;
+      const other = opponentIn(b, id);
+      const d = next.divisions[b.level];
+      const at = d.rankings.indexOf(id);
+      const free = d.rankings.filter((x) => !onCard.has(x) && !isSidelined(next, x, card.number) && !managed.has(x) && x !== PLAYER && d.records[other]?.lastOpponent !== x);
+      const sub = free.sort((x, y) => Math.abs(d.rankings.indexOf(x) - at) - Math.abs(d.rankings.indexOf(y) - at))[0] ?? null;
+      // Your fight always goes ahead: with nobody free, they come in hurt.
+      if (other === PLAYER && !sub) continue;
+      if (other === PLAYER) next = { ...next, pulledOut: [...(next.pulledOut ?? []), { out: id, replacement: sub }] };
+      if (sub) onCard.add(sub);
+      pair = sub ? pair.map((x) => (x === id ? sub : x)) : [];
+      break;
+    }
+    if (pair.length === 2) bouts.push(pair[0] === b.red && pair[1] === b.blue ? b : bout(next, b.level, pair[0], pair[1]));
+  }
+  return { circuit: { ...next, rng: r.state }, card: { ...card, bouts } };
+}
+
+/** A CPU fighter with `injury` (a worse one already healing stays). */
+function injure(c: Circuit, id: string, injury: Injury): Circuit {
+  return { ...c, fighters: c.fighters.map((f) => (f.id !== id ? f : activeInjury(f.injury, c.held) && f.injury!.heals >= injury.heals ? f : { ...f, injury })) };
 }
 
 // ---------- Results ----------
@@ -970,7 +1042,8 @@ const ROUND_SECONDS = 300;
  */
 function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }, quick = false, managed: Record<string, BoutResult> = {}): { circuit: Circuit; card: FightCard } {
   const r = rng(c.rng);
-  let next: Circuit = { ...c };
+  // Injuries healed by this card are gone.
+  let next: Circuit = { ...c, fighters: c.fighters.map((f) => (f.injury && f.injury.heals <= card.number ? { ...f, injury: undefined } : f)) };
   const bouts = card.bouts.map((b): Bout => {
     let result: Bout["result"];
     if (mine && (b.red === PLAYER || b.blue === PLAYER)) {
@@ -979,12 +1052,21 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
     } else if (managed[b.red] ?? managed[b.blue]) {
       result = managed[b.red] ?? managed[b.blue];
     } else {
-      const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
+      const [red, blue] = [fighter(next, b.red)!, fighter(next, b.blue)!];
       const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
     next = applyResult(next, b, result.winner, card.number);
     for (const id of [b.red, b.blue]) next = grow(next, r, id, result.winner === id, card.number);
+    // The fight's toll: a CPU fighter might come out of it hurt, or worse if they fought through an injury.
+    for (const id of [b.red, b.blue]) {
+      if (id === PLAYER) continue;
+      const res = result!;
+      const outcome: Outcome = res.winner === "draw" ? "draw" : res.winner === id ? "win" : "loss";
+      const f = fighter(next, id)!;
+      const { injury } = afterFightInjury(f.injury ?? null, { outcome, method: res.method, round: res.round }, card.number, [r.next(), r.next(), r.next()]);
+      if (injury !== (f.injury ?? null)) next = { ...next, fighters: next.fighters.map((x) => (x.id === id ? { ...x, injury: injury ?? undefined } : x)) };
+    }
     return { ...b, result };
   });
   const played = { ...card, bouts };
@@ -1404,7 +1486,12 @@ export interface ShortNotice {
   level: Level;
   opponentId: string;
   card: number;
+  /** The fighter who pulled out hurt, leaving them without an opponent (unset on calls from before injuries). */
+  withdrew?: string;
 }
+
+/** With someone in the league above freshly hurt, the call's this much likelier: one card in this many. */
+export const SHORT_NOTICE_HURT_ODDS = 3;
 
 /**
  * The league right above yours calling you in on short notice, or null: about one card in `SHORT_NOTICE_ODDS`, if it
@@ -1415,12 +1502,18 @@ export function shortNoticeCall(c: Circuit): ShortNotice | null {
   const level = LEVELS.at(levelRank(c.level) + 1);
   if (!level || c.over || c.away || c.card || c.bids.includes(level)) return null;
   const seed = Math.imul((c.rng ^ Math.imul(c.held + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b) >>> 0;
-  if (seed % SHORT_NOTICE_ODDS !== 0) return null;
   const { rankings } = c.divisions[level];
+  // Someone there got hurt on the last two cards: their opponent needs a replacement.
+  const hurt = rankings.filter((id) => {
+    const i = injuryOf(c, id);
+    return !!i && i.at >= c.held - 1 && isSidelined(c, id, c.held + 2);
+  });
+  if (seed % (hurt.length ? SHORT_NOTICE_HURT_ODDS : SHORT_NOTICE_ODDS) !== 0) return null;
   const champ = champion(c, level);
-  const pool = rankings.slice(Math.floor(rankings.length / 2)).filter((id) => id !== champ);
+  const pool = rankings.slice(Math.floor(rankings.length / 2)).filter((id) => id !== champ && !isSidelined(c, id, c.held + 2));
   if (!pool.length) return null;
-  return { level, opponentId: pool[(seed >>> 8) % pool.length], card: c.held };
+  const withdrew = hurt.length ? hurt[(seed >>> 4) % hurt.length] : undefined;
+  return { level, opponentId: pool[(seed >>> 8) % pool.length], card: c.held, ...(withdrew && { withdrew }) };
 }
 
 /**

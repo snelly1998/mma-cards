@@ -8,7 +8,8 @@ import { PHASES } from "../engine";
 import type { CornerBonus, DeckList, GameState, Phase } from "../engine";
 import type { Bot } from "../ai";
 import { autoFight } from "../match/autoFight";
-import { CPU_GYM_TIER, LEVELS, STYLES, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
+import { aInjury } from "./injuries";
+import { CPU_GYM_TIER, LEVELS, STYLES, champion, completeManagedCard, cpuBuild, cpuFighter, cpuMoves, fighter, injuryOf, levelOf, newCircuit, opponentIn, rankOf, recordOf, signBout } from "./circuit";
 import type { BoutResult, Circuit, CircuitFighter, Level, Method, Outcome, Style } from "./circuit";
 import { PURSE_BASE, money, purse } from "./gyms";
 import type { Attribute } from "./gyms";
@@ -449,7 +450,11 @@ export function bookCard(g: GymSave): GymSave {
     ...g,
     circuit,
     bouts,
-    notices: [...g.notices, ...idle.filter((f) => fighter(circuit, f.id)?.retired === undefined).map((f) => ({ from: g.name, text: `Nobody was free to fight ${fighter(circuit, f.id)!.name} on this card. They'll be on the next one.` }))],
+    notices: [...g.notices, ...idle.filter((f) => fighter(circuit, f.id)?.retired === undefined).map((f) => {
+      const hurt = injuryOf(circuit, f.id);
+      const name = fighter(circuit, f.id)!.name;
+      return { from: g.name, text: hurt ? `${name} is out with ${aInjury(hurt.kind)} and misses this card.` : `Nobody was free to fight ${name} on this card. They'll be on the next one.` };
+    })],
   });
   return bouts.length === 0 ? finishCard(booked) : booked;
 }
