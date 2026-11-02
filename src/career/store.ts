@@ -34,6 +34,9 @@ import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
 import type { Legend } from "./hallOfFame";
 import { lookFromName } from "../sprites/face";
 import { wearFight } from "./wear";
+import { HARD_CAMP_INJURY, HARD_CAMP_POINTS, INJURIES, aInjury, thatInjury, activeInjury, afterFightInjury, campInjuryKind, healsIn, injuredBuild, injuryPower, newInjury, rested, sidelined } from "./injuries";
+import type { Injury } from "./injuries";
+import { nextRandom } from "../engine/rng";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
 import type { FighterStats } from "../ui/stats";
@@ -100,6 +103,10 @@ export interface Career {
   /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
   nicknames?: string[];
   nickname?: string;
+  /** Hurt in a fight or a hard camp (see injuries.ts): it stays until it's healed (unset: never hurt). */
+  injury?: Injury | null;
+  /** Train hard between fights: an extra training point every camp, at a risk of getting hurt (unset: no). */
+  hardCamp?: boolean;
 }
 
 /**
@@ -168,7 +175,7 @@ function withWorldsInvite(c: Career): Career {
 /** Say yes to the world championships: they take your next fight's place (the cards go on without you), and then it's the bracket. */
 export function enterWorlds(c: Career): Career {
   const w = worldsInvite(c);
-  if (!w || c.inFight) return c;
+  if (!w || c.inFight || cantFightHurt(c)) return c;
   const passed = sitOutFight(c, true);
   return { ...passed, worlds: { ...w, entered: true }, notices: passed.notices.filter((n) => n.action !== "worlds") };
 }
@@ -368,6 +375,98 @@ export const GSP = { health: 1000, stamina: 1000 };
 
 export function isGsp(name: string): boolean {
   return name.trim().toUpperCase() === "GSP";
+}
+
+/** The card your next fight is on (or the one you're signed onto). */
+function nextFightCard(c: Career): number {
+  return c.circuit.card?.number ?? c.circuit.held + 2;
+}
+
+/** The injury you'd carry into your next fight, if you're hurt. */
+export function playerInjury(c: Career): Injury | null {
+  return activeInjury(c.injury, nextFightCard(c));
+}
+
+/** Fights your injury will still be there for, from your next one on, in words ("2 fights"). */
+export function injuryHealsIn(c: Career): string {
+  const i = playerInjury(c);
+  return i ? healsIn(i, nextFightCard(c)) : "";
+}
+
+/** Why you can't sign a fight (too badly hurt), or null if you can. */
+export function cantFightHurt(c: Career): string | null {
+  const i = playerInjury(c);
+  if (!i || !sidelined(i, nextFightCard(c))) return null;
+  return `You're out with ${aInjury(i.kind)}: sit out until it heals (${injuryHealsIn(c)}).`;
+}
+
+/** Your fighter as they'll fight: as built, less whatever an injury costs. */
+export function fightBuild(c: Career): FighterBuild {
+  return injuredBuild(playerBuild(c), playerInjury(c));
+}
+
+/** Damage added to every attack you land: less moving up a weight class (MMA only), less an injured hand. */
+export function fightPower(c: Career, mma = true): number {
+  return (mma ? -weightPenalty(c).power : 0) - injuryPower(playerInjury(c));
+}
+
+/** Toggle the hard camp. */
+export function setHardCamp(c: Career, on: boolean): Career {
+  return { ...c, hardCamp: on };
+}
+
+/** A few rolls in [0, 1) that are the same every time for the same career at the same point. */
+function rollsFor(c: Career, salt: number): number[] {
+  let state = (c.circuit.rng ^ Math.imul(c.circuit.held + 1, 0x9e3779b1) ^ Math.imul(c.history.length + 1, 0x85ebca6b) ^ salt) | 0;
+  return Array.from({ length: 4 }, () => {
+    const r = nextRandom(state);
+    state = r.state;
+    return r.value;
+  });
+}
+
+const COACH = "Coach Davis";
+
+/** The coach's word on a new injury. */
+function hurtText(c: Career, i: Injury, how: string, next: number): string {
+  const k = INJURIES[i.kind];
+  const when = healsIn(i, next);
+  return k.out
+    ? `${how}, ${c.name}: it's ${aInjury(i.kind)}. That's ${k.blurb}. You're out for ${when}, and every turn you sit out heals twice as fast.`
+    : `${how}, ${c.name}: it's ${aInjury(i.kind)}. You can fight on it, but that's ${k.blurb}, and it could get worse. It'll be there for ${when}; sit out and it heals twice as fast.`;
+}
+
+/**
+ * A turn's toll on your body, once it's over (`after` is the career with it done): a fight (`r`) can hurt you, or make
+ * an injury you fought on worse; a turn sat out rests one. Then a hard camp, if you're fit: an extra point, and a risk.
+ */
+function injuryTurn(before: Career, after: Career, r: FightResult | null): Career {
+  const card = after.circuit.held;
+  const next = nextFightCard(after);
+  const carried = playerInjury(before);
+  const rolls = rollsFor(after, r ? 0x1f : 0x2e);
+  const notices: Notice[] = [];
+  let injury: Injury | null = before.injury ?? null;
+  if (r) {
+    const hitMost = r.theirs ? (["head", "body", "legs"] as const).reduce((a, b) => (r.theirs![b] > r.theirs![a] ? b : a)) : undefined;
+    const res = afterFightInjury(carried, { outcome: r.outcome, method: r.method, round: r.round, knockdowns: r.theirs?.knockdowns, hitMost }, card, [rolls[0], rolls[1], rolls[2]]);
+    injury = res.injury;
+    if (res.fresh) notices.push({ from: COACH, text: hurtText(after, res.injury!, "You came out of that one hurt", next) });
+    else if (res.worse) notices.push({ from: COACH, text: `Fighting on ${thatInjury(res.injury!.kind)} has made it worse, ${after.name}. It'll be there for ${healsIn(res.injury!, next)} now.` });
+  } else if (carried) {
+    injury = rested(before.injury);
+  }
+  if (carried && !activeInjury(injury, next)) notices.push({ from: COACH, text: `Your ${INJURIES[carried.kind].noun} ${INJURIES[carried.kind].plural ? "have" : "has"} healed, ${after.name}. You're good to go.` });
+  let training = after.training;
+  // (Not between the rounds of a tournament weekend: no camp in between.)
+  if (after.hardCamp && after.circuit.held !== before.circuit.held && !activeInjury(injury, next)) {
+    training = { ...training, points: training.points + HARD_CAMP_POINTS };
+    if (rolls[3] < HARD_CAMP_INJURY) {
+      injury = newInjury(campInjuryKind(rolls[1]), card);
+      notices.push({ from: COACH, text: hurtText(after, injury, `Hard sparring's caught up with you (you still get the extra point)`, next) });
+    }
+  }
+  return { ...after, training, injury: activeInjury(injury, next) ? injury : null, notices: [...after.notices, ...notices] };
 }
 
 /** Your fighter as they fight: as trained (unless they're GSP), less any health a weight cut costs (see `weightPenalty`). */
@@ -683,22 +782,47 @@ export function dismissNotice(c: Career, index: number): Career {
 
 /** Sign to fight `opponentId` on the next card: the card in between is fought now, yours when you advance to it. */
 export function signFight(c: Career, opponentId: string): Career {
-  if (activeWorlds(c) || c.abcd?.run) return c;
+  if (activeWorlds(c) || c.abcd?.run || cantFightHurt(c)) return c;
   const circuit = signBout(c.circuit, opponentId);
   const aged = aging(c, c.training, circuit);
+  // Your opponent got hurt in camp (or on the card in between): someone steps in on short notice.
+  const bout = playerBout(circuit)!;
+  const now = bout.red === PLAYER ? bout.blue : bout.red;
+  const pulled = circuit.pulledOut?.find((w) => w.out === opponentId);
+  const hurt = pulled && fighter(circuit, opponentId)?.injury;
+  const withdrawal: Notice[] = pulled && now !== opponentId
+    ? [{ from: leagueName(c.home, c.circuit.level), text: `Bad news, ${c.name}: ${fighter(circuit, opponentId)!.name} has pulled out of your fight${hurt ? ` with ${aInjury(hurt.kind)}` : " hurt"}. ${fighter(circuit, now)!.name} (${rankLabel(rankOf(circuit, now))}) steps in on short notice${bout.title ? ", and the belt's still on the line" : ""}.` }]
+    : [];
   return withAbcd({
     ...lapseShortNotice(c),
     circuit,
     training: aged.training,
-    notices: [...lapseShortNotice(c).notices, ...retirementNews(c, circuit), ...aged.notices],
-    inFight: { opponentId, opponent: fighter(circuit, opponentId)!.name, title: playerBout(circuit)!.title, signed: true },
+    notices: [...lapseShortNotice(c).notices, ...withdrawal, ...retirementNews(c, circuit), ...aged.notices, ...injuryNews(c, circuit)],
+    inFight: { opponentId: now, opponent: fighter(circuit, now)!.name, title: bout.title, signed: true },
+  });
+}
+
+/**
+ * Word of the champion or a top-5 fighter in your league going down hurt, too badly to fight, on the cards held since
+ * the last turn.
+ */
+function injuryNews(c: Career, after: Circuit): Notice[] {
+  if (after.away || c.circuit.away) return [];
+  const { rankings } = after.divisions[after.level];
+  const champ = champion(after);
+  return rankings.slice(0, 5).flatMap((id): Notice[] => {
+    const f = fighter(after, id);
+    const i = f?.injury;
+    if (!f || !i || i.at < c.circuit.held || !INJURIES[i.kind].out) return [];
+    const who = id === champ ? `Champion ${f.name}` : `${f.name} (${rankLabel(rankOf(after, id))})`;
+    return [{ from: leagueName(c.home, after.level), text: `${who} is out with ${aInjury(i.kind)} and will miss ${healsIn(i, after.held + 1).replace(/^1 fight$/, "their next fight")}.${id === champ ? " The belt stays put until they're back." : ""}` }];
   });
 }
 
 /** Sign for your next boxing or wrestling match: the cards in between are fought now, and time moves on as for MMA. */
 export function signSportFight(c: Career): Career {
   const sport = activeSport(c);
-  if (!sport || c.inFight || c.circuit.over || activeWorlds(c) || c.abcd?.run) return c;
+  if (!sport || c.inFight || c.circuit.over || activeWorlds(c) || c.abcd?.run || cantFightHurt(c)) return c;
   const circuit = signBout(c.circuit, null);
   const aged = aging(c, c.training, circuit);
   const { next } = sport;
@@ -743,7 +867,7 @@ function withAbcd(c: Career): Career {
 /** Take the ABCD's invitation: the bracket's drawn, and your first round's next. Not with a fight signed. */
 export function enterAbcd(c: Career): Career {
   const a = c.abcd;
-  if (a?.invite == null || c.inFight || c.circuit.over) return c;
+  if (a?.invite == null || c.inFight || c.circuit.over || cantFightHurt(c)) return c;
   const run = { year: a.invite, won: 0, field: abcdField(c.circuit.rng ^ 0xabcd, a.invite) };
   return { ...c, abcd: { ...a, invite: null, run }, notices: c.notices.filter((n) => n.action !== "abcd") };
 }
@@ -787,6 +911,10 @@ export function sitOutFight(c: Career, worlds = false): Career {
  * turns in a row is stripped of the belt.
  */
 function holdTurn(career: Career, training: Training, coach: Notice[]): Career {
+  return injuryTurn(career, heldTurn(career, training, coach), null);
+}
+
+function heldTurn(career: Career, training: Training, coach: Notice[]): Career {
   const c = lapseShortNotice(career);
   const champ = !c.circuit.away && champion(c.circuit) === PLAYER;
   const circuit = sitOut(c.circuit, c.popularity.score);
@@ -991,7 +1119,7 @@ export interface FightResult {
  * and the rest of the card played out around it.
  */
 export function recordFight(before: Career, r: FightResult): Career {
-  return wearFight(loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r), r);
+  return injuryTurn(before, wearFight(loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r), r), r);
 }
 
 /** Trash Talker and Showboat: run your mouth and lose, and the fans let you hear it. */
@@ -1121,16 +1249,18 @@ function lapseShortNotice(c: Career): Career {
 /** The call itself, from the league above. */
 function shortNoticeText(c: Career, after: Circuit, s: ShortNotice): { from: string; text: string } {
   const them = fighter(after, s.opponentId)!;
+  const hurt = s.withdrew ? fighter(after, s.withdrew) : undefined;
+  const why = hurt?.injury ? `${hurt.name} just pulled out of our next card with ${aInjury(hurt.injury.kind)}, and ${them.name} needs an opponent` : `${them.name}'s opponent just pulled out of our next card`;
   return {
     from: leagueName(c.home, s.level),
-    text: `${c.name}, we're in a bind: ${them.name}'s opponent just pulled out of our next card. Step in on short notice, three rounds, at our purse. Beat ${them.name} and we'll offer you a contract. Lose, and it's off your record and your contract: no harm done. We need an answer before the next card.`,
+    text: `${c.name}, we're in a bind: ${why}. Step in on short notice, three rounds, at our purse. Beat ${them.name} and we'll offer you a contract. Lose, and it's off your record and your contract: no harm done. We need an answer before the next card.`,
   };
 }
 
 /** Take the short-notice fight: your own league's next card goes on without you. */
 export function signShortNotice(c: Career): Career {
   const s = activeShortNotice(c);
-  if (!s || c.inFight || activeSport(c) || activeWorlds(c) || c.abcd?.run) return c;
+  if (!s || c.inFight || activeSport(c) || activeWorlds(c) || c.abcd?.run || cantFightHurt(c)) return c;
   const circuit = shortNoticeBout(c.circuit, s);
   const aged = aging(c, c.training, circuit);
   return {
@@ -1197,7 +1327,7 @@ function recordShortNotice(before: Career, r: FightResult): Career {
 /** Take the superfight on offer: the next card's held without you while you're in the ring. */
 export function signSuperfight(c: Career): Career {
   const offer = c.superfights?.offer;
-  if (!offer || c.inFight || c.circuit.over || activeSport(c) || c.abcd?.run) return c;
+  if (!offer || c.inFight || c.circuit.over || activeSport(c) || c.abcd?.run || cantFightHurt(c)) return c;
   const circuit = signBout(c.circuit, null, true);
   const aged = aging(c, c.training, circuit);
   return {

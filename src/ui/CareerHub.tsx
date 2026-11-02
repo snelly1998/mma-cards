@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
-  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
+  injuryOf, levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
@@ -13,7 +13,9 @@ import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../caree
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
 import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNotice, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
+import { cantFightHurt, fightBuild, injuryHealsIn, playerInjury } from "../career/store";
 import type { MicChoice } from "../career/store";
+import { HARD_CAMP_INJURY, HARD_CAMP_POINTS, INJURIES, healsIn } from "../career/injuries";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
@@ -260,6 +262,37 @@ function CornerOf({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
 }
 
 /** Before a fight: the opponent's style, how they win, what they like to throw and what stops it, and their habits. */
+/** A CPU fighter's injury, if they're carrying one: what it is, and whether they're out or fighting on it. */
+function InjuryLine({ circuit, id }: { circuit: Circuit; id: string }) {
+  const i = injuryOf(circuit, id);
+  if (!i) return null;
+  const k = INJURIES[i.kind];
+  return <p className="injury-line">🩹 {k.label}: {k.out ? `out for ${healsIn(i, circuit.held + 1)}` : `fighting hurt for ${healsIn(i, circuit.held + 1)}`} ({k.blurb}).</p>;
+}
+
+/** Your injury, on the hub: what it costs you, how long it's there, and what to do about it. */
+function InjuryCard({ career }: { career: Career }) {
+  const i = playerInjury(career);
+  if (!i) return null;
+  const k = INJURIES[i.kind];
+  const costs = [
+    k.health && `−${k.health} HP`,
+    k.stamina && `−${k.stamina} stamina`,
+    ...Object.entries(k.areas).map(([a, n]) => `−${n} ${a}`),
+    k.power && `−${k.power} damage on every strike`,
+  ].filter(Boolean).join(", ");
+  return (
+    <div className="lobby-card injury-card">
+      <strong>🩹 {k.label}</strong>
+      <span className="muted">
+        {k.out
+          ? `You're out: no fights until it heals (${injuryHealsIn(career)}). Sit out and it heals twice as fast.`
+          : `You can fight on it, but it's there for your next ${injuryHealsIn(career)} (${costs}), and fighting on it could make it worse. Sit out and it heals twice as fast.`}
+      </span>
+    </div>
+  );
+}
+
 function ScoutingReport({ career, id }: { career: Career; id: string }) {
   const { circuit } = career;
   const f = fighter(circuit, id);
@@ -267,9 +300,10 @@ function ScoutingReport({ career, id }: { career: Career; id: string }) {
   if (!f || !report) return null;
   const wins = new Map<Method, number>();
   for (const b of boutsOf(circuit, id)) if (b.winner === id) wins.set(b.method, (wins.get(b.method) ?? 0) + 1);
-  const mine = playerBuild(career).health;
+  const mine = fightBuild(career).health;
   return (
     <details className="scouting" open>
+      <InjuryLine circuit={circuit} id={id} />
       <summary>Scouting report: {f.name}</summary>
       <p>
         <strong>{STYLES[f.style].label}</strong> · {f.health} health{f.health !== mine ? ` (you have ${mine})` : ""}
@@ -399,7 +433,7 @@ function TaleOfTheTape({ career, opponentId, rounds, title, onWalkOut, onClose }
 }) {
   const { circuit } = career;
   const them = fighter(circuit, opponentId)!;
-  const build = playerBuild(career);
+  const build = fightBuild(career);
   const side = (id: string) => {
     const r = shownRecordOf(circuit, id);
     const look = id === PLAYER ? career.look : veteranLook(circuit, id) ?? them.look;
@@ -632,6 +666,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
         </div>
       </div>
       {f && !f.yours && <p className="muted screen-note">{STYLES[f.style].blurb}</p>}
+      {f && !retired && <div className="screen-note"><InjuryLine circuit={circuit} id={id} /></div>}
       {f && !f.yours && !retired && <div className="muted screen-note"><CornerOf circuit={circuit} f={f} /></div>}
       {retired && <p className="muted screen-note">Retired {monthLabel(monthOf(circuit, f!.retired!))}{legend ? ` · one of yours · ${legendLine(legend)}` : ""}</p>}
       <p className="muted screen-note">{formatHeight(look.height ?? AVERAGE.height)} · {formatWeight(look.weight ?? AVERAGE.weight)} · {division(look.weight ?? AVERAGE.weight)}</p>
@@ -677,12 +712,13 @@ function attrValue(build: FighterBuild, attr: Attribute): number {
 
 /** The Gym screen, in three parts: your gym (money, what the last fight paid, points to put into your fighter, and the gyms you
  * could move to), then your coach and the coaches you could hire, then the same for cutmen. */
-function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
+function GymScreen({ career, midFight, onJoinGym, onTrain, onHardCamp, onCrew }: {
   career: Career;
   /** A fight's on: points spent now wouldn't count in it, so they wait. */
   midFight: boolean;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
+  onHardCamp: (on: boolean) => void;
   onCrew: (change: CrewChange) => void;
 }) {
   const { training: t, payday } = career;
@@ -726,6 +762,13 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
             {t.trained[a.id] > 0 && <span className="muted trained">+{t.trained[a.id]} trained</span>}
           </button>
         ))}
+      </div>
+      <div className="lobby-card hard-camp">
+        <strong>Hard camp{career.hardCamp ? ": on" : ""}</strong>
+        <span className="muted">
+          Hard sparring every camp: +{HARD_CAMP_POINTS} training point on top of {gym.name}'s, but a {Math.round(HARD_CAMP_INJURY * 100)}% chance of getting hurt. No hard camp while you're injured.
+        </span>
+        <button className="small" onClick={() => onHardCamp(!career.hardCamp)}>{career.hardCamp ? "Ease off" : "Train hard"}</button>
       </div>
       <h3>Gyms</h3>
       <div className="gyms">
@@ -1103,7 +1146,7 @@ function SportContract({ career, onSign }: { career: Career; onSign: () => void 
         <span className="muted">Likes: {scout(bot)?.favourites.map((x) => x.attack).join(", ")}</span>
         <SportKit sport={sport.sport} them={next} />
         <span className="muted">{RULESETS[sport.sport].blurb}</span>
-        <button className="primary contract-sign" onClick={onSign}>Sign to fight {next.name.split(" ")[0]}</button>
+        <button className="primary contract-sign" disabled={!!cantFightHurt(career)} title={cantFightHurt(career) ?? undefined} onClick={onSign}>Sign to fight {next.name.split(" ")[0]}</button>
       </div>
     </div>
   );
@@ -1166,7 +1209,7 @@ function SuperfightContract({ career, onTake }: { career: Career; onTake: (take:
         <span className="muted">{money(f.purse)} to show and the same again to win · ⭐ +{f.pop} popularity, double for a win</span>
         <span className="muted">{RULESETS.boxing.blurb} The cards go on without you, and it doesn't count as sitting out.</span>
         <div className="row">
-          <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
+          <button className="primary contract-sign" disabled={!!cantFightHurt(career)} title={cantFightHurt(career) ?? undefined} onClick={() => onTake(true)}>Take the fight</button>
           <button className="small" onClick={() => { if (f.kind !== "maywezzer" || window.confirm("Maywezzer won't ask twice. Turn him down for good?")) onTake(false); }}>Turn it down</button>
         </div>
       </div>
@@ -1190,7 +1233,7 @@ function ShortNoticeContract({ career, onTake }: { career: Career; onTake: (take
         <span className="muted">Win and {leagueName(career.home, s.level)} offers you a contract. Lose and nothing changes: your own league's next card goes on without you.</span>
         <ScoutingReport career={career} id={them.id} />
         <div className="row">
-          <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
+          <button className="primary contract-sign" disabled={!!cantFightHurt(career)} title={cantFightHurt(career) ?? undefined} onClick={() => onTake(true)}>Take the fight</button>
           <button className="small" onClick={() => onTake(false)}>Turn it down</button>
         </div>
       </div>
@@ -1400,6 +1443,7 @@ function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome
       <p className="muted screen-note">{monthLabel(monthOf(circuit, nextPlayerCard(circuit)))} · {titlePicture(circuit)}</p>
       <DealSummary career={career} />
       {sponsors}
+      {cantFightHurt(career) && <p className="screen-note injury-line">🩹 {cantFightHurt(career)}</p>}
       <div className="menu offers">
         {circuit.offers.map((id) => {
           const f = fighter(circuit, id)!;
@@ -1426,7 +1470,8 @@ function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome
                 Win streak: {r.streak}{r.streak >= TITLE_STREAK ? " 🔥" : ""}
               </span>
               <span className="muted">Likes: {scout(STYLES[f.style].bot)?.favourites.map((x) => x.attack).join(", ")}</span>
-              <button className="primary contract-sign" onClick={() => onSign(id)}>Sign to fight {f.name.split(" ")[0]}</button>
+              <InjuryLine circuit={circuit} id={id} />
+              <button className="primary contract-sign" disabled={!!cantFightHurt(career)} title={cantFightHurt(career) ?? undefined} onClick={() => onSign(id)}>Sign to fight {f.name.split(" ")[0]}</button>
             </div>
           );
         })}
@@ -1863,7 +1908,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNotice, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNotice, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onHardCamp, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1893,6 +1938,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
   onChangeWeight: (to: number) => void;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
+  /** Turn the hard camp on or off. */
+  onHardCamp: (on: boolean) => void;
   onCrew: (change: CrewChange) => void;
   onLearn: (id: string) => void;
   onLevel: (id: string) => void;
@@ -2014,7 +2061,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
                 </div>
               ) : notice.action === "shortNotice" && shortNotice ? (
                 <div className="row">
-                  <button className="primary" disabled={!!career.inFight} onClick={() => onShortNotice(true)}>Take the fight</button>
+                  <button className="primary" disabled={!!career.inFight || !!cantFightHurt(career)} onClick={() => onShortNotice(true)}>Take the fight</button>
                   <button onClick={() => onShortNotice(false)}>No thanks</button>
                   <button onClick={() => onDismiss(0)}>Think about it</button>
                 </div>
@@ -2187,6 +2234,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
               </div>
             )}
 
+            {!circuit.over && <InjuryCard career={career} />}
+
             {(worlds || worldsInvite(career)) && !(worlds && career.inFight) && (
               <>
                 <h3>{worlds ? "Next up" : "An invitation"}</h3>
@@ -2256,7 +2305,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
               ))}
           </>
         )}
-        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} onCrew={onCrew} />}
+        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} onHardCamp={onHardCamp} onCrew={onCrew} />}
         {tab === "moves" && <MovesScreen career={career} midFight={!!unfinished} onLearn={onLearn} onLevel={onLevel} onCopies={onCopies} onPerk={onPerk} />}
         {tab === "contracts" &&
           (profiles.length > 0 ? (
