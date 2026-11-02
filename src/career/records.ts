@@ -104,7 +104,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** A league's record book: the most wins, finishes, title wins and defenses, the longest streak, and the fastest finish. */
 export function recordBook(c: Circuit, level: Level): RecordHolder[] {
-  const bouts = c.log.filter((b) => b.level === level);
+  const bouts = c.log.filter((b) => b.level === level && !b.tfcs);
   const won = (b: LoggedBout) => (b.winner === "draw" ? [] : [b.winner]);
   const finish = (b: LoggedBout) => b.method === "KO" || b.method === "submission" || b.method === "pin";
   const count = (label: string, one: string, add: (b: LoggedBout) => string[], many?: string): RecordHolder => {

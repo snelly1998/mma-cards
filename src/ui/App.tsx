@@ -236,7 +236,7 @@ export function App() {
     const cpu = cpuFighter(career.circuit, them);
     const m = botMatch(cpu.bot, them.name, cpuBuild(them), playerBuild(career), rounds, career.name, career.look, veteranLook(career.circuit, them.id) ?? them.look, resume, fightDeck(career.moves), tellChance(them), career.moves.perks, "mma", cpu.perks, -weightPenalty(career).power, playerCorner(career), cpu.corner);
     updateCareer(fightProgress(career, m.initial));
-    startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: !short && champion(career.circuit) === PLAYER, ...(short && { level: them.level, tag: "Short notice" }) });
+    startFight(m, null, { opponent, opponentId, title, card: career.circuit.card!.number, defending: !short && champion(career.circuit) === PLAYER, ...(short && (career.shortNotice?.tfcs ? { level: "uhc" as const, tag: "TFCS" } : { level: them.level, tag: "Short notice" })) });
   }
 
   /** Give up the unfinished fight from the hub: a loss by towel, with the numbers from as far as it got. */
@@ -545,7 +545,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.97";
+const VERSION = "V0.98";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };

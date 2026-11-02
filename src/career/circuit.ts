@@ -424,6 +424,8 @@ export interface LoggedBout {
   /** When it ended, as on `BoutResult` (unset on bouts logged before times were kept). */
   round?: number;
   seconds?: number;
+  /** A TFCS bout (see `tfcsNight`): a one-off for a UHC contract, off both fighters' league records. */
+  tfcs?: boolean;
 }
 
 /** One level's league: its rankings, everyone's record in it, and its belt. */
@@ -1073,6 +1075,7 @@ function retirements(c: Circuit, keep: Set<string> = new Set()): Circuit {
   }
   next = { ...next, rng: r.state };
   if (opensYear(next, next.held)) next = offseason(next, keep);
+  if (opensTfcs(next, next.held)) next = tfcsNight(next, keep);
   return !next.over && ageOf(next) >= RETIRE_AGE ? { ...next, over: "retired" } : next;
 }
 
@@ -1090,7 +1093,7 @@ function debut(c: Circuit, r: Rng, level: Level, style: Style): CircuitFighter {
 function skid(c: Circuit, id: string, level: Level): number {
   let n = 0;
   for (const b of boutsOf(c, id)) {
-    if (b.level !== level) continue;
+    if (b.level !== level || b.tfcs) continue;
     if (b.winner === id || b.winner === "draw") break;
     n++;
   }
@@ -1399,11 +1402,13 @@ export function completeCardWithout(c: Circuit, popularity = 0, quick = false): 
 /** About one card in this many, the league right above you is a fighter short and calls you in as a late replacement. */
 export const SHORT_NOTICE_ODDS = 6;
 
-/** A late-replacement fight in the league above: who against, on the card after `card`. */
+/** A late-replacement fight in the league above (or a TFCS fight): who against, on the card after `card`. */
 export interface ShortNotice {
   level: Level;
   opponentId: string;
   card: number;
+  /** A TFCS fight (see `tfcsCall`): finish them and the UHC signs you. */
+  tfcs?: boolean;
 }
 
 /**
@@ -1436,6 +1441,91 @@ export function signShortNotice(c: Circuit, s: ShortNotice, quick = false): Circ
 /** The league that called you in short-notice wants you for good after a win there: its offer, on top of the rest. */
 export function withBid(c: Circuit, level: Level): Circuit {
   return c.bids.includes(level) || levelRank(level) <= levelRank(c.level) ? c : { ...c, bids: [...c.bids, level] };
+}
+
+// ---------- TFCS ----------
+
+/**
+ * The TFCS: the UHC's contender series. Prospects who don't yet have what it takes to get the UHC's offer (see
+ * `earnsOffer`) are sometimes called in for a one-off fight, three rounds against another prospect: finish them (by KO
+ * or submission) and the UHC signs them on the spot. Never from the amateurs.
+ */
+export const TFCS_FROM: Level[] = ["regional", "snellator", "two"];
+/** About one card in this many, coming off a win, the TFCS calls you (at most once a year: the career keeps track). */
+export const TFCS_ODDS = 5;
+/** A prospect for the TFCS: under this age, ranked, and coming off a win. */
+export const TFCS_AGE = 32;
+/** The CPU fighters' TFCS: every summer, one fight between prospects from each of these leagues. */
+export const TFCS_CPU_LEVELS: Level[] = ["snellator", "two"];
+
+/** The TFCS's season opens with the first card from July on (its year runs July to June). */
+export function opensTfcs(c: Circuit, card: number): boolean {
+  const season = (n: number) => Math.floor((monthOf(c, n) - 6) / 12);
+  return card > 0 && season(card) > season(card - 1);
+}
+
+/** A level's TFCS prospects: ranked, young enough, coming off a win, not its champion, and not in `keep`. */
+function tfcsProspects(c: Circuit, level: Level, keep: Set<string> = new Set()): string[] {
+  const d = c.divisions[level];
+  const champ = champion(c, level);
+  return d.rankings.filter((id, rank) => id !== PLAYER && id !== champ && !keep.has(id) && rank < RANKED && ageOf(c, id) < TFCS_AGE && d.records[id].streak >= 1);
+}
+
+/**
+ * The TFCS calling you, or null: about one card in `TFCS_ODDS`, if you're a pro below the UHC coming off a win and the
+ * UHC isn't already bidding for you. Your opponent's a prospect from the league above (TWO FC's face one of their own).
+ */
+export function tfcsCall(c: Circuit): ShortNotice | null {
+  if (!TFCS_FROM.includes(c.level) || c.over || c.away || c.card || c.bids.includes("uhc")) return null;
+  if (recordOf(c, PLAYER).streak < 1) return null;
+  const seed = Math.imul((c.rng ^ Math.imul(c.held + 7, 0x7feb352d)) >>> 0, 0x846ca68b) >>> 0;
+  if (seed % TFCS_ODDS !== 0) return null;
+  const level = LEVELS[Math.min(levelRank(c.level) + 1, levelRank("two"))];
+  const prospects = tfcsProspects(c, level);
+  const champ = champion(c, level);
+  const pool = prospects.length ? prospects : c.divisions[level].rankings.slice(1, 10).filter((id) => id !== champ && id !== PLAYER);
+  if (!pool.length) return null;
+  return { level, opponentId: pool[(seed >>> 8) % pool.length], card: c.held, tfcs: true };
+}
+
+/**
+ * A CPU fighter who finished their TFCS opponent, signed by the UHC: in at the bottom of its rankings. To keep every
+ * league the same size, each league from the UHC down to the one they left sends its worst (see `movingDown`) down one.
+ */
+export function tfcsSigns(c: Circuit, id: string, keep: Set<string> = new Set()): Circuit {
+  const from = levelOf(c, id);
+  if (id === PLAYER || from === "uhc" || !TFCS_FROM.includes(from)) return c;
+  const setLevel = (n: Circuit, who: string, level: Level) => n.fighters.map((f) => (f.id === who ? { ...f, level } : f));
+  let next: Circuit = { ...c, divisions: { ...c.divisions, [from]: without(c, from, id) } };
+  next = { ...next, divisions: { ...next.divisions, uhc: onto(next, "uhc", id) }, fighters: setLevel(next, id, "uhc") };
+  for (let i = levelRank("uhc"); i > levelRank(from); i--) {
+    const [above, below] = [LEVELS[i], LEVELS[i - 1]];
+    const gone = movingDown(next, above, keep, new Set([id]))[0];
+    if (!gone) break;
+    next = { ...next, divisions: { ...next.divisions, [above]: without(next, above, gone) } };
+    const mid = Math.floor(next.divisions[below].rankings.length / 2);
+    next = { ...next, divisions: { ...next.divisions, [below]: onto(next, below, gone, mid) }, fighters: setLevel(next, gone, below) };
+  }
+  return next;
+}
+
+/**
+ * The CPU fighters' TFCS night: one fight between two prospects from each of `TFCS_CPU_LEVELS`, fought out by the
+ * bots. A finish gets the winner signed by the UHC (see `tfcsSigns`). The bouts go in the books, off the league records.
+ */
+function tfcsNight(c: Circuit, keep: Set<string>): Circuit {
+  const r = rng(c.rng);
+  let next = c;
+  const bouts: LoggedBout[] = [];
+  for (const level of TFCS_CPU_LEVELS) {
+    const [a, b] = r.shuffle(tfcsProspects(next, level, keep));
+    if (!a || !b) continue;
+    const auto = autoFight([cpuFighter(next, fighter(next, a)!), cpuFighter(next, fighter(next, b)!)], r.seed(), 3);
+    const winner = auto.winner === "draw" ? "draw" : auto.winner === 0 ? a : b;
+    bouts.push({ card: next.held, level, red: a, blue: b, title: false, winner, method: auto.method, round: auto.round, seconds: auto.seconds, tfcs: true });
+    if (winner !== "draw" && auto.method !== "decision") next = tfcsSigns(next, winner, keep);
+  }
+  return { ...next, rng: r.state, log: [...next.log, ...bouts] };
 }
 
 /** Whether sitting out the next turn would cost you the belt. */
