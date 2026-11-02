@@ -18,12 +18,17 @@ function play(plan: Plan, seed: number) {
   let c: Career = newCareer(`Sim ${seed}`, lookFromName(`Sim ${seed}`));
   c = { ...c, circuit: { ...c.circuit, rng: (c.circuit.rng ^ Math.imul(seed, 0x9e3779b1)) >>> 0 } };
   let fights = 0;
+  // Timed: one cycle between fights, then wait it out and fight clean.
+  let due = true;
   let rng = seed * 7919;
   const rand = () => ((rng = (Math.imul(rng, 1103515245) + 12345) >>> 0) / 4294967296);
   for (let turn = 0; turn < 30 && !c.circuit.over; turn++) {
     c = { ...c, training: { ...c.training, cash: c.training.cash + 50_000 }, notices: [], mic: null };
     if (plan === "reckless" && !c.juice?.cycle) c = buyCycle(c, "heavy", "cheap");
-    if (plan === "timed" && !c.juice?.cycle) c = buyCycle(c, "heavy", "good");
+    if (plan === "timed" && due && !c.juice?.cycle) {
+      c = buyCycle(c, "heavy", "good");
+      due = false;
+    }
     const hot = detectable(c.juice);
     const sitTimed = plan === "timed" && hot;
     if (suspended(c) || sitTimed || !c.circuit.offers.length) {
@@ -36,6 +41,7 @@ function play(plan: Plan, seed: number) {
     const health = playerBuild(c).health;
     c = recordFight(c, { opponent: c.inFight.opponent, title: c.inFight.title, outcome: rand() < 0.5 + health / 400 ? "win" : "loss", method: "decision" });
     fights++;
+    due = true;
   }
   return { busts: c.juice?.busts ?? 0, banned: !!c.juice?.banned, fights, clears: clearsIn(c.juice) };
 }
