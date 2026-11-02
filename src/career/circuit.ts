@@ -11,9 +11,9 @@ import { autoFight } from "../match/autoFight";
 import type { AutoFighter } from "../match/autoFight";
 import { randomLook } from "../sprites/face";
 import type { FaceLook } from "../sprites/face";
-import { afterFight, newContract } from "./contracts";
+import { TOP_TEN, afterFight, newContract } from "./contracts";
 import { GYM_PERK_SLOTS, MOVE_TIERS, WINS_PER_PERK_SLOT, XP_PER_WIN, levelCost } from "./moves";
-import type { Contract } from "./contracts";
+import type { Contract, ContractKind } from "./contracts";
 import { cornerBonus, cpuCrew } from "./crew";
 
 export type Outcome = "win" | "loss" | "draw";
@@ -101,6 +101,15 @@ export const FAST_TRACK_POPULARITY = 300;
 /** TWO FC wants a champion, or a Snellator contender (top 5) on a win streak; the UHC a champion or a TWO FC contender. */
 export const OFFER_TOP = 5;
 export const OFFER_STREAK = 3;
+/** An offer's good for this many of your turns (a fight, or a turn without one): let it lapse and that league cools off. */
+export const OFFER_TURNS = 2;
+/** A league whose offer lapsed won't bid again until you've won this many more fights. */
+export const COOL_OFF_WINS = 2;
+/**
+ * A bidding war: with a higher league bidding for you too, a lower one sweetens its offer: this much more money, a ranked
+ * deal instead of a prospect's, and a start no lower than this place (0 for the top: #8). The higher league won't budge.
+ */
+export const BIDDING_WAR = { purse: 1.5, at: 7 };
 /** A CPU champion who's defended the belt this many times moves up a level in the January window (see `offseason`). */
 export const CHAMPION_MOVES_UP = 1;
 /** The most fighters a league sends up each January; it sends as many of its own down to the league below in return. */
@@ -380,6 +389,11 @@ export interface FighterRecord {
   draws: number;
   /** Wins in a row, up to now. */
   streak: number;
+  /**
+   * Their run as the leagues see it, for offers and moving up: wins in a row, where a decision loss to a contender (top
+   * `OFFER_TOP`) or the champion doesn't end it. Unset on saves from before: the same as `streak`.
+   */
+  form?: number;
   /** The number of the last card they fought on (0 for none yet), and who against. */
   lastCard: number;
   lastOpponent?: string;
@@ -466,8 +480,12 @@ export interface Circuit {
   log: LoggedBout[];
   /** How many cards have been held. */
   held: number;
-  /** The leagues above yours that want to sign you: each offer stays open until you sign with someone. */
+  /** The leagues above yours that want to sign you: each offer's good for `OFFER_TURNS` of your turns (see `offerLeft`). */
   bids: Level[];
+  /** How many more of your turns each offer in `bids` stays open (unset on saves from before: the full `OFFER_TURNS`). */
+  offerLeft?: Partial<Record<Level, number>>;
+  /** Leagues whose offer lapsed, and how many more fights you have to win before they'll bid again. */
+  cooled?: Partial<Record<Level, number>>;
   /** Turns you've sat out in a row since your last fight (unset on saves from before: none). */
   idle?: number;
   /** Your contract with the league you're in, once you've turned pro. */
@@ -898,18 +916,23 @@ export function signBout(c: Circuit, opponent: string | null, out = false, quick
 // ---------- Results ----------
 
 /** Put one bout's result on the records, and move the rankings: beat someone ranked above you and you take their spot. */
-function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: number): Circuit {
+function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: number, method?: Method): Circuit {
   const d = c.divisions[b.level];
   const records = { ...d.records };
+  const before = champion(c, b.level);
   for (const id of [b.red, b.blue]) {
     const rec = records[id];
     const won = winner === id;
     const lost = winner !== "draw" && !won;
+    // Going the distance with a contender or the champion and losing a decision doesn't end your run in the leagues' eyes.
+    const them = opponentIn(b, id);
+    const goodLoss = lost && method === "decision" && (them === before || (d.rankings.indexOf(them) >= 0 && d.rankings.indexOf(them) < OFFER_TOP));
     records[id] = {
       wins: rec.wins + (won ? 1 : 0),
       losses: rec.losses + (lost ? 1 : 0),
       draws: rec.draws + (winner === "draw" ? 1 : 0),
       streak: won ? rec.streak + 1 : 0,
+      form: won ? formOf(rec) + 1 : goodLoss ? formOf(rec) : 0,
       lastCard: cardNumber,
       lastOpponent: opponentIn(b, id),
     };
@@ -983,7 +1006,7 @@ function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method:
       const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
     }
-    next = applyResult(next, b, result.winner, card.number);
+    next = applyResult(next, b, result.winner, card.number, result.method);
     for (const id of [b.red, b.blue]) next = grow(next, r, id, result.winner === id, card.number);
     return { ...b, result };
   });
@@ -1111,7 +1134,7 @@ function movingUp(c: Circuit, level: Level, keep: Set<string>): string[] {
     if (level === "amateur") {
       return id === champ || (rec.wins >= REGIONALS_AT && rec.losses + rec.draws === 0) || (rec.wins >= REGIONALS_WINS && rec.wins > rec.losses + rec.draws);
     }
-    return id === champ ? d.defenses >= CHAMPION_MOVES_UP : rank < CONTENDERS && rec.streak >= MOVE_STREAK;
+    return id === champ ? d.defenses >= CHAMPION_MOVES_UP : rank < CONTENDERS && formOf(rec) >= MOVE_STREAK;
   });
 }
 
@@ -1235,7 +1258,7 @@ export function earnsOffer(c: Circuit, level: Level, popularity: number): boolea
     case "amateur": return false;
     case "regional": return earnsCallUp(c);
     case "snellator": return popularity >= SNELLATOR_POPULARITY;
-    case "two": return c.level !== "amateur" && (champ || (c.level === "snellator" && contender && recordOf(c, PLAYER).streak >= OFFER_STREAK));
+    case "two": return c.level !== "amateur" && (champ || (c.level === "snellator" && contender && formOf(recordOf(c, PLAYER)) >= OFFER_STREAK));
     case "uhc": return c.level !== "amateur" && ((popularity >= UHC_POPULARITY && (champ || (c.level === "two" && contender))) || (popularity >= FAST_TRACK_POPULARITY && fastTracked(c)));
   }
 }
@@ -1251,10 +1274,69 @@ export function fastTracked(c: Circuit): boolean {
   return c.level === "regional" && champion(c) === PLAYER && me.losses + me.draws === 0 && finishesAt(c, "regional") >= FAST_TRACK_FINISHES;
 }
 
-/** Every league that wants you now, on top of the offers you already had. */
+/** Someone's run as the leagues see it (see `FighterRecord.form`). */
+export function formOf(rec: FighterRecord): number {
+  return rec.form ?? rec.streak;
+}
+
+/** Every league that wants you now, on top of the offers you already had: not one that's cooling off. A new offer's good for `OFFER_TURNS`. */
 function withBids(c: Circuit, popularity: number): Circuit {
-  const bids = LEVELS.filter((l) => c.bids.includes(l) || earnsOffer(c, l, popularity));
-  return bids.length === c.bids.length ? c : { ...c, bids };
+  const bids = LEVELS.filter((l) => c.bids.includes(l) || (!c.cooled?.[l] && earnsOffer(c, l, popularity)));
+  if (bids.length === c.bids.length) return c;
+  const fresh = bids.filter((l) => !c.bids.includes(l));
+  return { ...c, bids, offerLeft: { ...c.offerLeft, ...Object.fromEntries(fresh.map((l) => [l, OFFER_TURNS])) } };
+}
+
+/** How many more of your turns a league's offer stays open (0 if it hasn't made one). */
+export function offerTurnsLeft(c: Circuit, level: Level): number {
+  return c.bids.includes(level) ? c.offerLeft?.[level] ?? OFFER_TURNS : 0;
+}
+
+/** Offers lapsed: gone, and each of those leagues cools off until you've won `COOL_OFF_WINS` more. */
+function lapse(c: Circuit, levels: Level[]): Circuit {
+  if (!levels.length) return c;
+  const offerLeft = { ...c.offerLeft };
+  for (const l of levels) delete offerLeft[l];
+  return { ...c, bids: c.bids.filter((l) => !levels.includes(l)), offerLeft, cooled: { ...c.cooled, ...Object.fromEntries(levels.map((l) => [l, COOL_OFF_WINS])) } };
+}
+
+/**
+ * One of your turns gone by (`won` if it was a win): every offer's a turn closer to lapsing, and a win counts toward the
+ * leagues cooling off. Not while you're away: offers made then stand until you're back.
+ */
+function tickOffers(c: Circuit, won: boolean): Circuit {
+  if (c.away) return c;
+  const cooled = Object.fromEntries(Object.entries(c.cooled ?? {}).map(([l, n]) => [l, n! - (won ? 1 : 0)]).filter(([, n]) => (n as number) > 0));
+  const offerLeft = Object.fromEntries(c.bids.map((l) => [l, offerTurnsLeft(c, l) - 1]));
+  return lapse({ ...c, cooled, offerLeft }, c.bids.filter((l) => offerLeft[l] <= 0));
+}
+
+/** What a league's offer comes with (see `BIDDING_WAR`). */
+export interface OfferTerms {
+  deal: ContractKind;
+  /** Where you'd come in (0 for the top; unset: the bottom). */
+  at?: number;
+  /** What its purse is multiplied by. */
+  purse: number;
+  /** A higher league's bidding too, so this one's sweetened its offer. */
+  war: boolean;
+}
+
+/** A league's offer to you as it stands: a prospect's deal, or better if a higher league's bidding against it. */
+export function offerTerms(c: Circuit, level: Level): OfferTerms {
+  const at = arrival(c);
+  const war = c.bids.some((l) => levelRank(l) > levelRank(level));
+  return war ? { deal: "ranked", at: Math.min(at ?? BIDDING_WAR.at, BIDDING_WAR.at), purse: BIDDING_WAR.purse, war } : { deal: "prospect", at, purse: 1, war };
+}
+
+/**
+ * Whether losing to `opponentId` this way is a bad loss: finished (not a decision) by someone ranked outside the top
+ * `TOP_TEN` where you are. Your offers lapse, and the fans take it harder.
+ */
+export function badLoss(c: Circuit, opponentId: string, outcome: Outcome, method: Method): boolean {
+  if (outcome !== "loss" || method === "decision") return false;
+  const rank = divisionOf(c).rankings.indexOf(opponentId);
+  return rank < 0 || rank >= TOP_TEN;
 }
 
 /** You out of a level's division, leaving its belt vacant if it was yours. */
@@ -1297,14 +1379,18 @@ function arrival(c: Circuit): number | undefined {
  */
 export function promote(c: Circuit, level: Level, purseBase?: number): Circuit {
   if (!c.bids.includes(level) || levelRank(level) <= levelRank(c.level) || c.card || c.over) return c;
+  const terms = offerTerms(c, level);
+  const above = (l: string) => levelRank(l as Level) > levelRank(level);
   return withOffers({
     ...c,
     away: false,
     level,
-    bids: c.bids.filter((l) => levelRank(l) > levelRank(level)),
-    contract: newContract("prospect"),
+    bids: c.bids.filter(above),
+    offerLeft: Object.fromEntries(Object.entries(c.offerLeft ?? {}).filter(([l]) => above(l))),
+    cooled: Object.fromEntries(Object.entries(c.cooled ?? {}).filter(([l]) => above(l))),
+    contract: newContract(terms.deal),
     purseBase,
-    divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level, arrival(c), Math.min(recordOf(c, PLAYER).streak, CARRIED_STREAK)) },
+    divisions: { ...c.divisions, [c.level]: leave(c, c.level), [level]: join(c, level, terms.at, Math.min(recordOf(c, PLAYER).streak, CARRIED_STREAK)) },
   });
 }
 
@@ -1339,9 +1425,11 @@ function demote(c: Circuit): Circuit {
 export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0, quick = false): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine, quick);
-  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0, titleShot: undefined };
+  let next: Circuit = tickOffers({ ...played, card: null, last: card, held: card.number, idle: 0, titleShot: undefined }, mine.outcome === "win");
   // A rivalry's settled once it's fought.
   const mineBout = card.bouts.find((b) => b.red === PLAYER || b.blue === PLAYER);
+  // Finished by someone outside the top 10: every offer you had lapses.
+  if (mineBout && badLoss(c, opponentIn(mineBout, PLAYER), mine.outcome, mine.method)) next = lapse(next, next.bids);
   if (next.rival && mineBout && opponentIn(mineBout, PLAYER) === next.rival) next = { ...next, rival: null };
   if (next.level !== "amateur" && next.contract) {
     const { contract, cut } = afterFight(next.contract, { won: mine.outcome === "win", rank: rankOf(next, PLAYER), champion: champion(next) === PLAYER });
@@ -1375,7 +1463,7 @@ export function sitOut(c: Circuit, popularity = 0): Circuit {
   const signed = signBout(c, null, true);
   const { circuit: played, card } = playOut(signed, signed.card!);
   const idle = (c.idle ?? 0) + 1;
-  let next: Circuit = { ...played, card: null, last: card, held: card.number, idle };
+  let next: Circuit = tickOffers({ ...played, card: null, last: card, held: card.number, idle }, false);
   if (!next.away && idle >= STRIP_AFTER && champion(next) === PLAYER) next = strip(next);
   next = retirements(withBids(next, popularity));
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
@@ -1386,10 +1474,10 @@ export function sitOut(c: Circuit, popularity = 0): Circuit {
  * The card you signed out of (with `signBout(c, null, true)`) held without you while you fight somewhere else: nothing
  * on your record or your contract, and it doesn't count as a turn sat out either.
  */
-export function completeCardWithout(c: Circuit, popularity = 0, quick = false): Circuit {
+export function completeCardWithout(c: Circuit, popularity = 0, quick = false, won = false): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, undefined, quick);
-  let next: Circuit = retirements(withBids({ ...played, card: null, last: card, held: card.number }, popularity));
+  let next: Circuit = retirements(withBids(tickOffers({ ...played, card: null, last: card, held: card.number }, won), popularity));
   if (next.rival && !divisionOf(next).rankings.includes(next.rival)) next = { ...next, rival: null };
   return withOffers(next);
 }
@@ -1435,7 +1523,9 @@ export function signShortNotice(c: Circuit, s: ShortNotice, quick = false): Circ
 
 /** The league that called you in short-notice wants you for good after a win there: its offer, on top of the rest. */
 export function withBid(c: Circuit, level: Level): Circuit {
-  return c.bids.includes(level) || levelRank(level) <= levelRank(c.level) ? c : { ...c, bids: [...c.bids, level] };
+  if (c.bids.includes(level) || levelRank(level) <= levelRank(c.level)) return c;
+  const { [level]: _, ...cooled } = c.cooled ?? {};
+  return { ...c, bids: [...c.bids, level], offerLeft: { ...c.offerLeft, [level]: OFFER_TURNS }, cooled };
 }
 
 /** Whether sitting out the next turn would cost you the belt. */
@@ -1490,6 +1580,7 @@ export function leaveWeight(c: Circuit, keepBelt = false): Circuit {
     divisions: keepBelt && champion(c) === PLAYER ? c.divisions : { ...c.divisions, [c.level]: leave(c, c.level) },
     offers: [],
     bids: [],
+    offerLeft: {},
     contract: null,
     purseBase: undefined,
     rival: null,
@@ -1507,7 +1598,7 @@ export function arriveAt(c: Circuit, from: Circuit): Circuit {
   // Back where you kept your belt: you're still its champion, at the top of the rankings, and it's yours to defend (with
   // the turns you've been gone counting toward `STRIP_AFTER`).
   if (champion(c, level) === PLAYER && c.level === level) {
-    return withOffers({ ...c, away: false, born: from.born, contract: from.contract, purseBase: from.purseBase, bids: from.bids, over: from.over, titleShot: undefined });
+    return withOffers({ ...c, away: false, born: from.born, contract: from.contract, purseBase: from.purseBase, bids: from.bids, offerLeft: from.offerLeft, cooled: from.cooled, over: from.over, titleShot: undefined });
   }
   // A belt you kept in another league than the one you're in now can't be defended: it goes vacant.
   if (c.divisions[c.level].rankings.includes(PLAYER)) c = giveUpBelt(c);
@@ -1523,6 +1614,8 @@ export function arriveAt(c: Circuit, from: Circuit): Circuit {
     contract: from.contract,
     purseBase: from.purseBase,
     bids: from.bids,
+    offerLeft: from.offerLeft,
+    cooled: from.cooled,
     over: from.over,
     titleShot: champ && !vacant ? true : undefined,
     idle: 0,

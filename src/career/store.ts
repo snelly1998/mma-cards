@@ -5,7 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
+  COOL_OFF_WINS, OFFER_TURNS, badLoss, offerTerms, offerTurnsLeft, STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -206,6 +206,8 @@ export function earnsMic(r: { outcome: Outcome; method: Method }): boolean {
 }
 /** A fight against the one you called out counts this many times over for popularity, win or lose. */
 export const RIVAL_POP = 2;
+/** Finished by someone outside the top 10 (see `badLoss`): the popularity it costs is this many times the usual. */
+export const BAD_LOSS_POP = 2;
 
 export interface Notice {
   from: string;
@@ -821,7 +823,17 @@ export function currentPurse(c: Career): number {
 
 /** What a league would start you on: its usual purse, what your popularity earns there, or what you make now if that's more. */
 export function startingPurse(c: Career, level: Level): number {
-  return Math.max(PURSE_BASE[level], starPurse(level, c.popularity.score), c.circuit.level === "amateur" ? 0 : currentPurse(c));
+  const usual = Math.max(PURSE_BASE[level], starPurse(level, c.popularity.score), c.circuit.level === "amateur" ? 0 : currentPurse(c));
+  const { purse: more } = offerTerms(c.circuit, level);
+  return more === 1 ? usual : Math.round((usual * more) / 50) * 50;
+}
+
+/** A league's offer in a line: the deal, the money, and where you'd start. */
+export function offerLine(c: Career, level: Level): string {
+  const terms = offerTerms(c.circuit, level);
+  const deal = CONTRACTS[terms.deal];
+  const where = terms.at !== undefined ? `, starting ${rankLabel(terms.at)}` : "";
+  return `a ${deal.label.toLowerCase()} at ${money(startingPurse(c, level))} a fight${where}: ${deal.fights} fights, win ${deal.keep} to be offered another.`;
 }
 
 /** Where you come in at a league you've just signed with, in its words. */
@@ -836,12 +848,14 @@ function arrivedAs(c: Circuit): string {
 export function signWith(c: Career, level: Level): Career {
   // The new league's base matches what your wins already earn you; your popularity's paid on top of that fight by fight,
   // so its ceiling holds.
+  // In a bidding war, the lower league's raised purse is the base.
   const { circuit: now } = c;
-  const base = Math.max(PURSE_BASE[level], now.level === "amateur" ? 0 : purse(recordOf(now, PLAYER).wins, now.level, now.purseBase).show);
+  const terms = offerTerms(now, level);
+  const base = terms.war ? startingPurse(c, level) : Math.max(PURSE_BASE[level], now.level === "amateur" ? 0 : purse(recordOf(now, PLAYER).wins, now.level, now.purseBase).show);
   const circuit = promote(c.circuit, level, base > PURSE_BASE[level] ? base : undefined);
   if (circuit === c.circuit) return c;
   const promotion = leagueName(c.home, level);
-  const deal = CONTRACTS.prospect;
+  const deal = CONTRACTS[terms.deal];
   const sport = activeSport(c);
   // A belt kept in a weight class you've left stays in the league you're leaving: it goes vacant.
   const w = weightOf(c);
@@ -854,7 +868,7 @@ export function signWith(c: Career, level: Level): Career {
     ...(sport && { sport: { ...sport, over: "switched" as const } }),
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
-      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}${kept.length ? ` Your ${kept.map(([i]) => WEIGHT_CLASSES[Number(i)].label.toLowerCase()).join(" and ")} belt stays behind and goes vacant.` : ""}` },
+      { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a ${deal.label.toLowerCase()} at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}${kept.length ? ` Your ${kept.map(([i]) => WEIGHT_CLASSES[Number(i)].label.toLowerCase()).join(" and ")} belt stays behind and goes vacant.` : ""}` },
     ],
   });
 }
@@ -927,20 +941,60 @@ function retiredNews(c: Career, after: Circuit): Notice[] {
   });
 }
 
-/** What's changed for you on the circuit after a fight: offers, a new deal, being cut (or dropped a league), or retiring. */
-function careerNews(c: Career, after: Circuit, won: boolean, popularity: number): Notice[] {
+/**
+ * What's changed with the leagues' offers since `c`: new ones (good for `OFFER_TURNS` turns), a lower league raising its
+ * offer when a higher one bids against it, one about to lapse, and the ones that lapsed (a bad loss, or let go too long).
+ */
+function offerNews(c: Career, after: Circuit, popularity: number, badLossBy?: string): Notice[] {
   const before = c.circuit;
-  const promotion = leagueName(c.home, before.level);
+  if (after.away || after.over) return [];
   const news: Notice[] = [];
-  const deal = CONTRACTS.prospect;
-  for (const level of after.bids.filter((l) => !before.bids.includes(l))) {
+  const now = { ...c, circuit: after };
+  const promoted = levelRank(after.level) !== levelRank(before.level);
+  const fresh = after.bids.filter((l) => !before.bids.includes(l));
+  for (const level of fresh) {
+    const terms = offerTerms(after, level);
     news.push({
       from: leagueName(c.home, level),
-      text: `${offerReason(after, level, popularity)}, ${c.name}. We'd like to sign you: a prospect's deal starting at ${money(startingPurse({ ...c, circuit: after }, level))} a fight, ${deal.fights} fights, win at least ${deal.keep} to be offered another. No rush: the offer stands until you sign with someone.`,
+      text: `${offerReason(after, level, popularity)}, ${c.name}. We'd like to sign you: ${offerLine(now, level)}${terms.war ? ` We know ${theLeague(c.home, after.bids.filter((l) => levelRank(l) > levelRank(level)).at(-1)!)} wants you too, so that's our best offer.` : ""} The offer's good for your next ${OFFER_TURNS} fights.`,
       action: "sign",
       level,
     });
   }
+  // A higher league's just come in: every league below it that was already bidding sweetens its offer.
+  if (fresh.length) {
+    const top = Math.max(...fresh.map(levelRank));
+    for (const level of after.bids.filter((l) => !fresh.includes(l) && levelRank(l) < top)) {
+      news.push({
+        from: leagueName(c.home, level),
+        text: `We hear ${theLeague(c.home, LEVELS[top])} is after you, ${c.name}. We'll beat that: ${offerLine(now, level)}`,
+        action: "sign",
+        level,
+      });
+    }
+  }
+  if (promoted) return news;
+  const gone = before.bids.filter((l) => !after.bids.includes(l));
+  for (const level of gone) {
+    news.push({
+      from: leagueName(c.home, level),
+      text: badLossBy
+        ? `Finished by ${badLossBy}, ${c.name}? We're pulling our offer. Win ${COOL_OFF_WINS} more and we'll talk again.`
+        : `You let our offer sit too long, ${c.name}, so it's off the table. Win ${COOL_OFF_WINS} more and we'll take another look.`,
+    });
+  }
+  for (const level of after.bids.filter((l) => !fresh.includes(l) && offerTurnsLeft(after, l) === 1)) {
+    news.push({ from: leagueName(c.home, level), text: `Last call, ${c.name}: our offer's good until your next fight. Sign before then or it lapses.`, action: "sign", level });
+  }
+  return news;
+}
+
+/** What's changed for you on the circuit after a fight: offers, a new deal, being cut (or dropped a league), or retiring. */
+function careerNews(c: Career, after: Circuit, won: boolean, popularity: number, badLossBy?: string): Notice[] {
+  const before = c.circuit;
+  const promotion = leagueName(c.home, before.level);
+  const news: Notice[] = [];
+  news.push(...offerNews(c, after, popularity, badLossBy));
   const k = after.contract;
   const old = before.contract;
   const dropped = levelRank(after.level) < levelRank(before.level);
@@ -1053,7 +1107,9 @@ function recordResult(before: Career, r: FightResult): Career {
   const card = c.circuit.card?.number;
   const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: r.title, at: Date.now(), card, level, month: card !== undefined ? monthOf(c.circuit, card) : undefined, weightClass: weightOf(c).current }, ...c.history];
   const streak = winStreak({ ...c, history });
-  const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1));
+  // Finished by someone outside the top 10: the fans take it harder, and every offer you had lapses (see `completeCard`).
+  const bad = !!c.inFight && badLoss(c.circuit, c.inFight.opponentId, r.outcome, r.method);
+  const popularity = addPopularity(c.popularity, popularityGain(level, r.outcome, r.method, r.title, streak) * (rivalry ? RIVAL_POP : 1) * (bad ? BAD_LOSS_POP : 1));
   const circuit = completeCard(c.circuit, r, popularity.score);
   const aged = aging(c, paid.training, circuit);
   const superfights = superfightOffer(c, circuit, history);
@@ -1070,7 +1126,8 @@ function recordResult(before: Career, r: FightResult): Career {
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
       ...crewWalked(paid.payday.crewLeft),
-      ...careerNews(c, circuit, r.outcome === "win", popularity.score),
+      ...careerNews(c, circuit, r.outcome === "win", popularity.score, bad ? r.opponent : undefined),
+      ...(bad ? [{ from: "Coach Davis", text: `Finished by ${r.opponent}, someone outside the top ${TOP_TEN}. That's the kind of loss people remember, ${c.name}: it's cost you double with the fans.` }] : []),
       ...(superfights ? [{ ...superfightCall(superfights.offer!, c.name), action: "superfight" as const }] : []),
       ...(shortNotice ? [{ ...shortNoticeText(c, circuit, shortNotice), action: "shortNotice" as const }] : []),
       ...retirementNews(c, circuit),
@@ -1161,7 +1218,7 @@ function recordShortNotice(before: Career, r: FightResult): Career {
   const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: false, at: Date.now(), card, level: s.level, shortNotice: true, month: card !== undefined ? monthOf(c.circuit, card) : undefined, weightClass: weightOf(c).current }, ...c.history];
   // A loss on short notice costs you nothing with the fans either.
   const popularity = addPopularity(c.popularity, r.outcome === "loss" ? 0 : popularityGain(s.level, r.outcome, r.method, false, winStreak({ ...c, history })));
-  const without = completeCardWithout(c.circuit, popularity.score);
+  const without = completeCardWithout(c.circuit, popularity.score, false, won);
   const circuit = won ? withBid(without, s.level) : without;
   const aged = aging(c, paid.training, circuit);
   const them = r.opponent;
@@ -1178,7 +1235,7 @@ function recordShortNotice(before: Career, r: FightResult): Career {
       ...crewWalked(paid.payday.crewLeft),
       ...(won ? [] : [{ from: "Coach Davis", text: r.outcome === "draw" ? `A draw with ${them} on short notice, ${c.name}. Not bad at all, and it's off your record. Back to work.` : `${them} was a step up on no notice, ${c.name}. It's off your record and your contract: we learn from it and go again.` }]),
       // A win's news is the offer it earned; nothing about your contract, which didn't see this fight.
-      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === s.level ? { ...n, text: `You stepped up on short notice and beat ${them}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
+      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === s.level && n.text.includes("We'd like") ? { ...n, text: `You stepped up on short notice and beat ${them}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
       ...retirementNews(c, circuit),
       ...aged.notices,
     ],
