@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
+  CALL_OUT_RANGE, COOL_OFF_WINS, offerTerms, offerTurnsLeft, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
@@ -12,7 +12,7 @@ import type { CardKind, Phase } from "../engine";
 import { ATTRIBUTES, GYMS, PURSE_CEILING, buildOf, money, purse } from "../career/gyms";
 import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
-import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNotice, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
+import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNotice, activeSport, offerLine, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
@@ -1945,7 +1945,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
   const askLeague = (level: Level, then?: () => void) =>
     setSigning({
       title: `Sign with ${theLeague(career.home, level)}?`,
-      terms: `${CONTRACTS.prospect.label} at ${money(startingPurse(career, level))} a fight: ${CONTRACTS.prospect.fights} fights, win ${CONTRACTS.prospect.keep} to be offered another.`,
+      terms: offerLine(career, level).replace(/^a /, "A "),
       warning: `You'd leave ${sport ? sportLabel(sport.sport).toLowerCase() : theLeague(career.home, circuit.level)} for good.${!sport && champLeaving ? " Your belt stays behind and goes vacant." : ""}`,
       sign: () => { onSignWith(level); then?.(); },
     });
@@ -2104,9 +2104,10 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
 
             {bids.slice().reverse().map((level) => (
               <div key={level} className="lobby-card fight-night">
-                <strong>{TheLeague(career.home, level)} wants to sign you</strong>
+                <strong>{TheLeague(career.home, level)} wants to sign you{offerTerms(circuit, level).war ? " · Bidding war" : ""}</strong>
                 <span className="muted">
-                  {CONTRACTS.prospect.label} at {money(startingPurse(career, level))} a fight: {CONTRACTS.prospect.fights} fights, win {CONTRACTS.prospect.keep} to be offered another.{" "}
+                  {offerLine(career, level).replace(/^a /, "A ")}{" "}
+                  {sport ? "" : offerTurnsLeft(circuit, level) > 1 ? `Good for your next ${offerTurnsLeft(circuit, level)} fights. ` : `Last call: it lapses after your next fight, and they won't ask again until you've won ${COOL_OFF_WINS} more. `}
                   {career.inFight ? "Sign once your signed fight's done." : `You'd leave ${sport ? sportLabel(sport.sport).toLowerCase() : theLeague(career.home, circuit.level)} for good.`}
                 </span>
                 <button className="primary" disabled={!!career.inFight} onClick={() => askLeague(level)}>Sign</button>
