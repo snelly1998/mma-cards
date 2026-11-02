@@ -1454,3 +1454,10 @@ footer { border-top: 2px solid #1d2027; }
   .booth-text { font-size: 12px; }
   .booth-name { font-size: 11px; }
 }
+
+/* Steroid cycling: your status with the testers, and the gossip on CPU profiles. */
+.lobby-card.juice-status { width: auto; max-width: 520px; margin: 0 auto 12px; }
+.lobby-card.juice-status.hot { box-shadow: inset 0 0 0 2px #7fc94a, 0 3px 0 var(--ink) !important; }
+.lobby-card.juice-status.banned { box-shadow: inset 0 0 0 2px #d9534f, 0 3px 0 var(--ink) !important; }
+.juice-clock { font-family: var(--pixel); color: #9be05e; letter-spacing: 0.05em; }
+.juice-note { color: #c8e6a8; }

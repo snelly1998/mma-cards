@@ -5,7 +5,7 @@ import type { AttackCard, CardKind, Commit, Decision, FighterId, GameEvent, Game
 import { STYLE_BOTS, heuristicBot, randomBot } from "../ai";
 import { PLAYER, champion, fighter, isInternational, monthLabel, monthOf, playerBout, tellChance, cpuBuild, cpuFighter } from "../career/circuit";
 import { veteranLook } from "../career/wear";
-import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew } from "../career/store";
+import { activeSport, declineAbcd, enterAbcd, signAbcdRound, activeWorlds, declineWorlds, enterWorlds, signWorldsMatch, changeGym, changeWeightClass, weightPenalty, deleteCareer, signSportFight, signSuperfight, declineSuperfight, signShortNotice, declineShortNotice, sitOutFight, dismissNotice, fightProgress, learnMove, levelMove, loadCareer, newCareer, playerBuild, retireInto, recordFight, recordSummary, saveCareer, setMoveCopies, signFight, toggleCareerPerk, signWith, spendPoint, takeMic, signSponsor, declineSponsor, playerCorner, hireCrew, releaseCrew, buyCycle, comeOffCycle } from "../career/store";
 import { cornerBonus, sportCrew } from "../career/crew";
 import { fightDeck } from "../career/moves";
 import { WORLDS_ROUNDS, sportDeck, sportKit, sportLabel, sportRounds } from "../career/sport";
@@ -400,6 +400,7 @@ export function App() {
               <CareerHub career={career} onSign={signCareerFight} onSignSport={() => !career.inFight && updateCareer(signSportFight(career))} onSuperfight={(take) => !career.inFight && updateCareer(take ? signSuperfight(career) : declineSuperfight(career))} onShortNotice={(take) => !career.inFight && updateCareer(take ? signShortNotice(career) : declineShortNotice(career))} onAbcd={(a) => updateCareer(a === "enter" ? enterAbcd(career) : a === "decline" ? declineAbcd(career) : signAbcdRound(career))} onWorlds={(what) => updateCareer(what === "enter" ? enterWorlds(career) : what === "decline" ? declineWorlds(career) : signWorldsMatch(career))} onSitOut={() => !career.inFight && updateCareer(sitOutFight(career))} onFight={startCareerFight} onTowel={towelUnfinished} onRetire={() => { setRetiring(true); window.scrollTo(0, 0); }} onWipe={() => updateCareer(null)} onChangeLook={(look) => updateCareer({ ...career, look })} onNickname={(id) => updateCareer(setNickname(career, id))}
                 onChangeWeight={(to) => updateCareer(changeWeightClass(career, to))}
                 onJoinGym={(id) => updateCareer(changeGym(career, id))}
+                onJuice={(a) => updateCareer(a === "stop" ? comeOffCycle(career) : buyCycle(career, a.buy, a.doc))}
                 onTrain={(attr) => updateCareer(spendPoint(career, attr))}
                 onCrew={(change) => updateCareer("hire" in change ? hireCrew(career, change.hire) : releaseCrew(career, change.release))}
                 onLearn={(id) => updateCareer(learnMove(career, id))}
@@ -545,7 +546,7 @@ function Footer() {
 }
 
 /** Shown on the title screen. Every update bumps it. */
-const VERSION = "V0.981";
+const VERSION = "V0.99";
 
 /** The basics lead into the advanced drills. */
 const NEXT_TUTORIAL: Record<TutorialKind, TutorialKind | null> = { basic: "advanced", advanced: null };
