@@ -15,6 +15,8 @@ import { afterFight, newContract } from "./contracts";
 import { GYM_PERK_SLOTS, MOVE_TIERS, WINS_PER_PERK_SLOT, XP_PER_WIN, levelCost } from "./moves";
 import type { Contract } from "./contracts";
 import { cornerBonus, cpuCrew } from "./crew";
+import { CARDS_PER_TURN, CPU_HEAVY, CPU_START, CYCLES, banTurns, cpuCaughtOdds, cpuCycle, cpuCycleHealth, tickCpuCycle } from "./juice";
+import type { CpuCycle, CycleKind } from "./juice";
 
 export type Outcome = "win" | "loss" | "draw";
 /** How it ended: the engine's reasons, or "towel" for a forfeit. */
@@ -160,7 +162,7 @@ export function healthRange(level: Level): [number, number] {
 export function cpuBuild(f: CircuitFighter): { health: number; stamina: number; areas: Record<Area, number> } {
   const t = (k: Trainable) => f.trained?.[k] ?? 0;
   return {
-    health: f.health,
+    health: f.health + cpuCycleHealth(f.cycle),
     stamina: DEFAULT_CONFIG.maxStamina + t("stamina"),
     areas: Object.fromEntries(AREAS.map((a) => [a, DEFAULT_CONFIG.areaHealth + t(a)])) as Record<Area, number>,
   };
@@ -372,6 +374,14 @@ export interface CircuitFighter {
   /** One of your own fighters, retired (see `retirePlayer`), and the country they represented. */
   yours?: boolean;
   country?: string;
+  /** On a cycle, or still coming off one (see juice.ts). */
+  cycle?: CpuCycle | null;
+  /** Cycles they've taken, of each kind (unset: none). */
+  cycles?: Partial<Record<CycleKind, number>>;
+  /** The cards they failed a drug test on, oldest first (unset: never). */
+  busts?: number[];
+  /** A third failed test: banned for life, and gone from the circuit. */
+  banned?: boolean;
 }
 
 export interface FighterRecord {
@@ -401,6 +411,8 @@ export interface BoutResult {
   /** The round it ended in, and the seconds gone on that round's clock. */
   round?: number;
   seconds?: number;
+  /** Overturned to a no contest: the winner failed a drug test (`winner` is "draw"). */
+  nc?: boolean;
 }
 
 export interface FightCard {
@@ -424,6 +436,8 @@ export interface LoggedBout {
   /** When it ended, as on `BoutResult` (unset on bouts logged before times were kept). */
   round?: number;
   seconds?: number;
+  /** Overturned to a no contest after a failed drug test. */
+  nc?: boolean;
 }
 
 /** One level's league: its rankings, everyone's record in it, and its belt. */
@@ -488,6 +502,8 @@ export interface Circuit {
   weights?: [number, number];
   /** You came in as a champion from another weight class: your next fight is with this one's champion, for the belt. */
   titleShot?: boolean;
+  /** CPU fighters serving a ban, out of the rankings: the card they're back for, by id (unset: nobody). */
+  suspended?: Record<string, number>;
 }
 
 // ---------- Randomness ----------
@@ -886,11 +902,11 @@ export function signBout(c: Circuit, opponent: string | null, out = false, quick
   const r = rng(c.rng);
   const matched = LEVELS.map((level) => matchDivision(c, level, r, level === c.level && !c.away ? opponent : null, level === c.level && !c.away && out, managed));
   const between: FightCard = { number: c.held + 1, bouts: matched.flatMap((m) => m.between), before: rankingsNow(c) };
-  const played = playOut({ ...c, rng: r.state }, between, undefined, quick);
   // The rankings from before the card in between, so the hub shows how everyone moved over both.
   const card: FightCard = { number: c.held + 2, bouts: matched.flatMap((m) => m.mine), before: rankingsNow(c) };
-  // Anyone signed on your card fights on it before they retire.
+  // Anyone signed on your card fights on it before they retire (or get banned).
   const onCard = new Set(card.bouts.flatMap((b) => [b.red, b.blue]));
+  const played = playOut({ ...c, rng: r.state }, between, undefined, quick, {}, onCard, managed);
   const next = retirements({ ...played.circuit, held: between.number }, onCard);
   return { ...next, interim: played.card, card, offers: [] };
 }
@@ -898,7 +914,7 @@ export function signBout(c: Circuit, opponent: string | null, out = false, quick
 // ---------- Results ----------
 
 /** Put one bout's result on the records, and move the rankings: beat someone ranked above you and you take their spot. */
-function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: number): Circuit {
+function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: number, nc = false): Circuit {
   const d = c.divisions[b.level];
   const records = { ...d.records };
   for (const id of [b.red, b.blue]) {
@@ -908,8 +924,9 @@ function applyResult(c: Circuit, b: Bout, winner: string | "draw", cardNumber: n
     records[id] = {
       wins: rec.wins + (won ? 1 : 0),
       losses: rec.losses + (lost ? 1 : 0),
-      draws: rec.draws + (winner === "draw" ? 1 : 0),
-      streak: won ? rec.streak + 1 : 0,
+      // A no contest goes on nobody's record, and breaks nobody's streak.
+      draws: rec.draws + (winner === "draw" && !nc ? 1 : 0),
+      streak: won ? rec.streak + 1 : nc ? rec.streak : 0,
       lastCard: cardNumber,
       lastOpponent: opponentIn(b, id),
     };
@@ -968,27 +985,121 @@ const ROUND_SECONDS = 300;
  * `managed` says (by either corner's id); the rest are simulated: fought out by the bots, or decided at a glance if
  * it's `quick` (see `quickResult`).
  */
-function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number }, quick = false, managed: Record<string, BoutResult> = {}): { circuit: Circuit; card: FightCard } {
+function playOut(c: Circuit, card: FightCard, mine?: { outcome: Outcome; method: Method; round?: number; seconds?: number; nc?: boolean }, quick = false, managed: Record<string, BoutResult> = {}, protect: Set<string> = new Set(), team: Set<string> = new Set(Object.keys(managed))): { circuit: Circuit; card: FightCard } {
   const r = rng(c.rng);
-  let next: Circuit = { ...c };
+  // Before the card: anyone back from a ban rejoins, and everyone's cycle moves on (and some start one). Gym mode's
+  // fighters (`team`) stay clean: their gym doesn't go to the Doc.
+  const cycled = cycleCard(backFromBans(c, card.number), r, card.number, team);
+  let next: Circuit = { ...cycled };
+  const busted: { id: string; kind: CycleKind }[] = [];
   const bouts = card.bouts.map((b): Bout => {
     let result: Bout["result"];
     if (mine && (b.red === PLAYER || b.blue === PLAYER)) {
       const opponent = opponentIn(b, PLAYER);
-      result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds };
+      result = { winner: mine.outcome === "draw" ? "draw" : mine.outcome === "win" ? PLAYER : opponent, method: mine.method, round: mine.round, seconds: mine.seconds, ...(mine.nc && { nc: true }) };
     } else if (managed[b.red] ?? managed[b.blue]) {
       result = managed[b.red] ?? managed[b.blue];
     } else {
-      const [red, blue] = [fighter(c, b.red)!, fighter(c, b.blue)!];
-      const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(c, red), cpuFighter(c, blue)], r.seed(), b.rounds);
+      const [red, blue] = [fighter(cycled, b.red)!, fighter(cycled, b.blue)!];
+      const auto = quick ? quickResult(r, red, blue, b.rounds) : autoFight([cpuFighter(cycled, red), cpuFighter(cycled, blue)], r.seed(), b.rounds);
       result = { winner: auto.winner === "draw" ? "draw" : auto.winner === 0 ? b.red : b.blue, method: auto.method, round: auto.round, seconds: auto.seconds };
+      // The post-fight drug tests: a winner who fails it has the win overturned to a no contest.
+      for (const id of [b.red, b.blue]) {
+        const f = fighter(cycled, id)!;
+        if (protect.has(id) || r.next() >= cpuCaughtOdds(f.cycle, b.level, f.busts?.length ?? 0)) continue;
+        busted.push({ id, kind: f.cycle!.kind });
+        if (result.winner === id) result = { ...result, winner: "draw", nc: true };
+      }
     }
-    next = applyResult(next, b, result.winner, card.number);
+    next = applyResult(next, b, result.winner, card.number, !!result.nc);
     for (const id of [b.red, b.blue]) next = grow(next, r, id, result.winner === id, card.number);
     return { ...b, result };
   });
+  for (const { id, kind } of busted) next = bustFighter(next, id, card.number, kind, r);
   const played = { ...card, bouts };
   return { circuit: { ...next, rng: r.state, log: [...next.log, ...logCard(played)] }, card: played };
+}
+
+// ---------- Cycling ----------
+
+/** Who's in a ranking somewhere: the fighters who can start a cycle. */
+function active(c: Circuit): Set<string> {
+  return new Set(LEVELS.flatMap((l) => c.divisions[l].rankings));
+}
+
+/** A card's worth of cycling: every cycle moves on a card, and some clean fighters start one (see `CPU_START`). */
+function cycleCard(c: Circuit, r: Rng, card: number, team: Set<string> = new Set()): Circuit {
+  const ranked = active(c);
+  let changed = false;
+  const fighters = c.fighters.map((f) => {
+    if (team.has(f.id)) {
+      if (!f.cycle) return f;
+      changed = true;
+      return { ...f, cycle: null };
+    }
+    if (f.cycle) {
+      changed = true;
+      return { ...f, cycle: tickCpuCycle(f.cycle) };
+    }
+    if (f.id === PLAYER || f.yours || !ranked.has(f.id) || f.banned || ageOf(c, f.id, card) >= RETIRE_AGE) return f;
+    if (r.next() >= CPU_START[f.level]) return f;
+    changed = true;
+    const kind: CycleKind = r.next() < CPU_HEAVY ? "heavy" : "light";
+    return { ...f, cycle: cpuCycle(f.level, kind), cycles: { ...f.cycles, [kind]: (f.cycles?.[kind] ?? 0) + 1 } };
+  });
+  return changed ? { ...c, fighters } : c;
+}
+
+/** Anyone whose ban is up by `card` rejoins their league's rankings, at the bottom. */
+function backFromBans(c: Circuit, card: number): Circuit {
+  const due = Object.entries(c.suspended ?? {}).filter(([, until]) => until <= card);
+  if (!due.length) return c;
+  let next: Circuit = { ...c, suspended: Object.fromEntries(Object.entries(c.suspended!).filter(([, until]) => until > card)) };
+  for (const [id] of due) {
+    const f = fighter(next, id);
+    if (!f || f.retired !== undefined) continue;
+    next = { ...next, divisions: { ...next.divisions, [f.level]: onto(next, f.level, id) } };
+  }
+  return next;
+}
+
+/**
+ * A CPU fighter failed a drug test on `card` (on a `kind` cycle): banned by the same rules as you (see `banTurns`), out
+ * of the rankings until it's served (a belt they held goes vacant). A third is for life: they're gone, and a newcomer
+ * takes their place.
+ */
+export function bustFighter(c: Circuit, id: string, card: number, kind: CycleKind, r: Rng = rng(c.rng)): Circuit {
+  const f = fighter(c, id);
+  if (!f || id === PLAYER) return c;
+  const busts = [...(f.busts ?? []), card];
+  const turns = banTurns(busts.length, kind);
+  const level = f.level;
+  const inRankings = c.divisions[level].rankings.includes(id);
+  let next: Circuit = { ...c, fighters: c.fighters.map((x) => (x.id === id ? { ...x, busts, cycle: null } : x)) };
+  if (inRankings) next = { ...next, divisions: { ...next.divisions, [level]: without(next, level, id) } };
+  if (Number.isFinite(turns)) return { ...next, suspended: { ...next.suspended, [id]: card + turns * CARDS_PER_TURN } };
+  const newcomer = debut(next, r, level, f.style);
+  const d = next.divisions[level];
+  return {
+    ...next,
+    rng: r.state,
+    fighters: [...next.fighters.map((x) => (x.id === id ? { ...x, banned: true, retired: card, replacedBy: newcomer.id } : x)), newcomer],
+    divisions: { ...next.divisions, [level]: { ...d, rankings: [...d.rankings, newcomer.id], records: { ...d.records, [newcomer.id]: { ...FRESH } } } },
+  };
+}
+
+/** CPU fighters who failed a drug test on the cards held since `before`, and whether each held a belt then. */
+export function bustedAfter(before: Circuit, after: Circuit): { fighter: CircuitFighter; card: number; wasChamp: boolean; until: number | null }[] {
+  return after.fighters.flatMap((f) => {
+    const card = f.busts?.at(-1);
+    if (card === undefined || card <= before.held || card > after.held) return [];
+    return [{ fighter: f, card, wasChamp: champion(before, f.level) === f.id, until: f.banned ? null : (after.suspended?.[f.id] ?? null) }];
+  });
+}
+
+/** Whether a CPU fighter is serving a ban, and the card they're back for. */
+export function banOf(c: Circuit, id: string): number | null {
+  return c.suspended?.[id] ?? null;
 }
 
 // ---------- Getting older ----------
@@ -1001,8 +1112,11 @@ function grow(c: Circuit, r: Rng, id: string, won: boolean, card: number): Circu
   if (id === PLAYER) return c;
   let f = fighter(c, id)!;
   const room = (f.potential ?? grown(f)) - grown(f);
-  if (room <= 0 || ageOf(c, id, card) >= GROWTH.until) return c;
-  for (let n = Math.min(room, won ? GROWTH.win : GROWTH.other); n > 0; n--) {
+  // A cycle's extra training comes on top, past their potential and their age.
+  const juiced = f.cycle && f.cycle.on > 0 ? CYCLES[f.cycle.kind].points : 0;
+  const natural = room <= 0 || ageOf(c, id, card) >= GROWTH.until ? 0 : Math.min(room, won ? GROWTH.win : GROWTH.other);
+  if (natural + juiced <= 0) return c;
+  for (let n = natural + juiced; n > 0; n--) {
     const k = trainPick(r, f);
     f = k === "hp" ? { ...f, health: f.health + 1 } : { ...f, trained: { ...f.trained, [k]: (f.trained?.[k] ?? 0) + 1 } };
   }
@@ -1164,7 +1278,7 @@ function offseason(c: Circuit, keep: Set<string>): Circuit {
   const active = new Set(LEVELS.flatMap((l) => c.divisions[l].rankings));
   let next: Circuit = {
     ...c,
-    fighters: c.fighters.map((f) => (active.has(f.id) && ageOf(c, f.id) >= GROWTH.declineAge ? { ...f, health: Math.max(GROWTH.floor, f.health - r.int(...GROWTH.decline)) } : f)),
+    fighters: c.fighters.map((f) => (active.has(f.id) && ageOf(c, f.id) >= GROWTH.declineAge - cpuYearsLost(f) ? { ...f, health: Math.max(GROWTH.floor, f.health - r.int(...GROWTH.decline)) } : f)),
   };
   // Everyone's picked from the rankings as they stand, before anyone moves.
   const ups = LEVELS.slice(0, -1).map((level) => movingUp(next, level, keep).slice(0, MOVES_PER_YEAR));
@@ -1193,6 +1307,11 @@ function offseason(c: Circuit, keep: Set<string>): Circuit {
     }
   }
   return { ...next, rng: r.state };
+}
+
+/** Years a CPU fighter's decline starts early for the cycles they've taken (as yours, see `yearsLost`). */
+function cpuYearsLost(f: CircuitFighter): number {
+  return Math.floor((f.cycles?.heavy ?? 0) / CYCLES.heavy.perYear + (f.cycles?.light ?? 0) / CYCLES.light.perYear);
 }
 
 /** The CPU fighters who moved up or down a level after a card (they're at their new level now). */
@@ -1336,7 +1455,7 @@ function demote(c: Circuit): Circuit {
  * can fight next. Cut from a national league, you drop a level; cut from the regionals, your career's over. `popularity`
  * is yours after the fight, for the offers it earns.
  */
-export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number }, popularity = 0, quick = false): Circuit {
+export function completeCard(c: Circuit, mine: { outcome: Outcome; method: Method; round?: number; seconds?: number; nc?: boolean }, popularity = 0, quick = false): Circuit {
   if (!c.card) return c;
   const { circuit: played, card } = playOut(c, c.card, mine, quick);
   let next: Circuit = { ...played, card: null, last: card, held: card.number, idle: 0, titleShot: undefined };
@@ -1444,6 +1563,9 @@ export function stripsNext(c: Circuit): boolean {
 }
 
 /** You stripped of your belt: it's vacant, you're down to `STRIPPED_TO`, and any rematch owed you is off. */
+export function stripBelt(c: Circuit): Circuit {
+  return strip(c);
+}
 function strip(c: Circuit): Circuit {
   const d = c.divisions[c.level];
   const rankings = d.rankings.filter((id) => id !== PLAYER);

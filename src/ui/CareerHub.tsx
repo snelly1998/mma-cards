@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
-  levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
+  banOf, levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
@@ -14,6 +14,9 @@ import type { Attribute, FighterBuild, GymId } from "../career/gyms";
 import { NICKNAMES, earnedNicknames, nicknameOf, nicknameText, withNickname } from "../career/nicknames";
 import { BULK_POWER, CROWD_POP, CUT_HEALTH, MAX_BELTS, RIVAL_POP, activeShortNotice, activeSport, activeWorlds, worldsInvite, cantChangeWeight, cantRetire, heldBelts, currentPurse, playerBuild, playerRecords, recordLine, recordSummary, startingPurse, weightOf, weightPenalty } from "../career/store";
 import type { MicChoice } from "../career/store";
+import { banEnds, suspended } from "../career/store";
+import { CYCLES, CYCLE_TURNS, DOCS, cantStartCycle, clearsIn, cycleHealth, detectable, juiceOf, yearsLost } from "../career/juice";
+import type { CycleKind, DocId } from "../career/juice";
 import { BROKEN_FINE, MAX_DEALS, SPONSOR_INDEX, dealProgress, sponsorOffer } from "../career/sponsors";
 import type { Career, FightRecord, Method } from "../career/store";
 import { GYM_PERK_SLOTS, KINDS, MAX_COPIES, MOVE_TIERS, WINS_PER_PERK_SLOT, cantLearn, perkSlots, cantLevel, levelOf, levelCost, levelPerk, moveCost, pileOf, pileSize, pileTotal, shortPiles } from "../career/moves";
@@ -179,6 +182,10 @@ function ChangeLook({ career, onSave }: { career: Career; onSave: (look: FaceLoo
 
 const METHOD: Record<Method, string> = { KO: "KO", submission: "Submission", pin: "Pin", decision: "Decision", towel: "Towel" };
 const RESULT = { win: "W", loss: "L", draw: "D" } as const;
+/** A result as the record shows it: a no contest (a failed drug test) instead of a draw. */
+function resultMark(outcome: "win" | "loss" | "draw", nc?: boolean): string {
+  return nc ? "NC" : RESULT[outcome];
+}
 
 /** Wins (or losses) by each method, e.g. "2 KO · 1 Sub". */
 function byMethod(history: FightRecord[], outcome: "win" | "loss"): string {
@@ -502,7 +509,7 @@ const METHOD_LONG: Record<Method, string> = { KO: "KO/TKO", submission: "Submiss
 /** "KO/TKO · R1 3:14" (the time's left off bouts from before times were kept). */
 function resultLine(r: NonNullable<Bout["result"]>): string {
   const when = r.round ? ` · R${r.round} ${formatClock(r.seconds ?? 0)}` : "";
-  return `${r.winner === "draw" ? "Draw · " : ""}${METHOD_LONG[r.method]}${when}`;
+  return `${r.nc ? "No contest (failed drug test) · " : r.winner === "draw" ? "Draw · " : ""}${METHOD_LONG[r.method]}${when}`;
 }
 
 /** One side of a bout: their face (ringed and ticked if they won), name and record. */
@@ -632,6 +639,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
         </div>
       </div>
       {f && !f.yours && <p className="muted screen-note">{STYLES[f.style].blurb}</p>}
+      {f && !f.yours && <CpuJuice circuit={circuit} f={f} />}
       {f && !f.yours && !retired && <div className="muted screen-note"><CornerOf circuit={circuit} f={f} /></div>}
       {retired && <p className="muted screen-note">Retired {monthLabel(monthOf(circuit, f!.retired!))}{legend ? ` · one of yours · ${legendLine(legend)}` : ""}</p>}
       <p className="muted screen-note">{formatHeight(look.height ?? AVERAGE.height)} · {formatWeight(look.weight ?? AVERAGE.weight)} · {division(look.weight ?? AVERAGE.weight)}</p>
@@ -655,7 +663,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
               const outcome = b.winner === "draw" ? "draw" : b.winner === id ? "win" : "loss";
               return (
                 <tr key={bouts.length - i}>
-                  <td className={`result-${outcome}`}>{RESULT[outcome]}</td>
+                  <td className={`result-${outcome}`}>{resultMark(outcome, b.nc)}</td>
                   <td>{b.title && "🏆 "}<button className="link" onClick={() => onOpen(opp)}>{nameOf(career, opp)}</button></td>
                   <td>{METHOD[b.method]}</td>
                   <td className="muted">{cardName(career.home, b.card, b.level)}</td>
@@ -670,6 +678,21 @@ function FighterDetail({ career, id, onOpen, onBack }: {
   );
 }
 
+/** A CPU fighter's run-ins with the testers, and the gossip about them. */
+function CpuJuice({ circuit, f }: { circuit: Circuit; f: CircuitFighter }) {
+  const busts = f.busts ?? [];
+  const ban = banOf(circuit, f.id);
+  const juiced = !!f.cycle && f.cycle.on > 0;
+  if (!busts.length && !juiced && !f.banned) return null;
+  return (
+    <p className="muted screen-note juice-note">
+      {f.banned ? "🧪 Banned for life after a third failed drug test." : ban !== null ? `🧪 Suspended for a failed drug test, until ${monthLabel(monthOf(circuit, ban))}.` : ""}
+      {!f.banned && busts.length > 0 && ` ${busts.length} failed drug test${busts.length > 1 ? "s" : ""} on their record (last ${monthLabel(monthOf(circuit, busts[busts.length - 1]))}).`}
+      {juiced && ` 💪 Looks a lot bigger lately (+${CYCLES[f.cycle!.kind].health} health). People are talking.`}
+    </p>
+  );
+}
+
 /** Your trained number for an attribute. */
 function attrValue(build: FighterBuild, attr: Attribute): number {
   return attr === "hp" ? build.health : attr === "stamina" ? build.stamina : build.areas[attr];
@@ -677,18 +700,19 @@ function attrValue(build: FighterBuild, attr: Attribute): number {
 
 /** The Gym screen, in three parts: your gym (money, what the last fight paid, points to put into your fighter, and the gyms you
  * could move to), then your coach and the coaches you could hire, then the same for cutmen. */
-function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
+function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew, onJuice }: {
   career: Career;
   /** A fight's on: points spent now wouldn't count in it, so they wait. */
   midFight: boolean;
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
   onCrew: (change: CrewChange) => void;
+  onJuice: (action: JuiceAction) => void;
 }) {
   const { training: t, payday } = career;
   const build = buildOf(t);
   const gym = GYMS[t.gym];
-  const [view, setView] = useState<"gym" | "coach" | "cutman">("gym");
+  const [view, setView] = useState<"gym" | "coach" | "cutman" | "doc">("gym");
   return (
     <>
       <div className="screen-head"><h2>Gym</h2></div>
@@ -696,8 +720,9 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
         <button className={`card-tab ${view === "gym" ? "active" : ""}`} onClick={() => setView("gym")}>Gym{t.points > 0 && <span className="muted"> {t.points}</span>}</button>
         <button className={`card-tab ${view === "coach" ? "active" : ""}`} onClick={() => setView("coach")}>Coaches</button>
         <button className={`card-tab ${view === "cutman" ? "active" : ""}`} onClick={() => setView("cutman")}>Cutmen</button>
+        <button className={`card-tab ${view === "doc" ? "active" : ""}`} onClick={() => setView("doc")}>The Doc{detectable(career.juice) && <span className="muted"> 💉</span>}</button>
       </div>
-      {view !== "gym" ? <CornerCrew career={career} role={view} midFight={midFight} onCrew={onCrew} /> : <>
+      {view === "doc" ? <DocScreen career={career} onJuice={onJuice} /> : view !== "gym" ? <CornerCrew career={career} role={view} midFight={midFight} onCrew={onCrew} /> : <>
       <div className="career-tiles training-tiles">
         <div className="tile"><span className="muted">Cash</span><strong>{money(t.cash)}</strong></div>
         <div className="tile"><span className="muted">Purse</span><strong>{money(currentPurse(career))} + {money(currentPurse(career))} to win</strong></div>
@@ -770,6 +795,90 @@ function GymScreen({ career, midFight, onJoinGym, onTrain, onCrew }: {
 }
 
 export type CrewChange = { hire: string } | { release: CrewRole };
+export type JuiceAction = { buy: CycleKind; doc: DocId } | "stop";
+
+/** "1 turn", "3 turns". */
+function turns(n: number): string {
+  return `${n} turn${n === 1 ? "" : "s"}`;
+}
+
+/** Where you stand with the testers: on a cycle, coming off one, clean, or banned. */
+function JuiceStatus({ career }: { career: Career }) {
+  const j = juiceOf(career.juice);
+  const c = j.cycle;
+  const health = cycleHealth(j);
+  if (j.banned) return <div className="lobby-card juice-status banned"><strong>🧪 Banned for life</strong><span className="muted">Three failed tests. No league will touch you.</span></div>;
+  if (!c && j.suspended <= 0) return null;
+  return (
+    <div className={`lobby-card juice-status ${detectable(j) ? "hot" : ""}`}>
+      {j.suspended > 0 && <strong>🧪 Suspended until {banEnds(career)}</strong>}
+      {j.suspended > 0 && <span className="muted">{turns(j.suspended)} left on your ban. You still train, but no fights and no purse.</span>}
+      {c && c.on > 0 && <strong>💉 On a {CYCLES[c.kind].label.toLowerCase()}: {turns(c.on)} left</strong>}
+      {c && c.on > 0 && <span className="muted">+{CYCLES[c.kind].points} training point{CYCLES[c.kind].points > 1 ? "s" : ""} every camp, +{CYCLES[c.kind].health} health in the cage.</span>}
+      {c && c.on === 0 && c.crash > 0 && <strong>📉 Crashing: {health} health for {turns(c.crash)}</strong>}
+      {c && detectable(j) && <span className="juice-clock">Clears in {turns(clearsIn(j))}</span>}
+      {c && !detectable(j) && <span className="muted">You'd test clean now.</span>}
+    </div>
+  );
+}
+
+/** The Doc: buy a cycle, come off one, and what you've put in your body so far. */
+function DocScreen({ career, onJuice }: { career: Career; onJuice: (action: JuiceAction) => void }) {
+  const j = juiceOf(career.juice);
+  const cash = career.training.cash;
+  const lost = yearsLost(j);
+  return (
+    <>
+      <p className="muted train-hint">
+        A cycle lasts {CYCLE_TURNS} turns (a fight or a sit-out each). Then you crash for a while, and it stays in your system a few turns more. Every fight
+        can be tested, the bigger leagues most of all, and there are random tests too. Be clean by fight night. Fail one and it's a ban: a year or two the first time,
+        four years the second, life the third.
+      </p>
+      <JuiceStatus career={career} />
+      {j.cycle && j.cycle.on > 0 && (
+        <button className="small" onClick={() => window.confirm("Come off the cycle now? The boost's gone straight away, and the clock to clean starts.") && onJuice("stop")}>
+          Come off it now
+        </button>
+      )}
+      {(Object.keys(DOCS) as DocId[]).map((id) => {
+        const d = DOCS[id];
+        return (
+          <div key={id}>
+            <h3>{d.name}</h3>
+            <p className="muted train-hint">{d.blurb}</p>
+            <div className="gyms">
+              {(Object.keys(CYCLES) as CycleKind[]).map((kind) => {
+                const spec = CYCLES[kind];
+                const why = cantStartCycle(j, cash, kind, id);
+                return (
+                  <div key={kind} className="gym">
+                    <div className="gym-text">
+                      <strong>{spec.label} · {money(d.price[kind])}</strong>
+                      <span className="muted">+{spec.points} training point{spec.points > 1 ? "s" : ""} a camp and +{spec.health} health for {turns(CYCLE_TURNS)}, then −{spec.crash} health for {turns(spec.crashTurns)}. Detectable for {turns(d.window[kind])} after.</span>
+                      <span className="muted">{spec.blurb}</span>
+                    </div>
+                    <button
+                      className="small"
+                      disabled={!!why}
+                      title={why ?? undefined}
+                      onClick={() => window.confirm(`Buy a ${spec.label.toLowerCase()} from ${d.name} for ${money(d.price[kind])}? It starts now.`) && onJuice({ buy: kind, doc: id })}
+                    >
+                      Buy
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      <p className="muted train-hint">
+        Cycles so far: {j.taken.light} light, {j.taken.heavy} heavy. Failed tests: {j.busts}.
+        {lost > 0 ? ` Your body's paying for it: you'll start declining ${lost} year${lost > 1 ? "s" : ""} early.` : " Every heavy cycle (or two light ones) brings your over-35 decline a year sooner."}
+      </p>
+    </>
+  );
+}
 
 /** One seat in your corner between rounds (the coach's or the cutman's): who's in it, what they give back, and who else you could hire. */
 function CornerCrew({ career, role, midFight, onCrew }: { career: Career; role: CrewRole; midFight: boolean; onCrew: (change: CrewChange) => void }) {
@@ -1250,7 +1359,7 @@ function SitOut({ career, onSitOut }: { career: Career; onSitOut: () => void }) 
   const left = STRIP_AFTER - 1 - (circuit.idle ?? 0);
   return (
     <div className="lobby-card sit-out">
-      <strong>Sit this one out</strong>
+      <strong>{suspended(career) ? "Serve a turn of your ban" : "Sit this one out"}</strong>
       <span className="muted">
         Skip a fight and still get your camp at {gym.name}: +{gym.points} training point{gym.points > 1 ? "s" : ""}{gym.fee > 0 ? ` for ${money(gym.fee)}` : ""}{crewFee(career.training) > 0 ? `, and ${money(crewFee(career.training))} for your corner crew` : ""}. No purse.
       </span>
@@ -1353,9 +1462,18 @@ function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome
         <div className="screen-head"><h2>Contracts</h2></div>
         <div className="lobby-card screen-empty">
           <strong>No more fights</strong>
-          <span className="muted">{circuit.over === "cut" ? "The promotion let you go." : "You've retired."}</span>
+          <span className="muted">{career.juice?.banned ? "You're banned for life." : circuit.over === "cut" ? "The promotion let you go." : "You've retired."}</span>
         </div>
         {sponsors}
+      </>
+    );
+  if (suspended(career) && !career.inFight)
+    return (
+      <>
+        <div className="screen-head"><h2>Contracts</h2></div>
+        <JuiceStatus career={career} />
+        {sponsors}
+        <SitOut career={career} onSitOut={onSitOut} />
       </>
     );
   if (career.inFight)
@@ -1763,7 +1881,7 @@ function ProfileScreen({ career, onChangeLook, onNickname, onRetire, onWipe }: {
           <tbody>
             {history.map((h, i) => (
               <tr key={history.length - i}>
-                <td className={`result-${h.outcome}`}>{RESULT[h.outcome]}</td>
+                <td className={`result-${h.outcome}`} title={h.busted ? "You failed the drug test after this one" : undefined}>{resultMark(h.outcome, h.nc)}{h.busted && " 🧪"}</td>
                 <td>
                   {h.title && (h.worlds ? "🥇 " : "🏆 ")}{h.opponent}{h.event ? <span className="league-tag">{h.event.toUpperCase()}</span> : h.worlds ? <span className="league-tag">WORLDS</span> : h.sport ? <span className="league-tag">{sportLabel(h.sport).toUpperCase()}</span> : h.level && h.level !== "amateur" && <span className="league-tag">{leagueShort(h.level).toUpperCase()}</span>}
                   {h.weightClass !== undefined && h.weightClass !== weightOf(career).natural && <span className="league-tag">{WEIGHT_CLASSES[h.weightClass].label.toUpperCase()}</span>}
@@ -1863,7 +1981,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 /** Your career: a status bar, a tab bar, and the screen for the tab picked (fight night, gym, contracts, rankings, your profile). */
-export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNotice, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
+export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNotice, onAbcd, onSitOut, onWorlds, onFight, onTowel, onRetire, onWipe, onChangeLook, onNickname, onChangeWeight, onJoinGym, onTrain, onCrew, onJuice, onLearn, onLevel, onCopies, onPerk, onDismiss, onSignWith, onSponsor, onExit }: {
   career: Career;
   /** Sign to fight an opponent on offer. */
   onSign: (opponentId: string) => void;
@@ -1894,6 +2012,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
   onJoinGym: (id: GymId) => void;
   onTrain: (attr: Attribute) => void;
   onCrew: (change: CrewChange) => void;
+  /** Buy a cycle from the Doc, or come off yours. */
+  onJuice: (action: JuiceAction) => void;
   onLearn: (id: string) => void;
   onLevel: (id: string) => void;
   onCopies: (id: string, n: number) => void;
@@ -2093,10 +2213,11 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
           <>
             <div className="screen-head"><h2>{league}</h2></div>
             <p className="muted screen-note">{monthLabel(monthOf(circuit, circuit.held))}{!sport && ` · ${WEIGHT_CLASSES[weight.current].label}`}{!sport && penaltyLine(career) && ` · ${penaltyLine(career)}`}</p>
+            <JuiceStatus career={career} />
 
             {circuit.over && (
               <div className="lobby-card fight-night">
-                <strong>{circuit.over === "cut" ? `Cut by ${theLeague(career.home, circuit.level)}` : `Retired at ${ageOf(circuit)}`}</strong>
+                <strong>{career.juice?.banned ? "Banned for life" : circuit.over === "cut" ? `Cut by ${theLeague(career.home, circuit.level)}` : `Retired at ${ageOf(circuit)}`}</strong>
                 <span className="muted">Your career's over: {recordSummary(career)}. Make your next fighter: they start out in this same world.</span>
                 <button className="primary" onClick={onRetire}>Make your next fighter</button>
               </div>
@@ -2216,7 +2337,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
 
             {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && shortNotice && <ShortNoticeContract career={career} onTake={onShortNotice} />}
 
-            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && (
+            {!career.inFight && !circuit.over && !worlds && !career.abcd?.run && !sport && !suspended(career) && (
               <div className="lobby-card fight-night">
                 <strong>No fight signed</strong>
                 <span className="muted">{circuit.offers.length} contracts on offer for {cardName(career.home, nextPlayerCard(circuit), circuit.level)}.</span>
@@ -2256,7 +2377,7 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
               ))}
           </>
         )}
-        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} onCrew={onCrew} />}
+        {tab === "gym" && <GymScreen career={career} midFight={!!unfinished} onJoinGym={onJoinGym} onTrain={onTrain} onCrew={onCrew} onJuice={onJuice} />}
         {tab === "moves" && <MovesScreen career={career} midFight={!!unfinished} onLearn={onLearn} onLevel={onLevel} onCopies={onCopies} onPerk={onPerk} />}
         {tab === "contracts" &&
           (profiles.length > 0 ? (

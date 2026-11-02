@@ -4,8 +4,8 @@ import { DEFAULT_CONFIG, LOUD_LOSS_POP, PERK_INDEX, boutLength, freshAreas } fro
 import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
-  arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
+  arriveAt, callOut, monthLabel, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
+  STRIP_AFTER, STRIPPED_TO, bustFighter, bustedAfter, stripBelt, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -34,6 +34,8 @@ import { HALL_OF_FAME, hallOfFame } from "./hallOfFame";
 import type { Legend } from "./hallOfFame";
 import { lookFromName } from "../sprites/face";
 import { wearFight } from "./wear";
+import { CYCLES, DOCS, EVENT_TEST_ODDS, TEST_ODDS, banLabel, banTurns, cantStartCycle, cpuCaughtOdds, cycleHealth, detectable, fightTestOdds, juiceOf, randomTestOdds, roll, startCycle, stopCycle, tickJuice, yearsLost } from "./juice";
+import type { CycleKind, DocId, Juice } from "./juice";
 import type { FaceLook } from "../sprites/face";
 import { addStats, emptyStats } from "../ui/stats";
 import type { FighterStats } from "../ui/stats";
@@ -100,6 +102,8 @@ export interface Career {
   /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
   nicknames?: string[];
   nickname?: string;
+  /** Steroid cycling: the cycle you're on, the ones you've taken, failed tests and bans (unset: never touched it). */
+  juice?: Juice;
 }
 
 /**
@@ -168,7 +172,7 @@ function withWorldsInvite(c: Career): Career {
 /** Say yes to the world championships: they take your next fight's place (the cards go on without you), and then it's the bracket. */
 export function enterWorlds(c: Career): Career {
   const w = worldsInvite(c);
-  if (!w || c.inFight) return c;
+  if (!w || c.inFight || suspended(c)) return c;
   const passed = sitOutFight(c, true);
   return { ...passed, worlds: { ...w, entered: true }, notices: passed.notices.filter((n) => n.action !== "worlds") };
 }
@@ -239,6 +243,10 @@ export interface FightRecord {
   /** When it was (months counted from year 0), and the weight class (unset on fights from before weight classes). */
   month?: number;
   weightClass?: number;
+  /** Overturned to a no contest: you (or they) failed the drug test after it. */
+  nc?: boolean;
+  /** You failed the drug test after it. */
+  busted?: boolean;
 }
 
 const DB = "king-of-the-hexagon";
@@ -374,8 +382,9 @@ export function isGsp(name: string): boolean {
 export function playerBuild(c: Career): FighterBuild {
   const build = buildOf(c.training);
   const built = isGsp(c.name) ? { ...build, ...GSP } : build;
-  const { health } = weightPenalty(c);
-  return health ? { ...built, health: built.health - health } : built;
+  // A weight cut costs health; a cycle adds some (or costs some, crashing off it).
+  const health = cycleHealth(c.juice) - weightPenalty(c).health;
+  return health ? { ...built, health: built.health + health } : built;
 }
 
 /** The most belts you can hold at once, in different weight classes. */
@@ -683,7 +692,7 @@ export function dismissNotice(c: Career, index: number): Career {
 
 /** Sign to fight `opponentId` on the next card: the card in between is fought now, yours when you advance to it. */
 export function signFight(c: Career, opponentId: string): Career {
-  if (activeWorlds(c) || c.abcd?.run) return c;
+  if (activeWorlds(c) || c.abcd?.run || suspended(c)) return c;
   const circuit = signBout(c.circuit, opponentId);
   const aged = aging(c, c.training, circuit);
   return withAbcd({
@@ -698,7 +707,7 @@ export function signFight(c: Career, opponentId: string): Career {
 /** Sign for your next boxing or wrestling match: the cards in between are fought now, and time moves on as for MMA. */
 export function signSportFight(c: Career): Career {
   const sport = activeSport(c);
-  if (!sport || c.inFight || c.circuit.over || activeWorlds(c) || c.abcd?.run) return c;
+  if (!sport || c.inFight || c.circuit.over || activeWorlds(c) || c.abcd?.run || suspended(c)) return c;
   const circuit = signBout(c.circuit, null);
   const aged = aging(c, c.training, circuit);
   const { next } = sport;
@@ -743,7 +752,7 @@ function withAbcd(c: Career): Career {
 /** Take the ABCD's invitation: the bracket's drawn, and your first round's next. Not with a fight signed. */
 export function enterAbcd(c: Career): Career {
   const a = c.abcd;
-  if (a?.invite == null || c.inFight || c.circuit.over) return c;
+  if (a?.invite == null || c.inFight || c.circuit.over || suspended(c)) return c;
   const run = { year: a.invite, won: 0, field: abcdField(c.circuit.rng ^ 0xabcd, a.invite) };
   return { ...c, abcd: { ...a, invite: null, run }, notices: c.notices.filter((n) => n.action !== "abcd") };
 }
@@ -774,6 +783,8 @@ export function sitOutFight(c: Career, worlds = false): Career {
       from: "Coach Davis",
       text: fc.droppedFrom
         ? `${GYMS[fc.droppedFrom].name} let you go: you couldn't cover their ${money(GYMS[fc.droppedFrom].fee)} fee. We'll do your camp here instead, free of charge: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`
+        : suspended(c)
+          ? `Another turn on the sidelines. We still trained you at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`
         : worlds
           ? `The World Championships it is. We'll get you ready at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}. Spend them before the first round.`
           : `No fight this time, but no days off either. Your camp at ${GYMS[fc.gym].name}${fc.fee > 0 ? ` (${money(fc.fee)})` : ""}: +${fc.points} training point${fc.points > 1 ? "s" : ""}.`,
@@ -798,8 +809,8 @@ function holdTurn(career: Career, training: Training, coach: Notice[]): Career {
   } else if (stripsNext(circuit)) {
     news.push({ from: league, text: `You've sat out ${circuit.idle} turns in a row, ${c.name}. Defend the belt next time or we'll strip you of it.` });
   }
-  // The weight classes you've left go on too.
-  return withAbcd(withWorldsInvite(caughtUp(awardAchievements({
+  // The weight classes you've left go on too. And a turn's gone by on your cycle.
+  return juiceTurn(withAbcd(withWorldsInvite(caughtUp(awardAchievements({
     ...c,
     circuit,
     training: aged.training,
@@ -810,7 +821,7 @@ function holdTurn(career: Career, training: Training, coach: Notice[]): Career {
       ...(circuit.away ? [] : retirementNews(c, circuit)),
       ...aged.notices,
     ],
-  }))));
+  })))));
 }
 
 /** What you make a fight now: the purse your league pays for your wins there, or for your popularity if that's more. */
@@ -883,7 +894,8 @@ function offerReason(after: Circuit, level: Level, pop: number): string {
  */
 function aging(c: Career, training: Training, after: Circuit): { training: Training; notices: Notice[] } {
   const cards = Array.from({ length: after.held - c.circuit.held }, (_, i) => c.circuit.held + 1 + i);
-  const years = cards.filter((n) => opensYear(after, n) && ageOf(after, PLAYER, n) >= DECLINE_AGE);
+  // Every cycle you've taken brings it on sooner (see `yearsLost`).
+  const years = cards.filter((n) => opensYear(after, n) && ageOf(after, PLAYER, n) >= DECLINE_AGE - yearsLost(c.juice));
   if (years.length === 0) return { training, notices: [] };
   const aged = years.reduce((t) => age(t), training);
   const lost = (k: "hp" | "stamina") => training.trained[k] - aged.trained[k];
@@ -910,12 +922,12 @@ function retirementNews(c: Career, after: Circuit): Notice[] {
     }
     return [];
   });
-  return [...moves, ...retiredNews(c, after)];
+  return [...moves, ...retiredNews(c, after), ...bustNews(c, after)];
 }
 
 function retiredNews(c: Career, after: Circuit): Notice[] {
   const cards = Array.from({ length: after.held - c.circuit.held }, (_, i) => c.circuit.held + 1 + i);
-  const gone = cards.flatMap((n) => retiredAfter(after, n)).filter((f) => f.level === after.level);
+  const gone = cards.flatMap((n) => retiredAfter(after, n)).filter((f) => f.level === after.level && !f.banned);
   return gone.map((f) => {
     const wasChamp = champion(c.circuit, f.level) === f.id;
     return {
@@ -984,14 +996,19 @@ export interface FightResult {
   /** When it ended: the round, and the seconds gone on its clock. */
   round?: number;
   seconds?: number;
+  /** Overturned to a no contest after a failed drug test (`outcome` is then "draw"). */
+  nc?: boolean;
 }
 
 /**
  * The career after your fight: paid (half as much again for a regional champion who keeps the belt), on your record,
  * and the rest of the card played out around it.
  */
-export function recordFight(before: Career, r: FightResult): Career {
-  return wearFight(loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r), r);
+export function recordFight(before: Career, fought: FightResult): Career {
+  const t = drugTests(before, fought);
+  const r = t.result;
+  const after = wearFight(loudLoss(before, newPerkSlot(before, recordFightResult(before, r)), r), r);
+  return afterTests(before, after, t);
 }
 
 /** Trash Talker and Showboat: run your mouth and lose, and the fans let you hear it. */
@@ -1019,7 +1036,7 @@ function recordFightResult(before: Career, r: FightResult): Career {
       : before.inFight?.sport && activeSport(before) ? recordSportResult(before, r)
       : recordResult(before, r),
   )));
-  const paid = before.inFight?.worlds || before.inFight?.superfight ? after : fightNightBonus(after, r);
+  const paid = before.inFight?.worlds || before.inFight?.superfight || r.nc ? after : fightNightBonus(after, r);
   // No finish, no mic: the fight still counts on every sponsor deal.
   return paid.mic ? paid : settleFight(paid, null);
 }
@@ -1130,7 +1147,7 @@ function shortNoticeText(c: Career, after: Circuit, s: ShortNotice): { from: str
 /** Take the short-notice fight: your own league's next card goes on without you. */
 export function signShortNotice(c: Career): Career {
   const s = activeShortNotice(c);
-  if (!s || c.inFight || activeSport(c) || activeWorlds(c) || c.abcd?.run) return c;
+  if (!s || c.inFight || activeSport(c) || activeWorlds(c) || c.abcd?.run || suspended(c)) return c;
   const circuit = shortNoticeBout(c.circuit, s);
   const aged = aging(c, c.training, circuit);
   return {
@@ -1197,7 +1214,7 @@ function recordShortNotice(before: Career, r: FightResult): Career {
 /** Take the superfight on offer: the next card's held without you while you're in the ring. */
 export function signSuperfight(c: Career): Career {
   const offer = c.superfights?.offer;
-  if (!offer || c.inFight || c.circuit.over || activeSport(c) || c.abcd?.run) return c;
+  if (!offer || c.inFight || c.circuit.over || activeSport(c) || c.abcd?.run || suspended(c)) return c;
   const circuit = signBout(c.circuit, null, true);
   const aged = aging(c, c.training, circuit);
   return {
@@ -1531,4 +1548,172 @@ export function signSponsor(c: Career, id: string): Career {
 /** Turn a sponsor down: they'll ask again in a while. */
 export function declineSponsor(c: Career, id: string): Career {
   return { ...c, sponsorships: declineDeal(c.sponsorships, id, c.history.length), notices: c.notices.filter((n) => !(n.action === "sponsor" && n.sponsor === id)) };
+}
+
+// ---------- Steroid cycling (see juice.ts) ----------
+
+/** Serving a ban (or banned for life): no fights until it's done, only sitting turns out. */
+export function suspended(c: Career): boolean {
+  const j = c.juice;
+  return !!j && (j.suspended > 0 || !!j.banned);
+}
+
+/** The month your ban's up, as the calendar says it (null if you're not banned, or banned for life). */
+export function banEnds(c: Career): string | null {
+  const j = c.juice;
+  if (!j || j.banned || j.suspended <= 0) return null;
+  return monthLabel(monthOf(c.circuit, c.circuit.held + j.suspended * 2));
+}
+
+/** Buy a cycle from a doc and start it now. */
+export function buyCycle(c: Career, kind: CycleKind, doc: DocId): Career {
+  if (cantStartCycle(c.juice, c.training.cash, kind, doc)) return c;
+  const d = DOCS[doc];
+  const spec = CYCLES[kind];
+  const text = `${money(d.price[kind])}, cash. ${spec.label}: ${3} turns of +${spec.points} training point${spec.points > 1 ? "s" : ""} a camp and +${spec.health} health in the cage. When it's done you'll crash a while, and it stays in you ${d.window[kind]} turn${d.window[kind] > 1 ? "s" : ""} after. Get tested before then and you never met me.`;
+  return {
+    ...c,
+    training: { ...c.training, cash: c.training.cash - d.price[kind] },
+    juice: startCycle(c.juice, kind, doc),
+    notices: [...c.notices, { from: d.name, text }],
+  };
+}
+
+/** Come off your cycle early: the boost's gone now, and so's the clock to clean starts. */
+export function comeOffCycle(c: Career): Career {
+  if (!c.juice?.cycle?.on) return c;
+  return { ...c, juice: stopCycle(c.juice) };
+}
+
+interface DrugTests {
+  /** The fight as it goes on the books: a win (or a loss to a cheat) overturned to a no contest. */
+  result: FightResult;
+  /** You failed it, on this cycle. */
+  caught: CycleKind | null;
+  /** Your opponent (a CPU fighter on the circuit) failed theirs. */
+  opponent: { id: string; name: string; kind: CycleKind } | null;
+}
+
+const AGENCY = "🧪 Anti-Doping Agency";
+
+/** The post-fight drug tests: yours (if you're still detectable), and your opponent's if they're a circuit fighter. */
+function drugTests(before: Career, r: FightResult): DrugTests {
+  const f = before.inFight;
+  if (!f) return { result: r, caught: null, opponent: null };
+  const shortLevel = f.shortNotice ? before.shortNotice?.level : undefined;
+  const base = f.worlds ? EVENT_TEST_ODDS.worlds : f.abcd ? EVENT_TEST_ODDS.abcd : f.superfight ? EVENT_TEST_ODDS.superfight : f.sport ? EVENT_TEST_ODDS.sport : TEST_ODDS[shortLevel ?? before.circuit.level];
+  const seed = (before.circuit.rng ^ Math.imul(before.circuit.held + 1, 0x27d4eb2d)) >>> 0;
+  const j = juiceOf(before.juice);
+  const caught = detectable(j) && roll(seed, 1) < fightTestOdds(base, j.busts) ? j.cycle!.kind : null;
+  // Only a fight on the circuit's books gets overturned; the others stand, but the ban's the same.
+  const onCircuit = !f.worlds && !f.abcd && !f.superfight && !f.sport;
+  const them = onCircuit ? fighter(before.circuit, f.opponentId) : undefined;
+  const opponent = them?.cycle && roll(seed, 2) < cpuCaughtOdds(them.cycle, them.level, them.busts?.length ?? 0) ? { id: them.id, name: them.name, kind: them.cycle.kind } : null;
+  const books = onCircuit && !f.shortNotice;
+  const overturned = books && ((caught && r.outcome === "win") || (opponent && r.outcome === "loss"));
+  return { result: overturned ? { ...r, outcome: "draw", nc: true } : r, caught, opponent };
+}
+
+/** The career after a fight, once the tests are back: no contests, bans, and a turn gone by on your cycle. */
+function afterTests(before: Career, after: Career, t: DrugTests): Career {
+  let c = after;
+  if (t.result.nc) {
+    c = { ...c, draws: Math.max(0, c.draws - 1), history: [{ ...c.history[0], nc: true }, ...c.history.slice(1)] };
+  }
+  if (t.opponent) {
+    const card = c.circuit.held;
+    const circuit = bustFighter(c.circuit, t.opponent.id, card, t.opponent.kind);
+    const busts = fighter(circuit, t.opponent.id)?.busts?.length ?? 1;
+    const ban = banLabel(banTurns(busts, t.opponent.kind));
+    const text = `${t.opponent.name} failed their post-fight drug test and is banned ${ban === "for life" ? "for life" : `for ${ban}`}.${t.result.nc && !t.caught ? " Your loss is overturned to a no contest." : ""}`;
+    c = { ...c, circuit, notices: [...c.notices, { from: AGENCY, text }] };
+  }
+  if (t.caught) {
+    const fine = (c.payday?.show ?? 0) + (c.payday?.win ?? 0);
+    return punish({ ...c, history: c.history.length > before.history.length ? [{ ...c.history[0], busted: true }, ...c.history.slice(1)] : c.history }, t.caught, true, fine, !!t.result.nc);
+  }
+  // A world championships or ABCD round isn't a turn of its own.
+  return before.inFight?.worlds || before.inFight?.abcd ? c : juiceTurn(c);
+}
+
+/** The share of the purse a failed test is fined, and of your popularity it costs; and the odds each sponsor walks. */
+export const BUST_FINE = 0.25;
+export const BUST_POP = 0.25;
+export const BUST_SPONSOR = 0.5;
+
+/** You failed a drug test (on a `kind` cycle): banned, stripped, fined, and the fans and sponsors know it. */
+function punish(c: Career, kind: CycleKind, fight: boolean, purseBase: number, overturned: boolean): Career {
+  const j = juiceOf(c.juice);
+  const busts = j.busts + 1;
+  const turns = banTurns(busts, kind);
+  const life = !Number.isFinite(turns);
+  const seed = (c.circuit.rng ^ Math.imul(busts, 0x51ed27)) >>> 0;
+  let circuit = c.circuit;
+  const champ = !circuit.away && champion(circuit) === PLAYER;
+  if (champ) circuit = stripBelt(circuit);
+  if (life) circuit = { ...circuit, over: "cut" };
+  const fine = Math.min(c.training.cash, Math.round(Math.max(purseBase, currentPurse(c)) * BUST_FINE));
+  const lost = Math.round(c.popularity.score * BUST_POP);
+  const walked = c.sponsorships.deals.filter((_, i) => roll(seed, 10 + i) < BUST_SPONSOR);
+  const sport = activeSport(c);
+  const abcdRun = c.abcd?.run;
+  const parts = [
+    fight ? `Your post-fight drug test came back positive, ${c.name}.` : `We knocked on your door unannounced, ${c.name}, and your sample came back positive.`,
+    life ? "That's your third strike: you're banned for life." : `You're suspended for ${banLabel(turns)}, until ${monthLabel(monthOf(circuit, circuit.held + turns * 2))}.`,
+    overturned ? "Your win is overturned to a no contest." : "",
+    champ ? "You've been stripped of your belt." : "",
+    activeWorlds(c) ? "You're disqualified from the World Championships." : "",
+    abcdRun ? "You're disqualified from the ABCD." : "",
+    fine > 0 ? `Fined ${money(fine)}.` : "",
+    lost > 0 ? `The fans turn on you (-${lost} popularity).` : "",
+    walked.length ? `${walked.map((d) => SPONSOR_INDEX[d.sponsor]?.name ?? d.sponsor).join(" and ")} ${walked.length > 1 ? "have" : "has"} dropped you.` : "",
+    !life && busts === 1 ? "A second one's four years. We'll be testing you a lot more from now on." : "",
+  ].filter(Boolean);
+  return awardAchievements({
+    ...c,
+    circuit,
+    juice: { ...j, cycle: null, busts, suspended: life ? 0 : turns, ...(life && { banned: true }) },
+    training: { ...c.training, cash: c.training.cash - fine },
+    popularity: { score: c.popularity.score - lost, last: (c.popularity.last ?? 0) - lost },
+    sponsorships: { ...c.sponsorships, deals: c.sponsorships.deals.filter((d) => !walked.includes(d)) },
+    ...(activeWorlds(c) && { worlds: { ...c.worlds!, over: "out" as const } }),
+    ...(abcdRun && { abcd: { ...c.abcd!, run: null, results: [...c.abcd!.results, { year: abcdRun.year, won: abcdRun.won }] } }),
+    ...(life && sport && { sport: { ...sport, over: "lost" as const } }),
+    // Nobody's calling a banned fighter in on short notice, or for a superfight.
+    shortNotice: null,
+    ...(c.superfights?.offer && !c.inFight && { superfights: { ...c.superfights, offer: null } }),
+    notices: [...c.notices.filter((n) => n.action !== "shortNotice" && n.action !== "superfight"), { from: AGENCY, text: parts.join(" ") }],
+  });
+}
+
+/**
+ * A turn gone by (a fight, or one sat out): a random test if you're still detectable, then the cycle a turn on, with
+ * its training points, and a turn off your ban.
+ */
+function juiceTurn(c: Career): Career {
+  const j = c.juice;
+  if (!j) return c;
+  const seed = (c.circuit.rng ^ Math.imul(c.circuit.held + 7, 0x165667b1)) >>> 0;
+  if (detectable(j) && !j.banned && roll(seed, 3) < randomTestOdds(c.circuit.level, j.busts)) {
+    return punish(c, j.cycle!.kind, false, currentPurse(c), false);
+  }
+  const { juice, points } = tickJuice(j);
+  const notices: Notice[] = [];
+  const was = j.cycle;
+  const now = juice.cycle;
+  const doc = was ? DOCS[was.doc].name : "The Doc";
+  if (points > 0) notices.push({ from: doc, text: `Feeling it? +${points} extra training point${points > 1 ? "s" : ""} from the cycle this camp.${now && now.on === 0 ? ` That's the cycle done. You'll crash for a bit, and you'll test clean in ${now.window} turn${now.window === 1 ? "" : "s"}.` : ""}` });
+  if (was && was.on === 0 && (was.window > 0 || was.crash > 0) && !now) notices.push({ from: doc, text: "You're clean. Nobody can prove a thing." });
+  if (j.suspended > 0 && juice.suspended === 0) notices.push({ from: AGENCY, text: `Your ban's served, ${c.name}. You're cleared to fight again.` });
+  return { ...c, juice, training: { ...c.training, points: c.training.points + points }, notices: [...c.notices, ...notices] };
+}
+
+/** Word of fighters in your league who failed a drug test on the cards held since `c`. */
+function bustNews(c: Career, after: Circuit): Notice[] {
+  return bustedAfter(c.circuit, after)
+    .filter((b) => b.fighter.level === after.level && !after.away)
+    .map(({ fighter: f, wasChamp, until }) => ({
+      from: AGENCY,
+      text: `${wasChamp ? "Champion " : ""}${f.name} has failed a drug test${wasChamp ? " and been stripped of the belt" : ""}: banned ${until === null ? "for life" : `until ${monthLabel(monthOf(after, until))}`}.`,
+    }));
 }

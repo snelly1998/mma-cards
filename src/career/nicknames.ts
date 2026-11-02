@@ -30,6 +30,7 @@ export const NICKNAMES: Nickname[] = [
   { id: "showtime", name: "Showtime", how: "Reach 100 popularity.", earned: (c) => c.popularity.score >= 100 },
   { id: "champ", name: "The Champ", how: "Win a belt.", earned: (c) => c.history.some((h) => h.title && h.outcome === "win") },
   { id: "unbeaten", name: "The Unbeaten", how: "Start your career 15–0.", earned: (c) => c.losses === 0 && c.wins >= 15 },
+  { id: "juice", name: "The Juice", how: "Fail a drug test.", earned: (c) => (c.juice?.busts ?? 0) >= 1 },
 ];
 
 export const NICKNAME_INDEX: Record<string, Nickname> = Object.fromEntries(NICKNAMES.map((n) => [n.id, n]));
