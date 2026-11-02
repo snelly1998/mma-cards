@@ -1736,6 +1736,22 @@ export function canCallOut(c: Circuit, id: string): boolean {
   return id !== champion(c) || titleEligible(c, PLAYER);
 }
 
+/**
+ * Your old foes: fighters in your league now whom you last fought in another league (they've moved up to yours, or you
+ * to theirs). Each one's a rivalry, like a call-out, until you settle it by fighting them here.
+ */
+export function oldFoes(c: Circuit): string[] {
+  if (c.away || c.over) return [];
+  const last = new Map<string, Level>();
+  for (const b of c.log) if (b.red === PLAYER || b.blue === PLAYER) last.set(opponentIn(b, PLAYER), b.level);
+  return divisionOf(c).rankings.filter((id) => id !== PLAYER && last.has(id) && last.get(id) !== c.level);
+}
+
+/** Whether a fight with them is a rivalry: the one you called out, or an old foe from another league. */
+export function isRival(c: Circuit, id: string): boolean {
+  return id === c.rival || oldFoes(c).includes(id);
+}
+
 /** Call someone out: they're your rival, and on offer from now on until you fight them. */
 export function callOut(c: Circuit, id: string): Circuit {
   if (!canCallOut(c, id)) return c;

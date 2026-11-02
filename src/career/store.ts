@@ -5,7 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, monthLabel, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, bustFighter, bustedAfter, stripBelt, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
+  STRIP_AFTER, STRIPPED_TO, bustFighter, bustedAfter, stripBelt, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf, isRival, oldFoes, opponentIn,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -699,7 +699,7 @@ export function signFight(c: Career, opponentId: string): Career {
     ...lapseShortNotice(c),
     circuit,
     training: aged.training,
-    notices: [...lapseShortNotice(c).notices, ...retirementNews(c, circuit), ...aged.notices],
+    notices: [...lapseShortNotice(c).notices, ...retirementNews(c, circuit), ...oldFoeNews(c, circuit), ...aged.notices],
     inFight: { opponentId, opponent: fighter(circuit, opponentId)!.name, title: playerBout(circuit)!.title, signed: true },
   });
 }
@@ -819,6 +819,7 @@ function holdTurn(career: Career, training: Training, coach: Notice[]): Career {
       ...news,
       ...careerNews(c, circuit, false, c.popularity.score),
       ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...oldFoeNews(c, circuit),
       ...aged.notices,
     ],
   })))));
@@ -866,6 +867,8 @@ export function signWith(c: Career, level: Level): Career {
     notices: [
       ...c.notices.filter((n) => !(n.action === "sign" && n.level && levelRank(n.level) <= levelRank(level))),
       { from: promotion, text: `Welcome to ${theLeague(c.home, level)}, ${c.name}. ${arrivedAs(circuit)} on a prospect's deal at ${money(base)} to show and the same again to win: ${deal.fights} fights, and win at least ${deal.keep} to be offered another.${rankOf(circuit, PLAYER) < TOP_TEN ? "" : ` Break into the top ${TOP_TEN} and we'll talk about a bigger one.`}${kept.length ? ` Your ${kept.map(([i]) => WEIGHT_CLASSES[Number(i)].label.toLowerCase()).join(" and ")} belt stays behind and goes vacant.` : ""}` },
+
+      ...oldFoeNews(c, circuit),
     ],
   });
 }
@@ -936,6 +939,17 @@ function retiredNews(c: Career, after: Circuit): Notice[] {
         ? `${f.name} has been let go after a rough year, with nowhere lower to go, and retires at ${ageOf(after, f.id, f.retired)}. ${fighter(after, f.replacedBy!)!.name} comes up from the amateurs in their place.`
         : `${wasChamp ? "Champion " : ""}${f.name} has retired at ${RETIRE_AGE}${wasChamp ? ", leaving the belt vacant: the two best ranked who won their last fight will fight for it" : ""}. ${fighter(after, f.replacedBy!)!.name} joins the rankings in their place.`,
     };
+  });
+}
+
+/** Old foes newly in your league (they moved up, or you did): each one's a rivalry now. */
+function oldFoeNews(c: Career, after: Circuit): Notice[] {
+  const had = new Set(oldFoes(c.circuit));
+  const sameLeague = !c.circuit.away && c.circuit.level === after.level;
+  return oldFoes(after).filter((id) => !(sameLeague && had.has(id))).map((id) => {
+    const met = after.log.filter((b) => (b.red === PLAYER || b.blue === PLAYER) && opponentIn(b, PLAYER) === id).at(-1)!;
+    const moved = sameLeague ? `${fighter(after, id)!.name} has made it to ${theLeague(c.home, after.level)}` : `${fighter(after, id)!.name} is here in ${theLeague(c.home, after.level)}`;
+    return { from: leagueName(c.home, after.level), text: `${moved}, ${c.name}. You fought them back in ${theLeague(c.home, met.level)}, and the fans remember: it's a rivalry now. Your next fight with them counts ${RIVAL_POP}× for popularity, win or lose.` };
   });
 }
 
@@ -1063,7 +1077,7 @@ function recordResult(before: Career, r: FightResult): Career {
   // The mic from the fight before, never used: that's said nothing.
   const c = before.mic ? takeMic(before, { kind: "nothing" }) : before;
   const { level } = c.circuit;
-  const rivalry = !!c.circuit.rival && c.inFight?.opponentId === c.circuit.rival;
+  const rivalry = !!c.inFight && isRival(c.circuit, c.inFight.opponentId);
   const defended = level !== "amateur" && r.title && r.outcome === "win" && champion(c.circuit) === PLAYER;
   const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level, defended, base: c.circuit.purseBase, popularity: c.popularity.score });
   const dropped = paid.payday.droppedFrom;
@@ -1090,7 +1104,7 @@ function recordResult(before: Career, r: FightResult): Career {
       ...careerNews(c, circuit, r.outcome === "win", popularity.score),
       ...(superfights ? [{ ...superfightCall(superfights.offer!, c.name), action: "superfight" as const }] : []),
       ...(shortNotice ? [{ ...shortNoticeText(c, circuit, shortNotice), action: "shortNotice" as const }] : []),
-      ...retirementNews(c, circuit),
+      ...retirementNews(c, circuit), ...oldFoeNews(c, circuit),
       ...aged.notices,
     ],
     circuit,
@@ -1154,7 +1168,7 @@ export function signShortNotice(c: Career): Career {
     ...c,
     circuit,
     training: aged.training,
-    notices: [...c.notices.filter((n) => n.action !== "shortNotice"), ...retirementNews(c, circuit), ...aged.notices],
+    notices: [...c.notices.filter((n) => n.action !== "shortNotice"), ...retirementNews(c, circuit), ...oldFoeNews(c, circuit), ...aged.notices],
     inFight: { opponentId: s.opponentId, opponent: fighter(circuit, s.opponentId)!.name, title: false, signed: true, shortNotice: true },
   };
 }
@@ -1196,7 +1210,7 @@ function recordShortNotice(before: Career, r: FightResult): Career {
       ...(won ? [] : [{ from: "Coach Davis", text: r.outcome === "draw" ? `A draw with ${them} on short notice, ${c.name}. Not bad at all, and it's off your record. Back to work.` : `${them} was a step up on no notice, ${c.name}. It's off your record and your contract: we learn from it and go again.` }]),
       // A win's news is the offer it earned; nothing about your contract, which didn't see this fight.
       ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === s.level ? { ...n, text: `You stepped up on short notice and beat ${them}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
-      ...retirementNews(c, circuit),
+      ...retirementNews(c, circuit), ...oldFoeNews(c, circuit),
       ...aged.notices,
     ],
     circuit,
@@ -1221,7 +1235,7 @@ export function signSuperfight(c: Career): Career {
     ...c,
     circuit,
     training: aged.training,
-    notices: [...c.notices.filter((n) => n.action !== "superfight"), ...retirementNews(c, circuit), ...aged.notices],
+    notices: [...c.notices.filter((n) => n.action !== "superfight"), ...retirementNews(c, circuit), ...oldFoeNews(c, circuit), ...aged.notices],
     inFight: { opponentId: offer.opponent.id, opponent: offer.opponent.name, title: false, signed: true, sport: "boxing", superfight: offer.kind },
   };
 }
@@ -1273,7 +1287,7 @@ function recordSuperfight(before: Career, r: FightResult): Career {
       superfightAfter(f, c.name, r.outcome),
       // Nothing about your contract: it didn't see this fight.
       ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score),
-      ...retirementNews(c, circuit),
+      ...retirementNews(c, circuit), ...oldFoeNews(c, circuit),
       ...aged.notices,
     ],
     circuit,
@@ -1418,6 +1432,7 @@ function recordSportResult(before: Career, r: FightResult): Career {
       ...news,
       // News from MMA only once you're in it.
       ...(circuit.away ? [] : retirementNews(c, circuit)),
+      ...oldFoeNews(c, circuit),
       ...aged.notices,
     ],
     sport,
