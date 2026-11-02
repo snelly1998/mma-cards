@@ -612,7 +612,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
   // Records carry fights from before the circuit kept its books (the amateurs' starting records): count those apart.
   // The record shown is amateur or pro, so only count the bouts on the same side of that line.
   const pro = levelAt(circuit, id) !== "amateur";
-  const tally = (won: (w: string) => boolean) => bouts.filter((b) => (b.level !== "amateur") === pro && won(b.winner)).length;
+  const tally = (won: (w: string) => boolean) => bouts.filter((b) => !b.tfcs && (b.level !== "amateur") === pro && won(b.winner)).length;
   const prior = { wins: r.wins - tally((w) => w === id), losses: r.losses - tally((w) => w !== id && w !== "draw"), draws: r.draws - tally((w) => w === "draw") };
   const hasPrior = prior.wins + prior.losses + prior.draws > 0;
   return (
@@ -658,7 +658,7 @@ function FighterDetail({ career, id, onOpen, onBack }: {
                   <td className={`result-${outcome}`}>{RESULT[outcome]}</td>
                   <td>{b.title && "🏆 "}<button className="link" onClick={() => onOpen(opp)}>{nameOf(career, opp)}</button></td>
                   <td>{METHOD[b.method]}</td>
-                  <td className="muted">{cardName(career.home, b.card, b.level)}</td>
+                  <td className="muted">{b.tfcs ? `TFCS ${Math.floor(monthOf(circuit, b.card) / 12)}` : cardName(career.home, b.card, b.level)}</td>
                 </tr>
               );
             })}
@@ -1182,12 +1182,14 @@ function ShortNoticeContract({ career, onTake }: { career: Career; onTake: (take
     <div className="menu offers">
       <div className="menu-card contract">
         <span className="contract-head">
-          <span className="muted">{leagueName(career.home, s.level)} · 3 rounds · off your record</span>
-          <span className="contract-tag">Short notice</span>
+          <span className="muted">{s.tfcs ? "TFCS · the UHC's contender series" : leagueName(career.home, s.level)} · 3 rounds · off your record</span>
+          <span className="contract-tag">{s.tfcs ? "TFCS" : "Short notice"}</span>
         </span>
         <strong><Flag country={countryFor(them.name, career.home, isInternational(them.id))} /> {them.name}</strong>
-        <span className="muted">{rankLabel(rankOf(career.circuit, them.id))} in {leagueName(career.home, s.level)} · their opponent pulled out</span>
-        <span className="muted">Win and {leagueName(career.home, s.level)} offers you a contract. Lose and nothing changes: your own league's next card goes on without you.</span>
+        <span className="muted">{rankLabel(rankOf(career.circuit, them.id))} in {leagueName(career.home, s.level)} · {s.tfcs ? "a prospect like you" : "their opponent pulled out"}</span>
+        <span className="muted">{s.tfcs
+          ? "Finish them (KO or submission) and the UHC offers you a contract. A decision win pays, but that's all. Lose and nothing changes: your own league's next card goes on without you."
+          : `Win and ${leagueName(career.home, s.level)} offers you a contract. Lose and nothing changes: your own league's next card goes on without you.`}</span>
         <ScoutingReport career={career} id={them.id} />
         <div className="row">
           <button className="primary contract-sign" onClick={() => onTake(true)}>Take the fight</button>
@@ -2159,8 +2161,8 @@ export function CareerHub({ career, onSign, onSignSport, onSuperfight, onShortNo
                   </>
                 ) : signed.shortNotice ? (
                   <>
-                    <strong>Short notice · {leagueName(career.home, fighter(circuit, signed.opponentId)!.level)} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}</strong>
-                    <span className="muted">3 rounds · win and they'll offer you a contract · off your record and your contract</span>
+                    <strong>{career.shortNotice?.tfcs ? "TFCS" : `Short notice · ${leagueName(career.home, fighter(circuit, signed.opponentId)!.level)}`} · {monthLabel(monthOf(circuit, circuit.card!.number))}: you vs {signed.opponent}</strong>
+                    <span className="muted">3 rounds · {career.shortNotice?.tfcs ? "finish them for a UHC contract" : "win and they'll offer you a contract"} · off your record and your contract</span>
                     <ScoutingReport career={career} id={signed.opponentId} />
                   </>
                 ) : bout ? (

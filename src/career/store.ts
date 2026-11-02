@@ -5,7 +5,7 @@ import type { GameState } from "../engine";
 import {
   LEVELS, OFFER_STREAK, OFFER_TOP, PLAYER, RANKED, REGIONALS_AT, REGIONALS_WINS, RETIRE_AGE, SNELLATOR_POPULARITY, UHC_POPULARITY, champion, completeCard,
   arriveAt, callOut, catchUp, keptBeltLapsesNext, enterMma, fighter, giveUpBelt, leaveWeight, levelRank, migrateCircuit, monthOf, movedAfter, newCircuit, opensYear, ageOf, playerBout, promote, rankLabel, rankOf, recordOf, refreshBids, retiredAfter, signBout,
-  STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
+  STRIP_AFTER, STRIPPED_TO, fastTracked, finishesAt, shortNoticeCall, tfcsCall, tfcsSigns, signShortNotice as shortNoticeBout, withBid, sitOut, stripsNext, LEGEND_PREFIX, newPlayer, retirePlayer, completeCardWithout, divisionOf,
 } from "./circuit";
 import type { Circuit, FighterRecord, Level, Method, Outcome, ShortNotice } from "./circuit";
 import { awardAchievements, winStreak } from "./achievements";
@@ -93,8 +93,10 @@ export interface Career {
   worldsResults?: { year: number; finish: number }[];
   /** Boxing superfights away from the cage: the one on offer, and the ones you've had (unset: none yet). */
   superfights?: Superfights;
-  /** The league above calling you in as a late replacement (see `shortNoticeCall`): good for the next card only. */
+  /** The league above calling you in as a late replacement (see `shortNoticeCall`), or the TFCS (see `tfcsCall`): good for the next card only. */
   shortNotice?: ShortNotice | null;
+  /** The year the TFCS last called you (unset: never): it calls at most once a year. */
+  tfcsYear?: number;
   /** BJJ starters' ABCDs: the invitations, the one you're in, and how they went (unset: never invited). */
   abcd?: Abcd;
   /** The nicknames you've earned (see `NICKNAMES`), and the one you go by. */
@@ -1057,10 +1059,12 @@ function recordResult(before: Career, r: FightResult): Career {
   const circuit = completeCard(c.circuit, r, popularity.score);
   const aged = aging(c, paid.training, circuit);
   const superfights = superfightOffer(c, circuit, history);
-  const shortNotice = superfights ? null : shortNoticeCall(circuit);
+  const year = Math.floor(monthOf(circuit, circuit.held) / 12);
+  const shortNotice = superfights ? null : shortNoticeCall(circuit) ?? (c.tfcsYear === year ? null : tfcsCall(circuit));
   return awardAchievements({
     ...c,
     shortNotice,
+    ...(shortNotice?.tfcs && { tfcsYear: year }),
     popularity,
     training: aged.training,
     moves: r.outcome === "win" ? { ...c.moves, xp: c.moves.xp + XP_PER_WIN } : c.moves,
@@ -1118,9 +1122,15 @@ function lapseShortNotice(c: Career): Career {
   return c.shortNotice || c.notices.some((n) => n.action === "shortNotice") ? { ...c, shortNotice: null, notices: c.notices.filter((n) => n.action !== "shortNotice") } : c;
 }
 
-/** The call itself, from the league above. */
+/** The call itself, from the league above (or the TFCS). */
 function shortNoticeText(c: Career, after: Circuit, s: ShortNotice): { from: string; text: string } {
   const them = fighter(after, s.opponentId)!;
+  if (s.tfcs) {
+    return {
+      from: "TFCS",
+      text: `${c.name}, the UHC's been watching. You're not quite there for a contract yet, so prove it on the TFCS: one fight, three rounds, against ${them.name} from ${theLeague(c.home, s.level)}. Finish them, KO or submission, and you walk out with a UHC contract. Win on the cards and you get paid, but that's all. Lose, and it's off your record and your contract. We need an answer before the next card.`,
+    };
+  }
   return {
     from: leagueName(c.home, s.level),
     text: `${c.name}, we're in a bind: ${them.name}'s opponent just pulled out of our next card. Step in on short notice, three rounds, at our purse. Beat ${them.name} and we'll offer you a contract. Lose, and it's off your record and your contract: no harm done. We need an answer before the next card.`,
@@ -1158,13 +1168,20 @@ function recordShortNotice(before: Career, r: FightResult): Career {
   const paid = payday(c.training, recordOf(c.circuit, PLAYER).wins, r.outcome, { level: s.level, popularity: c.popularity.score });
   const dropped = paid.payday.droppedFrom;
   const card = c.circuit.card?.number;
-  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: false, at: Date.now(), card, level: s.level, shortNotice: true, month: card !== undefined ? monthOf(c.circuit, card) : undefined, weightClass: weightOf(c).current }, ...c.history];
+  const month = card !== undefined ? monthOf(c.circuit, card) : undefined;
+  const event = s.tfcs ? `TFCS ${Math.floor((month ?? monthOf(c.circuit, c.circuit.held)) / 12)}` : undefined;
+  const history: FightRecord[] = [{ opponent: r.opponent, outcome: r.outcome, method: r.method, title: false, at: Date.now(), card, level: s.level, shortNotice: true, ...(event && { event }), month, weightClass: weightOf(c).current }, ...c.history];
   // A loss on short notice costs you nothing with the fans either.
   const popularity = addPopularity(c.popularity, r.outcome === "loss" ? 0 : popularityGain(s.level, r.outcome, r.method, false, winStreak({ ...c, history })));
   const without = completeCardWithout(c.circuit, popularity.score);
-  const circuit = won ? withBid(without, s.level) : without;
+  // The TFCS only signs a finisher: you, by KO or submission, or the one who finished you (see `tfcsSigns`).
+  const finished = r.method !== "decision" && r.outcome !== "draw";
+  const circuit = s.tfcs
+    ? won && finished ? withBid(without, "uhc") : !won && finished ? tfcsSigns(without, s.opponentId) : without
+    : won ? withBid(without, s.level) : without;
   const aged = aging(c, paid.training, circuit);
   const them = r.opponent;
+  const signedThem = !!s.tfcs && !won && finished && fighter(circuit, s.opponentId)?.level === "uhc";
   return awardAchievements({
     ...c,
     shortNotice: null,
@@ -1176,9 +1193,9 @@ function recordShortNotice(before: Career, r: FightResult): Career {
       ...c.notices,
       ...(dropped ? [{ from: "Coach Davis", text: `${GYMS[dropped].name} let you go: you couldn't cover their ${money(GYMS[dropped].fee)} fee. My door's always open. Back to the mats with me, free of charge.` }] : []),
       ...crewWalked(paid.payday.crewLeft),
-      ...(won ? [] : [{ from: "Coach Davis", text: r.outcome === "draw" ? `A draw with ${them} on short notice, ${c.name}. Not bad at all, and it's off your record. Back to work.` : `${them} was a step up on no notice, ${c.name}. It's off your record and your contract: we learn from it and go again.` }]),
+      ...(s.tfcs ? tfcsNews(c, them, won, finished, signedThem) : won ? [] : [{ from: "Coach Davis", text: r.outcome === "draw" ? `A draw with ${them} on short notice, ${c.name}. Not bad at all, and it's off your record. Back to work.` : `${them} was a step up on no notice, ${c.name}. It's off your record and your contract: we learn from it and go again.` }]),
       // A win's news is the offer it earned; nothing about your contract, which didn't see this fight.
-      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === s.level ? { ...n, text: `You stepped up on short notice and beat ${them}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
+      ...careerNews({ ...c, circuit: { ...c.circuit, contract: null } }, circuit, false, popularity.score).map((n) => (won && n.level === (s.tfcs ? "uhc" : s.level) ? { ...n, text: `${s.tfcs ? `You finished ${them} on the TFCS` : `You stepped up on short notice and beat ${them}`}, ${c.name}. ${n.text.slice(n.text.indexOf("We'd like"))}` } : n)),
       ...retirementNews(c, circuit),
       ...aged.notices,
     ],
@@ -1192,6 +1209,14 @@ function recordShortNotice(before: Career, r: FightResult): Career {
     against: r.theirs ? addStats(c.against, r.theirs) : c.against,
     inFight: null,
   }, r);
+}
+
+/** What the TFCS fight came to, bar the UHC's offer for a finish (that's in `careerNews`). */
+function tfcsNews(c: Career, them: string, won: boolean, finished: boolean, signedThem: boolean): Notice[] {
+  if (won && finished) return [];
+  if (won) return [{ from: "TFCS", text: `Good win over ${them}, ${c.name}, but going the distance won't get you a UHC contract. We wanted a finish. Keep winning and we'll be watching.` }];
+  if (signedThem) return [{ from: "TFCS", text: `${them} finished you, ${c.name}, and that's what we were looking for: they're off to the UHC. It's off your record and your contract. Go back and earn another shot.` }];
+  return [{ from: "Coach Davis", text: `${them} got the better of you on the TFCS, ${c.name}. It's off your record and your contract: we learn from it and go again.` }];
 }
 
 /** Take the superfight on offer: the next card's held without you while you're in the ring. */
