@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   CALL_OUT_RANGE, CONTENDERS, careerWins, cpuBuild, cpuMoves, DIVISIONS, DOMINANT_STREAK, DOMINANT_TOP, LEVELS, canCallOut, isInternational, SNELLATOR_POPULARITY, UHC_POPULARITY, FAST_TRACK_FINISHES, FAST_TRACK_POPULARITY, PLAYER, tellChance, levelRank, PLAYER_AGE, REMATCH_DEFENSES, STYLES, TITLE_STREAK, ageOf, boutsOf, champion, divisionOf, fighter,
   injuryOf, levelOf as levelAt, monthLabel, monthOf, opponentIn, nextPlayerCard, rankLabel, rankOf, recordOf, shownRecordOf, titleEligible, vacantPair, STRIP_AFTER, stripsNext,
+  isRival, oldFoes,
 } from "../career/circuit";
 import type { Bout, Circuit, CircuitFighter, FightCard, Level } from "../career/circuit";
 import { CONTRACTS, DEFENSE_BONUS, fightsLeft } from "../career/contracts";
@@ -1456,7 +1457,7 @@ function ContractsScreen({ career, onSign, onSignSport, onSitOut, onOpen, onHome
             <div key={id} className={`menu-card contract ${title ? "title" : ""}`}>
               <span className="contract-head">
                 <span className="muted">{rankLabel(rankOf(circuit, id))} · {STYLES[f.style].label} · {title ? 5 : 3} rounds</span>
-                <span className="contract-tag">{id === circuit.rival ? "Rival" : rematch ? "Rematch" : forVacant ? "Vacant title" : title ? (champ ? "Defend" : "Title shot") : ""}</span>
+                <span className="contract-tag">{isRival(circuit, id) ? "Rival" : rematch ? "Rematch" : forVacant ? "Vacant title" : title ? (champ ? "Defend" : "Title shot") : ""}</span>
               </span>
               <strong>
                 <button className="link" title="See their profile" onClick={() => onOpen(id)}>
@@ -1783,7 +1784,13 @@ function ProfileScreen({ career, onChangeLook, onNickname, onRetire, onWipe }: {
       </p>
       <h3>Sponsors</h3>
       <SponsorList career={career} />
-      {career.circuit.rival && <p className="muted screen-note">Rival: {fighter(career.circuit, career.circuit.rival)?.name}. Your next fight with them counts {RIVAL_POP}× for popularity.</p>}
+      {(() => {
+        const { circuit } = career;
+        const rivals = [...(circuit.rival ? [circuit.rival] : []), ...oldFoes(circuit).filter((id) => id !== circuit.rival)];
+        if (!rivals.length) return null;
+        const names = rivals.map((id) => fighter(circuit, id)?.name).filter(Boolean).join(", ");
+        return <p className="muted screen-note">{rivals.length > 1 ? "Rivals" : "Rival"}: {names}. Your next fight with {rivals.length > 1 ? "any of them" : "them"} counts {RIVAL_POP}× for popularity. Anyone you fought in another league who ends up in yours is a rival too.</p>;
+      })()}
       <h3>Achievements · {Object.keys(career.achievements).length}/{shown.length}</h3>
       <div className="achievements">
         {shown.map((a) => {
